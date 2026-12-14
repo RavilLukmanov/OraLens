@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OraLens · SQL review</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f3f5f8;--card:white;--ink:#172538;--sub:#596a82;--line:#dce2ea;--accent:#155acf;--str:#087863;--warn:#a64d09;--tint:#edf4ff;margin:0;background:var(--bg);color:var(--ink);font:15px system-ui}
+body.dark{--bg:#0e1520;--card:#172231;--ink:#ecf2fa;--sub:#a3b4ca;--line:#314052;--accent:#88b8ff;--str:#75d7b6;--warn:#ffc27b;--tint:#223858}
+header,nav,.bar,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:18px 4%;background:var(--card);border-bottom:1px solid var(--line)}
+strong{font-size:22px;letter-spacing:-.7px}strong span{color:var(--accent)}
+small,footer{color:var(--sub);font-size:13px}.push{margin-left:auto}
+main{width:92%;margin:30px auto}button{background:var(--card);border:1px solid var(--line);border-radius:8px;color:inherit;padding:10px 15px;cursor:pointer;font:600 14px system-ui}
+button:hover,button:focus-visible{border-color:var(--accent)}#run{background:#155acf;color:white;border-color:#155acf}
+section{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(310px,1fr);gap:18px;margin:18px 0}
+article{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+.bar{padding:16px 18px;font-weight:650;border-bottom:1px solid var(--line);height:57px;flex-wrap:nowrap}
+#name,#schema{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:48%}
+.edit{position:relative;height:59vh;min-height:290px;overflow:hidden}
+pre,textarea{position:absolute;margin:0;inset:0 0 0 52px;font:15px/25px Menlo,monospace;white-space:pre;tab-size:4;padding:16px 12px;border:0;overflow:auto;color:var(--ink);background:transparent}
+pre{pointer-events:none;overflow:hidden}#nums{left:0;right:auto;width:52px;color:var(--sub);text-align:right;background:var(--bg)}
+textarea{resize:none;color:transparent;caret-color:var(--ink);outline:none}textarea::selection{background:#5999fa55}
+.kw{color:var(--accent)}.lit{color:var(--str)}.comment{color:var(--sub)}
+#items{padding:14px;overflow:auto;height:59vh;min-height:290px}
+.issue{display:block;width:100%;text-align:left;margin-bottom:12px;font:14px/1.55 system-ui;padding:15px}
+.issue b{color:var(--warn)}.issue small{display:block;margin:6px 0}.issue:focus{background:var(--tint)}
+@media(max-width:850px){section{grid-template-columns:1fr}#items{height:auto}.edit{height:43vh}}
+</style>
+<header><strong>Ora<span>Lens</span></strong><small>Desktop preview</small><small class="push">● Local analysis</small><button id="theme">Dark mode</button></header>
+<main><nav>
+<input hidden id="file" type="file" accept=".sql,.txt"><input hidden id="meta" type="file" accept=".csv,.xlsx">
+<button id="openSql">Open SQL</button><button id="importMeta">Load metadata</button><small id="schema">No catalog</small><button id="remove" hidden>Remove</button>
+<button class="push" id="run">▶ &nbsp; Analyze SQL</button></nav>
+<section><article><div class="bar"><span id="name">Example.sql</span><small class="push">Oracle SQL</small></div>
+<div class="edit"><pre id="nums" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre>
+<textarea id="sql" aria-label="SQL editor" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off">SELECT a.author_id, b.title
+FROM demo.authors a
+LEFT JOIN demo.books b
+    ON b.author_id = a.author_id
+WHERE b.available = 1;
+
+-- Find books without an author
+SELECT title
+FROM demo.books
+WHERE author_id = NULL;</textarea></div></article>
+<article><div class="bar">Findings <small class="push" id="count"></small></div><div id="items" aria-live="polite"></div></article></section>
+<footer><span id="status"></span><span class="push">⌘ / Ctrl + Enter to analyze · SQL is never executed</span></footer></main>
+<script>
+const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
+let version=0, catalog=null, dirty=false
+function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
+q.onscroll=sync
+function reset(){
+ version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent=''
+ $('status').textContent=catalog?'Catalog selected · validation pending':'4 rules available · Load metadata for OL002'
+}
+function render(){
+ reset()
+ const s=q.value
+ nums.textContent=s.split('\n').map((_,i)=>i+1).join('\n')+'\n '
+ const re=/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"[^"]*"|\b(?:select|from|left|right|outer|inner|join|on|where|with|as|and|or|not|in|is|null|like|between|date|order|by|group|having|case|when|then|else|end|distinct|union|all|exists|update|set|insert|into|delete|values)\b/gi
+ let pos=0;paint.replaceChildren()
+ for(const m of s.matchAll(re)){
+  paint.append(s.slice(pos,m.index))
+  const el=document.createElement('span')
+  el.className=/^[-/]/.test(m[0])?'comment':/^['"]/.test(m[0])?'lit':'kw'
+  el.textContent=m[0];paint.append(el);pos=m.index+m[0].length
+ }
+ paint.append(s.slice(pos)+'\n ');sync()
+}
+q.oninput=()=>{dirty=true;render()}
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Light mode':'Dark mode'}
+$('openSql').onclick=()=>$('file').click()
+$('importMeta').onclick=()=>$('meta').click()
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value=''
+ if(!f||dirty&&!confirm('Replace your current SQL?'))return
+ try{q.value=await f.text();dirty=false;$('name').textContent=f.name;render()}catch{items.textContent='Could not read SQL file.'}
+}
+function setFile(f){catalog=f;$('schema').textContent=f?f.name:'No catalog';$('remove').hidden=!f;reset()}
+$('meta').onchange=e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}
+$('remove').onclick=()=>setFile(null)
+function jump(line,column){
+ const rows=q.value.split('\n'),row=rows[line-1],start=rows.slice(0,line-1).reduce((n,r)=>n+r.length+1,0)+Array.from(row).slice(0,column-1).join('').length
+ q.focus();q.setSelectionRange(start,start+((q.value.slice(start).match(/^\w+|^<>|^!=/)||[' '])[0].length))
+ q.scrollTop=Math.max(0,(line-4)*25);q.scrollLeft=Math.max(0,(column-15)*9);sync()
+}
+async function run(){
+ const id=++version, payload={sql:q.value}
+ items.textContent='Analyzing…';$('count').textContent=''
+ try{
+  if(!payload.sql.trim())throw Error('Enter SQL first.')
+  if(catalog){
+   payload.file=catalog.name
+   payload.body=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=()=>fail(Error('Cannot read metadata.'));reader.readAsDataURL(catalog)})
+  }
+  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+  const data=await res.json()
+  if(id!==version)return
+  if(data.error)throw Error(data.error)
+  $('status').textContent=data.columns?'5 rules · '+data.columns+' catalog columns':'4 rules · Load metadata for OL002'
+  $('count').textContent=data.findings.length+' found'
+  items.textContent=data.findings.length?'':'No findings. SQL validity was not checked.'
+  for(const f of data.findings){
+   const btn=document.createElement('button'), title=document.createElement('b'),loc=document.createElement('small')
+   btn.className='issue';title.textContent=f.code+' · '+(['OL001','OL003'].includes(f.code)?'Review':'Warning')
+   loc.textContent='Line '+f.line+' · Column '+f.column
+   btn.append(title,loc,f.message);btn.onclick=()=>jump(f.line,f.column);items.append(btn)
+  }
+ }catch(e){if(id===version){items.textContent=e.message;$('status').textContent='Analysis incomplete'}}
+}
+$('run').onclick=run
+q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
+render();run()
+</script></html>
