@@ -8,6 +8,8 @@ Review Oracle SQL locally before running it. OraLens flags five query patterns t
 
 ## Try a review
 
+Copy the HTTPS URL from **Code** on GitHub. Replace `user` below with the owner of the repository or your fork.
+
 ```sh
 git clone https://github.com/user/OraLens.git
 cd OraLens
@@ -68,6 +70,8 @@ Four rules work from SQL alone. OL002 also needs column definitions. In Desktop,
 
 ## Run the tests
 
+The **OraLens tests** workflow runs on pushes and pull requests. It checks Python 3.13 with XLSX support on Linux, macOS and Windows, plus Python 3.9 without optional packages on Linux. See **Actions** for individual results.
+
 ```sh
 python3 -m unittest discover -s core -v
 python3 -m unittest test_desktop -v
@@ -77,7 +81,7 @@ The Excel test is skipped when openpyxl is unavailable. Desktop tests use a temp
 
 ## Report a problem
 
-[Open an issue](https://github.com/user/OraLens/issues/new) with a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
+Choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
 
 ## License
 
