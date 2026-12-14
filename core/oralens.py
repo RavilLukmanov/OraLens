@@ -83,9 +83,9 @@ CTE_HEADER = re.compile(
 CTE_NEXT = re.compile(r'\s*(,|SEARCH\b|CYCLE\b)', re.I)
 
 
-def catalog_subqueries(query):
-    """Stream simple NOT IN candidates with lexical WITH visibility."""
-    matches = NOT_IN.finditer(query)
+def catalog_references(query, pattern=NOT_IN):
+    """Stream table references with lexical WITH visibility."""
+    matches = pattern.finditer(query)
     if not re.search(r'\bWITH\b', query, re.I):
         yield from matches
         return
@@ -133,7 +133,7 @@ def nullable_not_in(source, catalog):
         query = statement[0]
         if not NOT_IN.search(query):
             continue
-        for match in catalog_subqueries(query):
+        for match in catalog_references(query):
             qual, col, owner, table, alias = (x.upper() if x else None for x in match.groups())
             if qual and qual != (alias or table):
                 continue

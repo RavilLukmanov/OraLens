@@ -147,3 +147,64 @@ class FormattingTests(unittest.TestCase):
         from desktop import review
         with self.assertRaises(ValueError):
             review(dict(action='format', sql='select x from t', indent=-1))
+
+
+class ColumnSourceTests(unittest.TestCase):
+    def refs(self, sql):
+        from desktop import review
+        return review(dict(sql=sql, sample=True))['sources']
+
+    def test_nested_alias_and_location(self):
+        refs = self.refs('select b.title from books b where exists (\n'
+                         'select b.name from authors b where b.author_id=1)')
+        self.assertEqual([r['target'] for r in refs], ['DEMO.BOOKS.TITLE', 'DEMO.AUTHORS.NAME'])
+        self.assertEqual((refs[1]['line'], refs[1]['column']), (2, 8))
+
+    def test_join(self):
+        refs = self.refs('select a.name as writer, title, author_id, b.name '
+                         'from demo.authors a left join books b on b.author_id=a.author_id')
+        self.assertEqual([r['status'] for r in refs], ['resolved', 'resolved', 'ambiguous', 'unresolved'])
+
+    def test_cte(self):
+        refs = self.refs('with books as (select name from authors) select b.title from books b')
+        self.assertEqual([r['target'] for r in refs], ['DEMO.AUTHORS.NAME', None])
+
+    def test_union_and_statement(self):
+        refs = self.refs('select x.name from authors x union all select x.title from books x; '
+                         'select x.name from books b')
+        self.assertEqual([r['target'] for r in refs], ['DEMO.AUTHORS.NAME', 'DEMO.BOOKS.TITLE', None])
+
+    def test_derived_and_outer(self):
+        refs = self.refs('select d.title from (select b.title from books b) d')
+        self.assertEqual([r['target'] for r in refs], [None, 'DEMO.BOOKS.TITLE'])
+
+    def test_ambiguous_owner(self):
+        from core.aliases import column_sources
+        from core.oralens import Source
+        catalog = {(owner, 'BOOKS', 'TITLE'): True for owner in ('A', 'B')}
+        refs = column_sources(Source('select title from books'), catalog)
+        self.assertEqual(next(refs)['status'], 'unresolved')
+
+    def test_expressions_and_comments(self):
+        refs = self.refs("select 'b.title', upper(b.title), /* b.name */ b.title t from books b")
+        self.assertEqual([r['target'] for r in refs], ['DEMO.BOOKS.TITLE'])
+
+    def test_limit_and_no_catalog(self):
+        from desktop import review
+        sql = 'select title from books;' * 501
+        self.assertEqual(review(dict(sql=sql))['sources'], [])
+        report = review(dict(sql=sql, sample=True))
+        self.assertEqual(len(report['sources']), 500)
+        self.assertTrue(report['sources_truncated'])
+
+    def test_correlated_projection(self):
+        refs = self.refs('select (select b.title from authors a) from books b')
+        self.assertEqual(refs[0]['target'], 'DEMO.BOOKS.TITLE')
+
+    def test_local_unknown_hides_outer(self):
+        refs = self.refs('select (select b.title from unknown_table b) from books b')
+        self.assertEqual(refs[0]['status'], 'unresolved')
+
+    def test_no_correlation_into_cte(self):
+        refs = self.refs('with x as (select b.title from authors a) select b.title from books b')
+        self.assertEqual([r['target'] for r in refs], [None, 'DEMO.BOOKS.TITLE'])

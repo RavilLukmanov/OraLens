@@ -4,6 +4,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 import csv
 import json
+from itertools import islice
 import re
 import secrets
 import tempfile
@@ -11,6 +12,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from core.aliases import column_sources
 from core.formatter import format_script
 from core.metadata import load_metadata
 from core.oralens import Source, analyze_source
@@ -107,7 +109,10 @@ def review(data):
     if not isinstance(data.get('sql'), str):
         raise ValueError('Expected SQL text.')
     source = Source(data['sql'])
-    return dict(columns=len(catalog or {}), overview=overview(data['sql'], source),
+    refs = list(islice(column_sources(source, catalog), 501)) if catalog else []
+    return dict(sources=sorted(refs[:500], key=lambda r: (r['line'], r['column'])),
+                sources_truncated=len(refs) > 500,
+                columns=len(catalog or {}), overview=overview(data['sql'], source),
                 rules=[code for code in ('OL001', 'OL002', 'OL003', 'OL004', 'OL005')
                        if catalog or code != 'OL002'], findings=[
         f._asdict() for f in analyze_source(source, catalog)])

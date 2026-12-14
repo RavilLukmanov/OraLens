@@ -28,4 +28,4 @@ For a baseline comparison, run the same benchmark module with the previous engin
 
 ## Next change
 
-Extend the OL002 scope tracker to resolve aliases per query block. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.
+Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. Extend it to derived column lineage only where the output names and inputs are known. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.

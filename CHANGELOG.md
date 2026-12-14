@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added a clickable Column sources panel for direct SELECT items when a schema is loaded.
+  See the [Desktop example](DESKTOP.md#column-sources).
+
 These changes are available on `main`. This section does not represent a tagged release.
 
 ### Review accuracy and performance

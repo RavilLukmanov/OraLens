@@ -27,7 +27,7 @@ textarea{resize:none;color:transparent;-webkit-text-fill-color:transparent;caret
 .wrap textarea,.wrap #paint{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
 .kw{color:var(--blue)}.lit{color:var(--green)}.comment{color:var(--muted)}.type{color:var(--type)}
 aside{background:var(--soft);overflow:auto}h2{font-size:14px;margin:0 0 0 16px}aside .row{justify-content:space-between;position:sticky;top:0;z-index:1}
-#summary,#items{padding:14px 16px}#summary{background:var(--paper);border-bottom:1px solid var(--line)}#summary:empty{display:none}
+#summary,#items{padding:14px 16px}#summary{max-height:50vh;overflow:auto;background:var(--paper);border-bottom:1px solid var(--line)}#summary:empty{display:none}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0}.stats b{font-size:18px;font-weight:600;display:block;margin-bottom:3px}
 details{margin-top:12px;font-size:12px;color:var(--muted);line-height:1.8}summary{cursor:pointer;color:var(--blue);font-weight:600}
 .note{font-size:12px;line-height:1.5;color:var(--muted);margin:8px 0 0}.notice{border-left:3px solid var(--amber);padding-left:9px;color:var(--amber)}
@@ -225,7 +225,10 @@ function download(name,text){
  a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 $('save').onclick=()=>download(active.name,q.value)
-$('export').onclick=()=>{if(active.report)download('oralens-report.json',JSON.stringify(active.report,null,2))}
+$('export').onclick=()=>{if(active.report){
+ const {sources,sources_truncated,...report}=active.report
+ download('oralens-report.json',JSON.stringify(report,null,2))
+}}
 function position(){
  const before=q.value.slice(0,q.selectionStart).split('\n')
  $('pos').textContent='Ln '+before.length+'   Col '+(Array.from(before[before.length-1]).length+1)
@@ -618,6 +621,20 @@ function show(data){
  details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002 needs a schema'))
  for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))
  summary.append(details)
+ if(data.columns){
+  const panel=el('details',''),refs=data.sources||[]
+  panel.append(el('summary','Column sources · '+refs.length+(data.sources_truncated?'+':'')))
+  panel.append(el('p','Direct SELECT columns only. Uses the loaded schema. Click a reference to locate it.','note'))
+  if(!refs.length)panel.append(el('div','No supported column references.'))
+  for(const r of refs){
+   const link=el('button','Ln '+r.line+' · '+r.reference+' → '+(r.target||r.status))
+   link.style.display='block';link.style.whiteSpace='normal';link.style.height='auto'
+   link.title='Go to line '+r.line+', column '+r.column
+   link.onclick=()=>jump(r.line,r.column);panel.append(link)
+  }
+  if(data.sources_truncated)panel.append(el('div','Showing 500 references.'))
+  summary.append(panel)
+ }
  $('status').textContent='Review complete · '+data.rules.length+' rules run'
  $('count').textContent=' · '+data.findings.length+' findings'
  items.textContent=data.findings.length?'':'No matches for the active rules.'

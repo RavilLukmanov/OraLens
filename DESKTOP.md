@@ -31,6 +31,26 @@ understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
 Export JSON includes findings, locations, counts and rule codes. It omits
 SQL source but may contain schema and column names. Review before sharing.
 
+## Column sources
+
+Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.
+
+```sql
+SELECT b.title, a.name, author_id
+FROM demo.books b
+JOIN demo.authors a ON a.author_id = b.author_id;
+```
+
+Click a row to jump to the reference. TITLE resolves to DEMO.BOOKS and NAME to DEMO.AUTHORS.
+AUTHOR_ID is ambiguous because both tables contain it. Qualify it as b.author_id and analyze again.
+
+This view maps direct SELECT items against the loaded snapshot. It supports simple joins,
+nested SELECTs, set branches and qualified outer references in simple scalar subqueries.
+Unknown sources, CTE outputs and derived columns can remain unresolved. Expressions,
+wildcards and quoted names are outside this first version. A partial catalog can affect
+the mapping. These rows are informational and excluded from Export JSON.
+The panel displays up to 500 references.
+
 ## Import Data
 
 Open SQL loads source code. Import Data loads column definitions for all
