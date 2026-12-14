@@ -1,0 +1,76 @@
+name: Rule accuracy
+description: Report a false positive, missed warning or incorrect location in an existing rule.
+title: '[Rule] '
+body:
+- type: markdown
+  attributes:
+    value: '**This issue will be public.** Use invented examples only. Do not include production SQL, real schema names, credentials,
+      local session URLs or private screenshots. For suspected vulnerabilities, follow SECURITY.md instead.'
+- type: dropdown
+  id: rule
+  attributes:
+    label: Affected rule
+    options:
+    - OL001 - Mixed AND / OR
+    - OL002 - Nullable NOT IN
+    - OL003 - Midnight cutoff
+    - OL004 - Filtered LEFT JOIN
+    - OL005 - Comparison with NULL
+    - Unsure or multiple rules
+  validations:
+    required: true
+- type: dropdown
+  id: kind
+  attributes:
+    label: Problem
+    options:
+    - False positive
+    - Missed warning
+    - Incorrect location or explanation
+  validations:
+    required: true
+- type: textarea
+  id: sql
+  attributes:
+    label: Minimal synthetic SQL
+    description: Provide the smallest invented query that shows the problem.
+    render: sql
+  validations:
+    required: true
+- type: textarea
+  id: schema
+  attributes:
+    label: Synthetic column definitions
+    description: For OL002 include only the relevant invented OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE and NULLABLE rows.
+    render: csv
+  validations:
+    required: false
+- type: textarea
+  id: observed
+  attributes:
+    label: Actual findings
+    description: List the codes and line numbers. Enter none for a missed warning.
+  validations:
+    required: true
+- type: textarea
+  id: expected
+  attributes:
+    label: Expected findings
+    description: Which warnings should appear or disappear, and why?
+  validations:
+    required: true
+- type: textarea
+  id: environment
+  attributes:
+    label: Environment
+    description: Include the OraLens commit or version, OS, Python version and browser if applicable. Use unknown for missing
+      details.
+  validations:
+    required: true
+- type: checkboxes
+  id: privacy
+  attributes:
+    label: Public sharing check
+    options:
+    - label: I checked the text and attachments for sensitive data. Any examples are synthetic.
+      required: true

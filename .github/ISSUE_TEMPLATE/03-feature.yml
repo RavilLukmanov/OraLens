@@ -1,0 +1,50 @@
+name: Feature request
+description: Suggest a change to the editor, CLI, imports or another workflow.
+title: '[Feature] '
+body:
+- type: markdown
+  attributes:
+    value: '**This issue will be public.** Use invented examples only. Do not include production SQL, real schema names, credentials,
+      local session URLs or private screenshots. For suspected vulnerabilities, follow SECURITY.md instead.'
+- type: dropdown
+  id: area
+  attributes:
+    label: Area
+    options:
+    - Core / CLI
+    - Desktop editor
+    - Schema import
+    - Compare SQL
+    - Format SQL
+    - Documentation
+    - Other
+  validations:
+    required: true
+- type: textarea
+  id: problem
+  attributes:
+    label: Current task
+    description: What are you trying to do and where do you get stuck?
+  validations:
+    required: true
+- type: textarea
+  id: outcome
+  attributes:
+    label: Desired outcome
+    description: Describe the change and how you would verify it.
+  validations:
+    required: true
+- type: textarea
+  id: alternative
+  attributes:
+    label: Current workaround
+    description: What have you tried so far?
+  validations:
+    required: false
+- type: checkboxes
+  id: privacy
+  attributes:
+    label: Public sharing check
+    options:
+    - label: I checked the text and attachments for sensitive data. Any examples are synthetic.
+      required: true

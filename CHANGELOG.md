@@ -19,6 +19,7 @@ These changes are available on `main`. This section does not represent a tagged 
 
 ### Project
 
+- Added four GitHub issue forms and a pull request checklist.
 - Added cross-platform tests for Core and Desktop, including a Python 3.9 run without optional packages.
 - Added contributor guidance, security reporting instructions and a [roadmap](ROADMAP.md).
 

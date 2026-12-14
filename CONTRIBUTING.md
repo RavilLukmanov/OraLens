@@ -2,6 +2,19 @@
 
 A small query that exposes a missed warning or a false alarm is a useful first contribution. You can report one without installing Oracle or writing Python.
 
+## Choose an issue form
+
+Select **Issues → New issue** and choose the closest match.
+
+| Form | When to use it |
+| --- | --- |
+| Bug report | A command, import or editor action fails. |
+| Rule accuracy | An existing rule misses a problem, flags safe SQL or points to the wrong location. |
+| Feature request | A workflow or interface could be improved. |
+| New analysis rule | A new check would catch a distinct Oracle SQL risk. Include both a triggering and a quiet example. |
+
+For a private contact request, follow [SECURITY.md](SECURITY.md) and use a blank issue only if instructed. Do not describe a vulnerability publicly.
+
 ## Report a rule problem
 
 Check [the rule reference](core/README.md) and existing issues first. For a possible security problem, use [the security policy](SECURITY.md).
