@@ -16,3 +16,17 @@ There is no autosave. Copy edits before closing or reloading.
 
 Run tests with `python3 -m unittest test_desktop` and
 `python3 -m unittest discover -s core`.
+
+## Review workspace
+
+Open multiple UTF-8 files or create a blank tab with +. A dot marks edits.
+Save copy downloads the active buffer without overwriting the source.
+Keep a copy before closing. The dot remains because downloads cannot be verified.
+Use Wrap or A− / A+ for long lines. Drag the divider or focus it and use
+the arrow keys. Catalog selection applies to all tabs and invalidates reports.
+
+The review pane shows the detected object type and keyword counts, not a
+parse tree. Rule coverage describes which rules ran, not how much code they
+understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
+Export JSON includes findings, locations, counts and rule codes. It omits
+SQL source but may contain schema and column names. Review before sharing.

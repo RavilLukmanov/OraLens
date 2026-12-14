@@ -38,3 +38,24 @@ class DesktopTests(unittest.TestCase):
     def test_foreign_origin(self):
         self.client.request('POST', '/' + TOKEN, '{}', {'Origin': 'https://example.org'})
         self.assertEqual(self.client.getresponse().status, 403)
+
+
+class OverviewTests(unittest.TestCase):
+    def test_function(self):
+        from desktop import review
+        sql = """-- select
+        create or replace editionable function demo return number is
+        begin
+          select 1 into n from dual where 'join' = 'join';
+          return n;
+        end;"""
+        result = review({'sql': sql})
+        self.assertEqual(result['overview'], dict(kind='Function', lines=6, selects=1, joins=0))
+        self.assertNotIn('OL002', result['rules'])
+
+    def test_kinds(self):
+        from desktop import overview
+        for sql, kind in [('/* begin */ select 1 from dual', 'SQL'),
+                          ('CREATE PACKAGE BODY p AS', 'Package Body'),
+                          ('declare x number;', 'Anonymous block')]:
+            self.assertEqual(overview(sql)['kind'], kind)

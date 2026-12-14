@@ -2,6 +2,7 @@
 import base64
 import csv
 import json
+import re
 import secrets
 import tempfile
 import webbrowser
@@ -9,13 +10,32 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from core.metadata import load_metadata
-from core.oralens import analyze
+from core.oralens import analyze, mask_literals
 
 ROOT = Path(__file__).resolve().parent
 TOKEN = secrets.token_hex(24)
 
 
+def overview(sql):
+    """Describe lexical features without claiming full PL/SQL support."""
+    code = mask_literals(sql)
+    words = re.findall(r'[\w$#]+', code.upper())
+    obj = re.match(
+        r'\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?)?'
+        r'(PACKAGE\s+BODY|FUNCTION|PROCEDURE|PACKAGE|TRIGGER|DECLARE|BEGIN)\b',
+        code, re.I)
+    kind = 'SQL'
+    if obj:
+        kind = ' '.join(obj[1].title().split())
+        if kind in ('Begin', 'Declare'):
+            kind = 'Anonymous block'
+    return dict(kind=kind, lines=len(sql.splitlines()), selects=words.count('SELECT'),
+                joins=words.count('JOIN'))
+
+
 def review(data):
+    if not isinstance(data, dict) or not isinstance(data.get('sql'), str):
+        raise ValueError('Expected SQL text.')
     catalog = None
     if data.get('file'):
         ext = Path(data['file']).suffix.lower()
@@ -25,7 +45,9 @@ def review(data):
             path = Path(folder) / ('columns' + ext)
             path.write_bytes(base64.b64decode(data['body'], validate=True))
             catalog = load_metadata(path)
-    return dict(columns=len(catalog or {}), findings=[
+    return dict(columns=len(catalog or {}), overview=overview(data['sql']),
+                rules=[code for code in ('OL001', 'OL002', 'OL003', 'OL004', 'OL005')
+                       if catalog or code != 'OL002'], findings=[
         f._asdict() for f in analyze(data['sql'], catalog)])
 
 
