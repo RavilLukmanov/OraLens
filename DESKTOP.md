@@ -30,3 +30,19 @@ parse tree. Rule coverage describes which rules ran, not how much code they
 understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
 Export JSON includes findings, locations, counts and rule codes. It omits
 SQL source but may contain schema and column names. Review before sharing.
+
+## Import Data
+
+Open SQL loads source code. Import Data loads column definitions for all
+editor tabs. Never select a table dump or a workbook containing private
+records. The app reads the first worksheet and sends the selected file
+to the local Python process. Select only trusted files.
+
+1. Choose Load Sample Schema and open the sample NOT IN query. Expect OL002.
+2. In Schema Explorer, search for AUTHOR_ID to compare its nullability.
+3. Choose Remove Schema to clear the active catalog and invalidate old reports.
+4. For your own schema choose Generate Oracle Export SQL. Enter an ordinary
+   unquoted ASCII owner name. Copy or download the query and run it in Oracle.
+5. Export the result with headers as UTF-8 CSV or XLSX. Use Import CSV / Excel
+   to load it. Invalid imports leave the previous schema active. The current
+   import limit is 8.9 MB. Re-run Analyze SQL after a schema change.

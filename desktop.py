@@ -34,10 +34,12 @@ def overview(sql):
 
 
 def review(data):
-    if not isinstance(data, dict) or not isinstance(data.get('sql'), str):
+    if not isinstance(data, dict):
         raise ValueError('Expected SQL text.')
     catalog = None
-    if data.get('file'):
+    if data.get('sample') is True:
+        catalog = load_metadata(ROOT / 'core' / 'columns.csv')
+    elif data.get('file'):
         ext = Path(data['file']).suffix.lower()
         if ext not in ('.csv', '.xlsx'):
             raise ValueError('Choose CSV or XLSX.')
@@ -45,6 +47,15 @@ def review(data):
             path = Path(folder) / ('columns' + ext)
             path.write_bytes(base64.b64decode(data['body'], validate=True))
             catalog = load_metadata(path)
+    if data.get('action') == 'inspect':
+        if not catalog:
+            raise ValueError('Choose a column export first.')
+        return dict(rows=[[*key, column.data_type, 'Y' if column.nullable else 'N']
+                          for key, column in sorted(catalog.items())],
+                    example=(ROOT / 'core' / 'not_in.sql').read_text(encoding='utf-8')
+                    if data.get('sample') is True else None)
+    if not isinstance(data.get('sql'), str):
+        raise ValueError('Expected SQL text.')
     return dict(columns=len(catalog or {}), overview=overview(data['sql']),
                 rules=[code for code in ('OL001', 'OL002', 'OL003', 'OL004', 'OL005')
                        if catalog or code != 'OL002'], findings=[

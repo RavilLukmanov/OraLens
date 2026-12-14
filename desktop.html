@@ -35,13 +35,35 @@ details{margin-top:12px;font-size:12px;color:var(--muted);line-height:1.8}summar
 #items{line-height:1.55;overflow-wrap:anywhere}.issue.review{border-left-color:var(--blue)}.issue.review b{color:var(--blue)}
 footer{padding:6px 14px;border-top:1px solid var(--line);gap:16px;flex-wrap:wrap}
 @media(max-width:800px){main{grid-template-columns:100%;grid-template-rows:55% 45%}#divider,header small:first-of-type,#schema{display:none}nav{gap:2px}button{padding:5px}footer{gap:5px}.row{gap:0}}
+dialog{width:min(920px,95vw);max-height:90dvh;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--fg);padding:0;box-shadow:0 20px 70px #08183144}
+dialog::backdrop{background:#0b19336b}
+.split{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:380px}
+#choices{padding:14px 10px;background:var(--soft);border-right:1px solid var(--line)}
+#choices button{width:100%;text-align:left;padding:11px 9px;margin:2px 0}
+#remove{color:var(--amber)}
+#content{padding:20px;min-width:0;line-height:1.55}
+#content h3{margin:0 0 12px;font-size:17px}
+#content p{color:var(--muted);max-width:65ch}
+#content input,#exportQuery{position:static;display:block;width:100%;background:var(--soft);border:1px solid var(--line);border-radius:6px;margin:8px 0;padding:10px;color:var(--fg);-webkit-text-fill-color:currentColor;caret-color:var(--fg);font:13px/1.5 Menlo,monospace}
+#content input:focus,#exportQuery:focus{outline:2px solid var(--blue)}
+#content button{border-color:var(--line)}
+#content .primary{background:#245cda;color:white}
+#feedback{margin-top:12px;color:var(--blue);overflow-wrap:anywhere}
+#feedback.error{color:var(--amber)}
+.tableBox{overflow:auto;max-height:38vh}
+table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{position:sticky;top:0;background:var(--soft)}
+.pager{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+#info{overflow-wrap:anywhere;margin-bottom:8px}
+.hint{position:fixed;z-index:20;pointer-events:none;background:#14253d;color:white;font:12px/1.5 system-ui;max-width:min(290px,85vw);border:1px solid #536781;box-shadow:0 4px 14px #0002;border-radius:6px;padding:7px 10px}
+@media(max-width:680px){.split{display:block}#choices{padding:5px}#choices button{width:auto;padding:7px}#content{padding:12px}}
 </style>
 <header><strong><svg viewBox="0 0 28 28"><circle cx="12" cy="12" r="9"/><path d="M19 19l6 6M8 12l3 3 6-7"/></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Metadata</button>
-<small id="schema">No catalog</small><button id="remove" hidden>Remove</button>
+<button id="save">Save copy</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
 <div class="edit"><pre id="nums" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre>
@@ -58,6 +80,43 @@ WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
 <aside><div class="row"><h2>Review <small id="count"></small></h2><button id="export" disabled>Export JSON</button></div><div id="summary"></div><div id="items" aria-live="polite"></div></aside></main>
 <footer><span id="status"></span><span class="push" id="pos"></span><span>UTF-8</span><span>⌘ / Ctrl + Enter</span></footer>
+<dialog id="imports" aria-labelledby="modalName">
+<div class="row"><h2 id="modalName">Import Data</h2><button class="push" id="dismiss" aria-label="Close dialog">✕</button></div>
+<div class="split">
+<div id="choices">
+<button id="pick">Import CSV / Excel</button>
+<button id="generate">Generate Oracle Export SQL</button>
+<button id="sample">Load Sample Schema</button>
+<button id="explore">Schema Explorer</button>
+<button id="remove">Remove Schema</button>
+</div>
+<div id="content">
+<div id="loadPane">
+<h3>Load a database schema</h3>
+<p>Choose a column dictionary, not a file of customer records. OraLens reads column names, data types and nullability to check NOT IN queries.</p>
+<button class="primary" id="choose">Choose CSV or XLSX…</button>
+<p>Use UTF-8 CSV or the first Excel worksheet. Include these headers in any order.</p>
+<code>OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, NULLABLE</code>
+<p>Use Y or N for NULLABLE. Loading a valid schema replaces the previous one across all tabs.</p>
+</div>
+<div id="sqlPane" hidden>
+<h3>Generate Oracle Export SQL</h3>
+<label for="owner">Oracle schema name</label>
+<input id="owner" value="DEMO" maxlength="128" spellcheck="false">
+<textarea id="exportQuery" readonly aria-label="Generated Oracle SQL" rows="8"></textarea>
+<button id="copySQL" class="primary">Copy SQL</button> <button id="saveSQL">Download .sql</button>
+<p>Run this read-only query in Oracle. Export the result with headers and choose Import CSV / Excel. Only accessible columns are included.</p>
+</div>
+<div id="browsePane" hidden>
+<h3>Schema Explorer</h3>
+<div id="info"></div>
+<button id="tryDemo" hidden>Open sample NOT IN query</button>
+<input id="filter" type="search" aria-label="Filter schema" placeholder="Find an owner, table or column…">
+<div class="tableBox"><table><thead><tr><th>Owner</th><th>Table</th><th>Column</th><th>Type</th><th>Nullable</th></tr></thead><tbody id="results"></tbody></table></div>
+<div class="pager"><button id="prev">Previous</button><small id="range"></small><button id="next">Next</button></div>
+</div>
+<div id="feedback" role="status"></div>
+</div></div></dialog>
 <script>
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
 const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL'}
@@ -101,7 +160,7 @@ function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.sc
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
- $('status').textContent=catalog?'Catalog selected · validation pending':'4 rules available · Metadata enables OL002'
+ $('status').textContent=catalog?'Schema loaded · 5 rules available':'4 rules available · Import Data enables OL002'
 }
 function layout(){
  paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'
@@ -146,14 +205,155 @@ bar.onpointermove=e=>{if(bar.hasPointerCapture(e.pointerId))resize(e.clientX)}
 bar.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key))resize(bar.offsetLeft+(e.key==='ArrowLeft'?-24:24))}
 new ResizeObserver(layout).observe(q)
 $('openSql').onclick=()=>$('file').click()
-$('importMeta').onclick=()=>$('meta').click()
+
 $('file').onchange=async e=>{
  const files=Array.from(e.target.files);e.target.value=''
  for(const f of files){try{addDoc(f.name,await f.text())}catch{items.textContent='Could not read SQL file.'}}
 }
-function setFile(f){catalog=f;$('schema').textContent=f?f.name:'No catalog';$('remove').hidden=!f;docs.forEach(d=>d.report=null);reset()}
-$('meta').onchange=e=>{if(e.target.files[0])setFile(e.target.files[0]);e.target.value=''}
-$('remove').onclick=()=>setFile(null)
+const modal=$('imports')
+let page=0, pending=0
+function feedback(message,error=false){
+ $('feedback').textContent=message
+ $('feedback').className=error?'error':''
+}
+function pane(id){
+ for(const name of ['loadPane','sqlPane','browsePane'])$(name).hidden=name!==id
+ for(const [key,value] of Object.entries({pick:'loadPane',generate:'sqlPane',explore:'browsePane'}))
+  $(key).setAttribute('aria-pressed',String(value===id))
+ feedback('')
+}
+function changeCatalog(value){
+ catalog=value
+ $('schema').textContent=value?value.name+' · '+value.rows.length+' columns':'No schema loaded'
+ $('explore').disabled=$('remove').disabled=!value
+ docs.forEach(d=>d.report=null);reset()
+ $('filter').value='';page=0
+ $('results').replaceChildren();$('info').textContent=''
+ if(value)browse()
+ else pane('loadPane')
+}
+function browse(){
+ if(!catalog)return
+ pane('browsePane')
+ const tables=new Set(catalog.rows.map(r=>JSON.stringify(r.slice(0,2))))
+ $('info').textContent=catalog.name+' · '+tables.size+' tables/views · '+catalog.rows.length+' columns'
+ $('tryDemo').hidden=!catalog.example
+ listRows()
+}
+function listRows(){
+ if(!catalog)return
+ const term=$('filter').value.trim().toUpperCase()
+ const rows=term?catalog.rows.filter(r=>r.slice(0,3).join('.').toUpperCase().includes(term)):catalog.rows
+ const offset=page*50
+ $('results').replaceChildren()
+ for(const row of rows.slice(offset,offset+50)){
+  const tr=el('tr','')
+  for(const field of row)tr.append(el('td',field))
+  $('results').append(tr)
+ }
+ $('range').textContent=rows.length?(offset+1)+'–'+Math.min(offset+50,rows.length)+' of '+rows.length:'No matches'
+ $('prev').disabled=!page;$('next').disabled=offset+50>=rows.length
+ $('results').closest('.tableBox').scrollTop=0
+}
+async function inspect(file){
+ const id=++pending
+ feedback('Checking column definitions…')
+ try{
+  const payload=file?{file:file.name}:{sample:true}
+  if(file){
+   if(file.size>8900000)throw Error('Choose a file smaller than 8.9 MB.')
+   payload.body=await new Promise((ok,fail)=>{
+    const reader=new FileReader()
+    reader.onload=()=>ok(reader.result.split(',')[1])
+    reader.onerror=()=>fail(Error('Cannot read this file.'))
+    reader.readAsDataURL(file)
+   })
+  }
+  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action:'inspect'})})
+  const data=await res.json()
+  if(id!==pending)return
+  if(data.error)throw Error(data.error)
+  changeCatalog({...data,payload,name:file?file.name:'DEMO'})
+  feedback('Schema loaded for all tabs. Run Analyze SQL to refresh the review.')
+ }catch(err){if(id===pending)feedback(err.message,true)}
+}
+$('importMeta').onclick=()=>{
+ $('explore').disabled=$('remove').disabled=!catalog
+ if(catalog)browse();else pane('loadPane')
+ modal.showModal()
+}
+$('dismiss').onclick=()=>modal.close()
+modal.onclose=()=>{pending++;hideTip()}
+$('pick').onclick=()=>{pane('loadPane');$('meta').click()}
+$('choose').onclick=()=>$('meta').click()
+$('meta').onchange=e=>{if(e.target.files[0])inspect(e.target.files[0]);e.target.value=''}
+$('sample').onclick=()=>inspect(null)
+$('explore').onclick=browse
+$('remove').onclick=()=>{pending++;changeCatalog(null);feedback('Schema removed. Your SQL tabs are unchanged.')}
+$('tryDemo').onclick=()=>{addDoc('not_in.sql',catalog.example);modal.close();run()}
+$('filter').oninput=()=>{page=0;listRows()}
+$('prev').onclick=()=>{page--;listRows()}
+$('next').onclick=()=>{page++;listRows()}
+function exportSQL(name){
+ const owner=name.trim()
+ if(!/^[a-zA-Z][a-zA-Z0-9_$#]{0,127}$/.test(owner))return ''
+ return [
+ 'SELECT owner, table_name, column_name,',
+ '       data_type, nullable',
+ '  FROM all_tab_columns',
+ " WHERE owner = '"+owner.toUpperCase()+"'",
+ ' ORDER BY table_name, column_id;'
+ ].join('\n')
+}
+function generate(){
+ const sql=exportSQL($('owner').value)
+ $('exportQuery').value=sql
+ $('copySQL').disabled=$('saveSQL').disabled=!sql
+ feedback(sql?'':'Enter an unquoted schema name starting with a letter. Use letters, digits, _, $ or #.',!sql)
+}
+$('generate').onclick=()=>{pane('sqlPane');generate();$('owner').select()}
+$('owner').oninput=generate
+$('copySQL').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('exportQuery').value);feedback('SQL copied.')}
+ catch{$('exportQuery').focus();$('exportQuery').select();feedback('SQL selected. Press Command+C or Ctrl+C.')}
+}
+$('saveSQL').onclick=()=>download('oracle_columns.sql',$('exportQuery').value)
+const tips={
+ openSql:'Open SQL or PL/SQL source code in a new editor tab. No query is executed.',
+ importMeta:'Import a database schema from CSV or Excel, not table records. Enables the nullable NOT IN check.',
+ save:'Download a copy of the active editor without changing the original file.',
+ run:'Review the current tab locally. Press Command or Ctrl + Enter.',
+ export:'Download findings as JSON. Names of database objects may appear in the report.',
+ theme:'Switch between light and dark themes.',wrap:'Wrap long lines without editing SQL.',
+ pick:'Choose a UTF-8 CSV or XLSX file with Oracle column definitions.',
+ generate:'Create a read-only query for the schema owner you specify.',
+ sample:'Use the built-in DEMO schema instead of your current schema.',
+ explore:'Search imported tables and columns, including type and nullability.',
+ remove:'Clear the schema for every tab. Original files are unchanged.'
+}
+const tip=el('div','','hint');tip.id='helpTip';tip.setAttribute('role','tooltip')
+let target,timer
+function hideTip(){clearTimeout(timer);tip.remove();if(target)target.removeAttribute('aria-describedby');target=null}
+function showTip(btn,text){
+ hideTip();target=btn
+ timer=setTimeout(()=>{
+  const box=btn.getBoundingClientRect()
+  tip.textContent=text
+  const host=modal.open?modal:document.body
+  host.append(tip);btn.setAttribute('aria-describedby',tip.id)
+  tip.style.left=Math.max(6,Math.min(box.left,innerWidth-tip.offsetWidth-8))+'px'
+  tip.style.top=(box.bottom+tip.offsetHeight+12<innerHeight?box.bottom+6:box.top-tip.offsetHeight-6)+'px'
+ },350)
+}
+for(const btn of document.querySelectorAll('button')){
+ const help=tips[btn.id]||btn.title
+ if(!help)continue
+ if(btn.title&&!tips[btn.id])btn.setAttribute('aria-label',btn.title)
+ btn.removeAttribute('title')
+ for(const event of ['mouseenter','focus'])btn.addEventListener(event,()=>showTip(btn,help))
+ for(const event of ['mouseleave','blur','click'])btn.addEventListener(event,hideTip)
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()})
 function jump(line,column){
  const rows=q.value.split('\n'),row=rows[line-1],start=rows.slice(0,line-1).reduce((n,r)=>n+r.length+1,0)+Array.from(row).slice(0,column-1).join('').length
  q.focus();q.setSelectionRange(start,start+((q.value.slice(start).match(/^\w+|^<>|^!=/)||[' '])[0].length))
@@ -177,7 +377,7 @@ function show(data){
  }
  if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL coverage. Only SQL patterns are reviewed. Procedural logic and dynamic SQL are not validated.','note notice'))
  summary.append(el('p','Keyword counts exclude comments and strings. Syntax is not validated.','note'))
- details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002 needs metadata'))
+ details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002 needs a schema'))
  for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))
  summary.append(details)
  $('status').textContent='Review complete · '+data.rules.length+' rules run'
@@ -195,10 +395,7 @@ async function run(){
  items.textContent='Analyzing…';$('count').textContent=''
  try{
   if(!payload.sql.trim())throw Error('Enter SQL first.')
-  if(catalog){
-   payload.file=catalog.name
-   payload.body=await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=()=>fail(Error('Cannot read metadata.'));reader.readAsDataURL(catalog)})
-  }
+  if(catalog)Object.assign(payload,catalog.payload)
   const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
   const data=await res.json()
   if(id!==version)return
