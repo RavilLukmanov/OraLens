@@ -1,5 +1,6 @@
 """Offline Oracle SQL review. This prototype scans tokens, not a full grammar."""
 import argparse
+from datetime import date
 import csv
 import re
 from pathlib import Path
@@ -44,12 +45,14 @@ NOT_IN = re.compile(
     rf'(?:\s+(?P<alias>{IDENT}))?\s*\)', re.I | re.ASCII)
 
 
-def mask_literals(sql):
+def mask_literals(sql, keep_days=False):
     """Preserve offsets and keep strings from acting as SQL tokens."""
     parts = []
     pos = 0
     for word, start in tokens(sql):
         if word.startswith(('--', '/*', "'", '"')) or re.match(r"N?Q'", word, re.I):
+            if keep_days and re.fullmatch(r"'\d{4}-\d{2}-\d{2}'", word):
+                continue
             parts.append(sql[pos:start])
             parts.append((' ' if word.startswith(('--', '/*')) else '?') * len(word))
             pos = start + len(word)
@@ -78,6 +81,34 @@ def nullable_not_in(sql, catalog):
                           f'{owner}.{table}.{col} is nullable. A NULL in the subquery '
                           'can prevent NOT IN from being TRUE. Check whether to filter '
                           'out NULLs or use NOT EXISTS after reviewing outer NULLs.')
+
+
+DAY = r"DATE\s*'(\d{4}-\d{2}-\d{2})'"
+DATE_RANGE = re.compile(
+    rf'(?<![\w$#.:])(?:{IDENT}\s*\.\s*)*{IDENT}\s+'
+    rf'(?P<op>BETWEEN)\s+{DAY}\s+AND\s+{DAY}'
+    r'(?=\s*(?:$|[);,]|(?:AND|OR|ORDER|GROUP|HAVING|UNION|FETCH|THEN|ELSE|END)\b))',
+    re.I | re.ASCII)
+
+
+def midnight_ranges(sql):
+    """Flag simple inclusive ranges ending at midnight."""
+    masked = mask_literals(sql, keep_days=True)
+    for match in DATE_RANGE.finditer(masked):
+        if match[0].split()[0].upper() == 'NOT':
+            continue
+        try:
+            start, end = map(date.fromisoformat, match.group(2, 3))
+        except ValueError:
+            continue
+        if start > end:
+            continue
+        offset = match.start('op')
+        yield Finding('OL003', sql.count('\n', 0, offset) + 1,
+                      offset - sql.rfind('\n', 0, offset),
+                      f'BETWEEN ends at {end} 00:00:00. If the column stores time, '
+                      'later rows that day are excluded. For whole days, use >= '
+                      'the start and < the following midnight.')
 
 
 def analyze(sql: str, catalog=None):
@@ -117,6 +148,7 @@ def analyze(sql: str, catalog=None):
                     'AND binds more tightly than OR. Check which filters '
                     'apply to each branch and group them explicitly.'))
                 first = 'reported'
+    findings.extend(midnight_ranges(sql))
     if catalog:
         findings.extend(nullable_not_in(sql, catalog))
     return sorted(findings, key=lambda x: (x.line, x.column))
@@ -141,5 +173,5 @@ if __name__ == '__main__':
     for item in results:
         print(f'{item.line}:{item.column} {item.code} {item.message}')
     if not results:
-        rules = 'OL001/OL002' if catalog else 'OL001'
+        rules = 'OL001/OL002/OL003' if catalog else 'OL001/OL003'
         print(f'No {rules} warnings. SQL validity was not checked.')

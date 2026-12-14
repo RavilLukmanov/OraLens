@@ -73,8 +73,20 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog only OL001 runs. OL002 recognizes a single bare column
+Without a catalog OL001 and OL003 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
 This scanner does not resolve CTE shadowing, synonyms or quoted identifiers.
+
+## OL003 · Inclusive date ranges ending at midnight
+
+Run `python3 core/oralens.py core/date_range.sql` from the repository root.
+Expect one OL003 warning at 3:19. The first predicate includes exactly
+midnight on December 31 but excludes that afternoon. The second includes
+the whole month and excludes January 1.
+
+This advisory assumes the goal is full calendar days. Ignore it for
+midnight-only data or an intentional midnight cutoff. This preview targets
+simple unquoted columns with two ANSI DATE literals. It does not inspect
+stored values, infer types, or evaluate binds, TO_DATE or date arithmetic.
