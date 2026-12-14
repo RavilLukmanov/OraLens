@@ -13,15 +13,15 @@ from pathlib import Path
 
 from core.formatter import format_script
 from core.metadata import load_metadata
-from core.oralens import analyze, mask_literals
+from core.oralens import Source, analyze_source
 
 ROOT = Path(__file__).resolve().parent
 TOKEN = secrets.token_hex(24)
 
 
-def overview(sql):
+def overview(sql, source=None):
     """Describe lexical features without claiming full PL/SQL support."""
-    code = mask_literals(sql)
+    code = (source or Source(sql)).masked
     words = re.findall(r'[\w$#]+', code.upper())
     obj = re.match(
         r'\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?)?'
@@ -106,22 +106,26 @@ def review(data):
                     if data.get('sample') is True else None)
     if not isinstance(data.get('sql'), str):
         raise ValueError('Expected SQL text.')
-    return dict(columns=len(catalog or {}), overview=overview(data['sql']),
+    source = Source(data['sql'])
+    return dict(columns=len(catalog or {}), overview=overview(data['sql'], source),
                 rules=[code for code in ('OL001', 'OL002', 'OL003', 'OL004', 'OL005')
                        if catalog or code != 'OL002'], findings=[
-        f._asdict() for f in analyze(data['sql'], catalog)])
+        f._asdict() for f in analyze_source(source, catalog)])
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, body, mime='application/json', status=200):
+    def reply(self, body, mime='application/json', status=200, nonce=None):
         self.send_response(status)
         self.send_header('Content-Type', mime + '; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
-        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        scripts = f"'nonce-{nonce}'" if nonce else "'none'"
+        self.send_header('Content-Security-Policy', f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 
@@ -131,7 +135,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid():
             return self.send_error(404)
-        self.reply((ROOT / 'desktop.html').read_bytes(), 'text/html')
+        nonce = secrets.token_hex(16)
+        page = (ROOT / 'desktop.html').read_bytes()
+        page = page.replace(b'<script>', f'<script nonce="{nonce}">'.encode(), 1)
+        self.reply(page, 'text/html', nonce=nonce)
 
     def do_POST(self):
         if not self.valid() or self.headers.get('Origin') != 'http://' + self.server.address:

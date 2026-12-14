@@ -1,5 +1,6 @@
 """Offline Oracle SQL review. This prototype scans tokens, not a full grammar."""
 import argparse
+from bisect import bisect_right
 from datetime import date
 import csv
 import re
@@ -31,9 +32,7 @@ def tokens(sql):
         d = m['delimiter']
         if d:
             end = sql.find(dict(zip('[({<', '])}>')).get(d, d) + "'", pos)
-            if end < 0:
-                return
-            pos = end + 2
+            pos = len(sql) if end < 0 else end + 2
         yield sql[m.start():pos], m.start()
 
 
@@ -45,42 +44,66 @@ NOT_IN = re.compile(
     rf'(?:\s+(?P<alias>{IDENT}))?\s*\)', re.I | re.ASCII)
 
 
-def mask_literals(sql, keep_days=False):
-    """Preserve offsets and keep strings from acting as SQL tokens."""
-    parts = []
-    pos = 0
-    for word, start in tokens(sql):
-        if word.startswith(('--', '/*', "'", '"')) or re.match(r"N?Q'", word, re.I):
-            if keep_days and re.fullmatch(r"'\d{4}-\d{2}-\d{2}'", word):
+class Source:
+    """One position index and two length-preserving views per review."""
+
+    def __init__(self, sql):
+        self.text = sql
+        self.starts = [0] + [m.end() for m in re.finditer(r'\n', sql)]
+        masked, dates = [], []
+        pos = 0
+        for word, start in tokens(sql):
+            comment = word.startswith(('--', '/*'))
+            if not (comment or word.startswith(("'", '"')) or word[:2].upper() == "Q'" or word[:3].upper() == "NQ'"):
                 continue
-            parts.append(sql[pos:start])
-            parts.append((' ' if word.startswith(('--', '/*')) else '?') * len(word))
+            gap = sql[pos:start]
+            blank = (' ' if comment else '?') * len(word)
+            masked.extend((gap, blank))
+            dates.extend((gap, word if re.fullmatch(r"'\d{4}-\d{2}-\d{2}'", word) else blank))
             pos = start + len(word)
-    return ''.join(parts) + sql[pos:]
+        masked.append(sql[pos:])
+        dates.append(sql[pos:])
+        self.masked = ''.join(masked)
+        self.dates = ''.join(dates)
+
+    def location(self, offset):
+        line = bisect_right(self.starts, offset)
+        return line, offset - self.starts[line - 1] + 1
 
 
-def nullable_not_in(sql, catalog):
+def mask_literals(sql, keep_days=False):
+    source = Source(sql)
+    return source.dates if keep_days else source.masked
+
+
+def nullable_not_in(source, catalog):
     owners = {}
     for owner, table, _ in catalog:
         owners.setdefault(table, set()).add(owner)
-    masked = mask_literals(sql)
-    for match in NOT_IN.finditer(masked):
-        qual, col, owner, table, alias = (x.upper() if x else None for x in match.groups())
-        if qual and qual != (alias or table):
+    for statement in re.finditer(r'[^;]+', source.masked):
+        query = statement[0]
+        if not NOT_IN.search(query):
             continue
-        if not owner:
-            candidates = owners.get(table, set())
-            if len(candidates) != 1:
+        # A local WITH name can hide a catalog table. Avoid guessing its scope.
+        has_with = bool(re.search(r'\bWITH\b', query, re.I))
+        for match in NOT_IN.finditer(query):
+            if has_with and not match['owner']:
                 continue
-            owner = next(iter(candidates))
-        field = catalog.get((owner, table, col))
-        if field and field.nullable:
-            offset = match.start()
-            yield Finding('OL002', sql.count('\n', 0, offset) + 1,
-                          offset - sql.rfind('\n', 0, offset),
-                          f'{owner}.{table}.{col} is nullable. A NULL in the subquery '
-                          'can prevent NOT IN from being TRUE. Check whether to filter '
-                          'out NULLs or use NOT EXISTS after reviewing outer NULLs.')
+            qual, col, owner, table, alias = (x.upper() if x else None for x in match.groups())
+            if qual and qual != (alias or table):
+                continue
+            if not owner:
+                candidates = owners.get(table, set())
+                if len(candidates) != 1:
+                    continue
+                owner = next(iter(candidates))
+            field = catalog.get((owner, table, col))
+            if field and field.nullable:
+                offset = statement.start() + match.start()
+                yield Finding('OL002', *source.location(offset),
+                              f'{owner}.{table}.{col} is nullable. A NULL in the subquery '
+                              'can prevent NOT IN from being TRUE. Check whether to filter '
+                              'out NULLs or use NOT EXISTS after reviewing outer NULLs.')
 
 
 DAY = r"DATE\s*'(\d{4}-\d{2}-\d{2})'"
@@ -91,9 +114,9 @@ DATE_RANGE = re.compile(
     re.I | re.ASCII)
 
 
-def midnight_ranges(sql):
+def midnight_ranges(source):
     """Flag simple inclusive ranges ending at midnight."""
-    masked = mask_literals(sql, keep_days=True)
+    masked = source.dates
     for match in DATE_RANGE.finditer(masked):
         if match[0].split()[0].upper() == 'NOT':
             continue
@@ -104,8 +127,7 @@ def midnight_ranges(sql):
         if start > end:
             continue
         offset = match.start('op')
-        yield Finding('OL003', sql.count('\n', 0, offset) + 1,
-                      offset - sql.rfind('\n', 0, offset),
+        yield Finding('OL003', *source.location(offset),
                       f'BETWEEN ends at {end} 00:00:00. If the column stores time, '
                       'later rows that day are excluded. For whole days, use >= '
                       'the start and < the following midnight.')
@@ -117,14 +139,14 @@ LEFT_JOIN = re.compile(
     re.I | re.ASCII)
 REQUIRED_RIGHT = re.compile(
     rf'(?:^|\bAND\s+)(?P<alias>{IDENT})\s*\.\s*{IDENT}\s*'
-    r'(?:[=<>]|!=|(?:NOT\s+)?(?:LIKE|IN|BETWEEN)\b|IS\s+NOT\s+NULL\b)',
+    r'(?P<op><>|!=|<=|>=|[=<>]|(?:NOT\s+)?(?:LIKE|IN|BETWEEN)\b|IS\s+NOT\s+NULL\b)',
     re.I | re.ASCII)
 CLAUSE_END = re.compile(r'\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|FETCH|OFFSET|FOR\s+UPDATE)\b', re.I)
 
 
-def left_join_filters(sql):
+def left_join_filters(source):
     """Review flat SELECT statements with conjunctive WHERE filters."""
-    for statement in re.finditer(r'[^;]+', mask_literals(sql)):
+    for statement in re.finditer(r'[^;]+', source.masked):
         query = statement[0]
         if len(re.findall(r'\bSELECT\b', query, re.I)) != 1:
             continue
@@ -142,23 +164,28 @@ def left_join_filters(sql):
             alias = match['alias'].upper()
             if alias not in joins:
                 continue
+            if match['op'] in ('=', '<>', '!=') and DIRECT_NULL.match(filters, match.end()):
+                continue  # OL005 is the actionable finding here.
             offset = statement.start() + where.end() + match.start('alias')
-            yield Finding('OL004', sql.count('\n', 0, offset) + 1,
-                          offset - sql.rfind('\n', 0, offset),
+            yield Finding('OL004', *source.location(offset),
                           f'WHERE rejects unmatched rows from LEFT JOIN {alias}. '
                           'If all left rows must survive, consider moving this '
                           'filter into ON.')
 
 
-PREDICATE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|<>|!=|<=|>=|:=|=>|\S')
+PREDICATE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|<>|!=|<=|>=|:=|=>|\|\||\S')
 
 
-def null_comparisons(sql):
+DIRECT_NULL = re.compile(r'\s*(?:NULL\b|\(\s*NULL\s*\))(?!\s*(?:\|\||[+*/-]))', re.I)
+
+
+def null_comparisons(source):
     """Check direct NULL operands in SQL predicates, keeping SET out of scope."""
-    masked = mask_literals(sql)
+    masked = source.masked
     stack = []
     active = False
     previous = ''
+    before_previous = ''
     matches = iter(PREDICATE_TOKEN.finditer(masked))
     current = next(matches, None)
     while current:
@@ -176,20 +203,26 @@ def null_comparisons(sql):
         elif word in ('SET', 'SELECT', 'FROM', 'RETURNING', 'ORDER', 'GROUP', 'VALUES'):
             active = False
         elif active and word in ('=', '<>', '!='):
-            right = following and following[0].upper() == 'NULL'
-            if previous == 'NULL' or right:
+            right = DIRECT_NULL.match(masked, current.end())
+            left = previous == 'NULL' and before_previous != '||'
+            if left or right:
                 offset = current.start()
                 test = 'IS NULL' if word == '=' else 'IS NOT NULL'
-                yield Finding('OL005', sql.count('\n', 0, offset) + 1,
-                              offset - sql.rfind('\n', 0, offset),
+                yield Finding('OL005', *source.location(offset),
                               f'Comparison with NULL evaluates to UNKNOWN. '
                               f'For a null check, use {test}.')
+        before_previous = previous
         previous = word
         current = following
 
 
 def analyze(sql: str, catalog=None):
     """Return one-based findings, optionally using an Oracle column catalog."""
+    return analyze_source(Source(sql), catalog)
+
+
+def analyze_source(source, catalog=None):
+    sql = source.text
     findings = []
     # Each parenthesis level tracks WHERE scope, first operator and BETWEEN.
     stack = []
@@ -220,16 +253,15 @@ def analyze(sql: str, catalog=None):
                 first = word
             elif first != word and first != 'reported':
                 findings.append(Finding(
-                    'OL001', sql.count('\n', 0, offset) + 1,
-                    offset - sql.rfind('\n', 0, offset),
+                    'OL001', *source.location(offset),
                     'AND binds more tightly than OR. Check which filters '
                     'apply to each branch and group them explicitly.'))
                 first = 'reported'
-    findings.extend(midnight_ranges(sql))
-    findings.extend(left_join_filters(sql))
-    findings.extend(null_comparisons(sql))
+    findings.extend(midnight_ranges(source))
+    findings.extend(left_join_filters(source))
+    findings.extend(null_comparisons(source))
     if catalog:
-        findings.extend(nullable_not_in(sql, catalog))
+        findings.extend(nullable_not_in(source, catalog))
     return sorted(findings, key=lambda x: (x.line, x.column))
 
 

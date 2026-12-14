@@ -4,7 +4,7 @@ OraLens focuses on reviewing Oracle SQL locally. The priorities below are propos
 
 ## Next · Make reviews reproducible
 
-- **Architecture review.** Map the boundaries between tokenization, rule evaluation, formatting and Desktop. Record failure cases before replacing working code.
+See the [architecture review](ARCHITECTURE.md) for measured results and remaining limitations.
 
 ## Then · Improve analysis
 

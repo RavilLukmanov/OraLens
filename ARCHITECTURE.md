@@ -1,0 +1,31 @@
+# OraLens review architecture
+
+## Data flow
+
+Desktop serves a local page on loopback. A review request carries SQL and optionally a schema export. Desktop decodes the export into a temporary file for the metadata loader. Treat SQL, exports and downloaded reports as private. Use synthetic fixtures in issues and tests.
+
+The CLI and Desktop share the same review engine. A Source holds the original SQL, masked text, date information and a line index. Desktop reuses the masked text for overview counts. Rules map offsets back to the original text. The engine does not execute SQL or validate it against Oracle.
+
+Formatting has its own lexer and compares token signatures before returning a preview. This check cannot prove semantic equivalence. Compare SQL works on lines and includes whitespace.
+
+## Evidence and limits
+
+- OL002 skips unqualified table lookups in statements containing WITH. This avoids mistaking a CTE for a physical table and can miss unrelated tables in the same statement. Schema-qualified references remain eligible.
+- OL005 recognizes a parenthesized NULL on the right and skips direct concatenations. OL004 defers to OL005 for the same direct NULL comparison. More complex expressions need scope-aware parsing.
+- The local page uses a fresh script nonce per response. Tests check the response headers and markup. Browser interaction and real Oracle execution were outside this check.
+- Desktop processes requests serially. Large imports can delay other actions. The request size limit does not bound expanded workbook memory. Measure import memory separately before raising limits.
+
+## Reproducing the review benchmark
+
+Run `python3 -m benchmarks.review` from the repository root. The test measures desktop.review without a catalog, HTTP, JSON serialization or browser rendering. Each repeated query produces two findings. Values below are medians of three runs on one machine with Python 3.13. They are observations, not CI thresholds.
+
+| Statements | Findings | Before | Shared source and line index |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 2,000 | 114 ms | 44 ms |
+| 4,000 | 8,000 | 845 ms | 164 ms |
+
+For a baseline comparison, run the same benchmark module with the previous engine and Desktop code. The repeated input does not represent nested queries or large schemas.
+
+## Next change
+
+Introduce statement and query-block scopes behind the current analysis interface. Start with CTE shadowing, nested subqueries and aliases. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.

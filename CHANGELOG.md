@@ -4,6 +4,12 @@
 
 These changes are available on `main`. This section does not represent a tagged release.
 
+### Review accuracy and performance
+
+- Shared masked SQL and indexed line offsets across review checks. See the [benchmark](ARCHITECTURE.md).
+- Reduced misleading findings for CTEs, NULL concatenation and unfinished Oracle alternative quotes.
+- Restricted Desktop scripts to a fresh per-page nonce and disabled referrer sharing.
+
 ### Core
 
 - Added local review for mixed AND/OR conditions, nullable NOT IN subqueries, inclusive date cutoffs, filtered LEFT JOINs and direct NULL comparisons. See the [five rules and examples](core/README.md).

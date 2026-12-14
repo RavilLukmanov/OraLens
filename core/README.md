@@ -77,7 +77,8 @@ Without a catalog OL001, OL003, OL004 and OL005 run. OL002 recognizes a single b
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
-This scanner does not resolve CTE shadowing, synonyms or quoted identifiers.
+In statements containing WITH, OL002 skips unqualified tables because a CTE
+can hide a catalog table. Synonyms and quoted identifiers remain unsupported.
 
 ## OL003 · Inclusive date ranges ending at midnight
 

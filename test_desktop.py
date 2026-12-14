@@ -19,6 +19,19 @@ class DesktopTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.addCleanup(self.client.close)
 
+    def test_page_policy(self):
+        nonces = set()
+        for _ in range(2):
+            self.client.request('GET', '/' + TOKEN)
+            response = self.client.getresponse()
+            page = response.read().decode()
+            nonce = re.search(r'<script nonce="([a-f0-9]{32})">', page)[1]
+            nonces.add(nonce)
+            self.assertIn(f"script-src 'nonce-{nonce}';", response.getheader('Content-Security-Policy'))
+            self.assertEqual(response.getheader('Referrer-Policy'), 'no-referrer')
+            self.assertEqual(response.getheader('X-Content-Type-Options'), 'nosniff')
+        self.assertEqual(len(nonces), 2)
+
     def test_examples(self):
         self.client.request('GET', '/' + TOKEN)
         page = self.client.getresponse().read().decode()
