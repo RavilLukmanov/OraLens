@@ -27,3 +27,34 @@ SQL. Complex Oracle syntax can produce missed or incorrect warnings.
 
 Use synthetic examples only in public reports. Include expected and actual
 warnings and your Python version. Never attach production SQL or data.
+
+## Offline column metadata
+
+Run from the repository root:
+
+```sh
+python3 core/metadata.py core/columns.csv
+# Optional Excel support
+python3 -m pip install openpyxl
+python3 core/metadata.py columns.xlsx
+```
+
+The example reports 1 schema, 2 tables, 5 columns and 2 nullable columns.
+To try Excel, open columns.csv and save it as columns.xlsx in the project
+root. Use trusted local files only. Keep real exports outside the repository.
+
+Export the following fields as plain text in the first worksheet or a UTF-8
+CSV (comma, semicolon or tab). Header order is flexible. Extra fields are
+ignored. Preserve identifier case. NULLABLE must be Y or N.
+
+```sql
+SELECT owner, table_name, column_name, data_type, nullable
+FROM all_tab_columns
+WHERE owner = 'DEMO'
+ORDER BY table_name, column_id;
+```
+
+From the core directory, call `from metadata import load_metadata`, then
+`load_metadata("columns.csv")[("DEMO", "BOOKS", "AUTHOR_ID")].nullable`.
+The catalog lives in memory only. OL001 does not use it. Indexes and
+constraints are outside this preview.
