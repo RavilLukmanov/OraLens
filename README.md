@@ -6,6 +6,8 @@ Review Oracle SQL locally before running it. OraLens flags five query patterns t
 
 [Desktop guide](DESKTOP.md) · [Rule reference](core/README.md) · [Sample SQL](core/demo.sql)
 
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+
 ## Try a review
 
 Copy the HTTPS URL from **Code** on GitHub. Replace `user` below with the owner of the repository or your fork.
@@ -81,7 +83,9 @@ The Excel test is skipped when openpyxl is unavailable. Desktop tests use a temp
 
 ## Report a problem
 
-Choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
+For a suspected vulnerability, follow the [security policy](SECURITY.md) before posting anything publicly.
+
+For ordinary bugs, choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
 
 ## License
 

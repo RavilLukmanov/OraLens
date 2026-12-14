@@ -1,0 +1,27 @@
+# Changelog
+
+## Unreleased
+
+These changes are available on `main`. This section does not represent a tagged release.
+
+### Core
+
+- Added local review for mixed AND/OR conditions, nullable NOT IN subqueries, inclusive date cutoffs, filtered LEFT JOINs and direct NULL comparisons. See the [five rules and examples](core/README.md).
+- Added CSV and optional XLSX import for Oracle column definitions. OL002 needs this catalog. The other four checks run without it.
+- Added a formatter for flat SELECT statements with configurable keyword case, indentation, commas and alignment.
+
+### Desktop
+
+- Added a local browser editor with tabs, light and dark themes, clickable findings and JSON export.
+- Added a schema explorer, sample catalog and Oracle export query generator.
+- Added line comparisons between tabs and against the original text of a tab.
+- Extended formatting from a single query to complete SELECT scripts, the current statement or a selection. The preview can be copied, opened separately or applied in the editor.
+
+### Project
+
+- Added cross-platform tests for Core and Desktop, including a Python 3.9 run without optional packages.
+- Added contributor guidance, security reporting instructions and a [roadmap](ROADMAP.md).
+
+### Known limits
+
+The reviewer is pattern-based. It does not validate SQL syntax or compile PL/SQL. The formatter skips unsupported input instead of applying partial edits. See the [Desktop guide](DESKTOP.md) for scope and size limits.
