@@ -1,5 +1,7 @@
 """Local OraLens Desktop preview."""
 import base64
+from collections import Counter
+from difflib import SequenceMatcher
 import csv
 import json
 import re
@@ -33,9 +35,51 @@ def overview(sql):
                 joins=words.count('JOIN'))
 
 
+def compare_sql(data):
+    """Return line ranges only. The client already has both source texts."""
+    left, right = data.get('before'), data.get('after')
+    if not isinstance(left, str) or not isinstance(right, str):
+        raise ValueError('Expected two SQL texts.')
+
+    def lines(text):
+        text = text.replace('\r\n', '\n').replace('\r', '\n')
+        return text.split('\n') if text else []
+
+    a, b = lines(left), lines(right)
+    if max(len(a), len(b)) > 20000:
+        raise ValueError('Compare supports up to 20,000 lines per version.')
+    if a == b:
+        return dict(changes=[], added=0, removed=0, modified=0)
+    # Bound work for repetitive exports without silently dropping common lines.
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    end_a, end_b = len(a), len(b)
+    while end_a > start and end_b > start and a[end_a-1] == b[end_b-1]:
+        end_a -= 1
+        end_b -= 1
+    old, new = a[start:end_a], b[start:end_b]
+    counts = Counter(old)
+    if sum(counts[line] for line in new) > 2000000:
+        raise ValueError('Too many repeated lines. Compare smaller sections.')
+    changes = []
+    added = removed = modified = 0
+    for tag, i, j, k, m in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag == 'equal':
+            continue
+        paired = min(j-i, m-k)
+        modified += paired
+        removed += j-i-paired
+        added += m-k-paired
+        changes.append([start+i, start+j, start+k, start+m])
+    return dict(changes=changes, added=added, removed=removed, modified=modified)
+
+
 def review(data):
     if not isinstance(data, dict):
         raise ValueError('Expected SQL text.')
+    if data.get('action') == 'compare':
+        return compare_sql(data)
     catalog = None
     if data.get('sample') is True:
         catalog = load_metadata(ROOT / 'core' / 'columns.csv')

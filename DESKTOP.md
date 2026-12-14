@@ -46,3 +46,20 @@ to the local Python process. Select only trusted files.
 5. Export the result with headers as UTF-8 CSV or XLSX. Use Import CSV / Excel
    to load it. Invalid imports leave the previous schema active. The current
    import limit is 8.9 MB. Re-run Analyze SQL after a schema change.
+
+## Compare SQL
+
+Choose Compare SQL to inspect two open tabs, including unsaved edits.
+With one tab, or after editing, Before defaults to As opened. This snapshot
+is captured when the tab opens and stays unchanged after Save copy.
+For a new blank query the snapshot is empty. Closing a tab discards it.
+
+Use Previous, Next or the change selector to review blocks with up to three
+lines of context. Click a line from a live tab to jump there. The original
+snapshot is read-only. Swap sides reverses the direction of comparison.
+
+Comparison is textual. Spaces, comments, case and trailing newlines count.
+CRLF and CR are normalized to LF. Paired lines in a replacement count as
+modified. Extra lines count as added or removed. No SQL is executed or saved.
+The local endpoint accepts up to 20,000 lines per side and a combined 12 MB
+JSON request. Highly repetitive inputs may require smaller selections.

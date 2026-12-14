@@ -57,12 +57,28 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #info{overflow-wrap:anywhere;margin-bottom:8px}
 .hint{position:fixed;z-index:20;pointer-events:none;background:#14253d;color:white;font:12px/1.5 system-ui;max-width:min(290px,85vw);border:1px solid #536781;box-shadow:0 4px 14px #0002;border-radius:6px;padding:7px 10px}
 @media(max-width:680px){.split{display:block}#choices{padding:5px}#choices button{width:auto;padding:7px}#content{padding:12px}}
+#diff{width:min(1300px,96vw)}
+.pair,.diffRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pair{gap:16px;padding:14px 16px 6px}
+.pair label{color:var(--muted);font-size:12px}
+#diff select{background:var(--paper);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:7px;max-width:100%;font:13px system-ui}
+.pair select{display:block;width:100%;margin-top:5px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;padding:10px 16px;gap:6px}
+#patch{height:50vh;overflow:auto;border-block:1px solid var(--line)}
+#patch:empty{height:0}
+#patch .cell{display:flex;text-align:left;align-items:flex-start;gap:10px;color:var(--fg);border:0;border-radius:0;padding:4px 8px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;font:13px/1.6 Menlo,monospace;tab-size:4}
+#patch .cell:first-child{border-right:1px solid var(--line)}
+#patch .cell small{min-width:54px;text-align:right;font:inherit;color:var(--muted);user-select:none}
+#patch .minus{background:#e9545420;box-shadow:inset 3px 0 #e26161}
+#patch .plus{background:#1ba66f20;box-shadow:inset 3px 0 #1ba66f}
+#patch .gap{background:var(--soft)}
+#patch button.cell:hover{background:var(--wash);color:var(--blue)}
 </style>
 <header><strong><svg viewBox="0 0 28 28"><circle cx="12" cy="12" r="9"/><path d="M19 19l6 6M8 12l3 3 6-7"/></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="compare">Compare SQL</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -117,6 +133,21 @@ WHERE author_id = NULL;</textarea></div>
 </div>
 <div id="feedback" role="status"></div>
 </div></div></dialog>
+<dialog id="diff" aria-labelledby="diffTitle">
+<div class="row"><h2 id="diffTitle">Compare SQL</h2><button class="push" id="exitDiff" aria-label="Close comparison">✕</button></div>
+<div class="pair">
+<label>Before<select id="before"></select></label>
+<label>After<select id="after"></select></label>
+</div>
+<div class="controls">
+<b id="totals" role="status"></b>
+<button class="push" id="backDiff">← Previous</button>
+<select aria-label="Change block" id="block"></select>
+<button id="nextDiff">Next →</button>
+</div>
+<div id="patch"></div>
+<div class="controls"><small>Line comparison · Includes spaces and comments · Click a live line to open it</small><button class="push" id="swapDiff">Swap sides</button></div>
+</dialog>
 <script>
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
 const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL'}
@@ -137,7 +168,7 @@ function selectDoc(d){
  tabs();render();q.scrollTop=d.top||0;q.scrollLeft=d.left||0;sync()
  if(d.report)show(d.report)
 }
-function addDoc(name,text){const d={name,text};docs.push(d);selectDoc(d)}
+function addDoc(name,text){const d={name,text,original:text};docs.push(d);selectDoc(d)}
 $('add').onclick=()=>{addDoc('Query-'+(++serial)+'.sql','');q.focus()}
 $('close').onclick=()=>{
  if(active.dirty&&!confirm('Discard edits to '+active.name+'?'))return
@@ -318,7 +349,85 @@ $('copySQL').onclick=async()=>{
  catch{$('exportQuery').focus();$('exportQuery').select();feedback('SQL selected. Press Command+C or Ctrl+C.')}
 }
 $('saveSQL').onclick=()=>download('oracle_columns.sql',$('exportQuery').value)
+const diff=$('diff')
+let requestId=0,versions=[],comparison=null
+function linesOf(text){return text?text.replace(/\r\n?/g,'\n').split('\n'):[]}
+function lineCell(source,index,style){
+ if(index===null)return el('div','','cell gap')
+ const cell=el(source.original?'div':'button','','cell '+style)
+ const sign=style==='minus'?'−':style==='plus'?'+':' '
+ cell.append(el('small',(index+1)+' '+sign),el('span',source.lines[index]||' '))
+ if(!source.original)cell.onclick=()=>{
+  diff.close();selectDoc(source.doc);jump(index+1,1)
+ }
+ return cell
+}
+function drawBlock(){
+ const patch=$('patch'),idx=$('block').selectedIndex
+ patch.replaceChildren()
+ const enabled=comparison&&idx>=0
+ $('backDiff').disabled=!enabled||idx===0
+ $('nextDiff').disabled=!enabled||idx===comparison.changes.length-1
+ $('block').disabled=!enabled
+ if(!enabled)return
+ const {a,b,changes}=comparison
+ const [i,j,k,m]=changes[idx]
+ const prior=changes[idx-1],next=changes[idx+1]
+ const above=Math.min(3,i-(prior?prior[1]:0))
+ const below=Math.min(3,(next?next[0]:a.lines.length)-j)
+ const fragment=document.createDocumentFragment()
+ function row(x,y,changed){
+  const pair=el('div','','diffRow')
+  pair.append(lineCell(a,x,changed?'minus':''),lineCell(b,y,changed?'plus':''))
+  fragment.append(pair)
+ }
+ for(let n=above;n>0;n--)row(i-n,k-n,false)
+ for(let n=0;n<Math.max(j-i,m-k);n++)row(i+n<j?i+n:null,k+n<m?k+n:null,true)
+ for(let n=0;n<below;n++)row(j+n,m+n,false)
+ patch.append(fragment);patch.scrollTop=0
+}
+async function compareNow(){
+ const id=++requestId,a=versions[$('before').value],b=versions[$('after').value]
+ comparison=null;$('block').replaceChildren();drawBlock()
+ $('totals').textContent='Comparing…'
+ try{
+  const payload=JSON.stringify({action:'compare',before:a.text,after:b.text})
+  if(new Blob([payload]).size>12000000)throw Error('Choose smaller files. Combined request limit is 12 MB.')
+  const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:payload})
+  const data=await response.json()
+  if(id!==requestId)return
+  if(data.error)throw Error(data.error)
+  a.lines=linesOf(a.text);b.lines=linesOf(b.text)
+  comparison={...data,a,b}
+  $('totals').textContent=data.changes.length?
+   data.added+' added  ·  '+data.removed+' removed  ·  '+data.modified+' modified':'No line differences.'
+  data.changes.forEach((_,n)=>$('block').add(new Option('Change '+(n+1)+' of '+data.changes.length,n)))
+  drawBlock()
+ }catch(err){if(id===requestId)$('totals').textContent=err.message}
+}
+$('compare').onclick=()=>{
+ versions=docs.map((doc,i)=>({doc,text:doc===active?q.value:doc.text,label:(i+1)+' · '+doc.name}))
+ versions.push({original:true,text:active.original,label:'As opened · '+active.name})
+ for(const field of ['before','after']){
+  $(field).replaceChildren()
+  versions.forEach((v,i)=>$(field).add(new Option(v.label,i)))
+  $(field).onchange=compareNow
+ }
+ const idx=docs.indexOf(active)
+ $('after').value=idx
+ $('before').value=active.dirty||docs.length===1?docs.length:(idx>0?idx-1:1)
+ diff.showModal();compareNow()
+}
+$('block').onchange=drawBlock
+$('nextDiff').onclick=()=>{$('block').selectedIndex++;drawBlock()}
+$('backDiff').onclick=()=>{$('block').selectedIndex--;drawBlock()}
+$('swapDiff').onclick=()=>{
+ const tmp=$('before').value;$('before').value=$('after').value;$('after').value=tmp;compareNow()
+}
+$('exitDiff').onclick=()=>diff.close()
+diff.onclose=()=>{requestId++;comparison=null;versions=[];$('patch').replaceChildren()}
 const tips={
+ compare:'Compare two tabs or check the current buffer against the text you opened.',
  openSql:'Open SQL or PL/SQL source code in a new editor tab. No query is executed.',
  importMeta:'Import a database schema from CSV or Excel, not table records. Enables the nullable NOT IN check.',
  save:'Download a copy of the active editor without changing the original file.',

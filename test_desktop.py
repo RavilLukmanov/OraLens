@@ -83,3 +83,39 @@ class ImportTests(unittest.TestCase):
         from desktop import review
         with self.assertRaises(ValueError):
             review(dict(action='inspect', file='bad.csv', body='YQo='))
+
+
+class ComparisonTests(unittest.TestCase):
+    def compare(self, before, after):
+        from desktop import review
+        return review(dict(action='compare', before=before, after=after))
+
+    def test_equal_and_line_endings(self):
+        self.assertEqual(self.compare('a\r\nb', 'a\nb')['changes'], [])
+        self.assertEqual(self.compare('a', 'a\n')['added'], 1)
+
+    def test_empty(self):
+        self.assertEqual(self.compare('', 'one\ntwo')['added'], 2)
+        self.assertEqual(self.compare('one', '')['removed'], 1)
+
+    def test_positions(self):
+        result = self.compare('a\nb\nc\nd\ne', 'a\nB\nextra\nc\ne')
+        self.assertEqual(result, dict(added=1, removed=1, modified=1,
+                                     changes=[[1, 2, 1, 3], [3, 4, 4, 4]]))
+
+    def test_preserve_text(self):
+        self.assertEqual(self.compare("select 'a  b'", "select 'a b'")['modified'], 1)
+        self.assertEqual(self.compare('-- Note', '-- note')['modified'], 1)
+
+    def test_large_repeated_block(self):
+        rows = ['same'] * 3000
+        changed = rows.copy()
+        changed[1499] = 'new'
+        self.assertEqual(self.compare('\n'.join(rows), '\n'.join(changed))['changes'],
+                         [[1499, 1500, 1499, 1500]])
+
+    def test_limits(self):
+        with self.assertRaises(ValueError):
+            self.compare(None, 'SQL')
+        with self.assertRaises(ValueError):
+            self.compare('x\n' * 20000, '')
