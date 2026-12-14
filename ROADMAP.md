@@ -4,7 +4,6 @@ OraLens focuses on reviewing Oracle SQL locally. The priorities below are propos
 
 ## Next · Make reviews reproducible
 
-- **First-run guide.** Show the editor and schema workflow with synthetic data. A new user should be able to reproduce OL002 without Oracle.
 - **Architecture review.** Map the boundaries between tokenization, rule evaluation, formatting and Desktop. Record failure cases before replacing working code.
 
 ## Then · Improve analysis

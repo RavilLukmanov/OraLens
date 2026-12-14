@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" role="img" aria-labelledby="title">
+<title id="title">OraLens — Local review for Oracle SQL</title>
+<rect width="1200" height="240" rx="20" fill="#101f36"/>
+<g transform="translate(46 51) scale(2.15)"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></g>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="217" y="126" font-size="82" font-weight="700" letter-spacing="-3" fill="white">Ora<tspan fill="#8cbaff">Lens</tspan></text>
+<text x="221" y="171" font-size="26" fill="#c6d9f4">Local review for Oracle SQL</text>
+</g>
+<path d="M653 44v152" stroke="#324865"/>
+<g font-family="monospace" font-size="22" fill="#eff5ff">
+<text x="715" y="74"><tspan fill="#8cbaff">SELECT</tspan> title</text>
+<text x="715" y="112"><tspan fill="#8cbaff">FROM</tspan> demo.books</text>
+<rect x="700" y="130" width="432" height="51" rx="7" fill="#173f46"/>
+<text x="715" y="163"><tspan fill="#8cbaff">WHERE</tspan> author_id <tspan fill="#76e4cf">IS NULL</tspan>;</text>
+</g></svg>

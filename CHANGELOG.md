@@ -12,6 +12,7 @@ These changes are available on `main`. This section does not represent a tagged 
 
 ### Desktop
 
+- Added a matching header mark and browser icon, plus a visual first-run guide using the built-in examples.
 - Added a local browser editor with tabs, light and dark themes, clickable findings and JSON export.
 - Added a schema explorer, sample catalog and Oracle export query generator.
 - Added line comparisons between tabs and against the original text of a tab.

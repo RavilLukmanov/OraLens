@@ -1,8 +1,10 @@
-# OraLens
+![OraLens — Local review for Oracle SQL](assets/banner.svg)
+
+![Preview · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
 Review Oracle SQL locally before running it. OraLens flags five query patterns that can change which rows appear in a report. It also compares SQL revisions and previews formatting for simple SELECT statements.
 
-**Early preview** · Python 3.9+ · No Oracle client or database connection required
+No Oracle client or database connection required.
 
 [Desktop guide](DESKTOP.md) · [Rule reference](core/README.md) · [Sample SQL](core/demo.sql)
 
@@ -21,6 +23,31 @@ python3 desktop.py
 On Windows, use `py -3` in place of `python3`. If the browser does not open, copy the local URL printed by the terminal. Keep the terminal open while using the editor. Press Ctrl+C in the terminal to stop the server.
 
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
+
+![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
+
+### Try a schema-aware check
+
+1. Choose **Import Data → Load Sample Schema**. The built-in catalog contains five columns in two tables.
+2. In **Schema Explorer**, search for `AUTHOR_ID`. Notice that BOOKS allows NULL in this column and AUTHORS does not.
+3. Choose **Open sample NOT IN query**. Expect one OL002 warning at line 3. The second query selects a non-nullable column.
+4. Choose **Import Data → Remove Schema** and run **Analyze SQL** again. OL002 is now skipped because the column definitions are unavailable.
+
+<details>
+<summary>View Schema Explorer in dark mode</summary>
+
+![Schema Explorer with synthetic column definitions for AUTHORS and BOOKS](assets/schema.jpg)
+
+</details>
+
+<details>
+<summary>Preview the formatter</summary>
+
+In Example.sql, clear the selection and choose **Format SQL → Format Entire File**. Choose **Open in new tab** to keep the original text.
+
+![SQL Formatter preview of both example statements](assets/format.jpg)
+
+</details>
 
 ## What a review catches
 
