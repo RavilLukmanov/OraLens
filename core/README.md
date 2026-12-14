@@ -1,7 +1,7 @@
 # OraLens Core · first preview
 
 Core reviews SQL locally without executing it or contacting a database.
-Desktop is planned as a separate interface to the same findings.
+[OraLens Desktop](../DESKTOP.md) displays the same findings in a local browser editor.
 
 From the repository root with Python 3.9+ (no packages required):
 

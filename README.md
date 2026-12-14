@@ -1,2 +1,84 @@
 # OraLens
-OraLens soft to analyze Oracle SQL Queries
+
+Review Oracle SQL locally before running it. OraLens flags five query patterns that can change which rows appear in a report. It also compares SQL revisions and previews formatting for simple SELECT statements.
+
+**Early preview** · Python 3.9+ · No Oracle client or database connection required
+
+[Desktop guide](DESKTOP.md) · [Rule reference](core/README.md) · [Sample SQL](core/demo.sql)
+
+## Try a review
+
+```sh
+git clone https://github.com/RavilLukmanov/OraLens.git
+cd OraLens
+python3 desktop.py
+```
+
+On Windows, use `py -3` in place of `python3`. If the browser does not open, copy the local URL printed by the terminal. Keep the terminal open while using the editor. Press Ctrl+C in the terminal to stop the server.
+
+The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
+
+## What a review catches
+
+Suppose a report should list all authors and show available books where possible.
+
+```sql
+SELECT a.author_id, b.title
+FROM demo.authors a
+LEFT JOIN demo.books b ON b.author_id = a.author_id
+WHERE b.available = 1;
+```
+
+The WHERE filter drops authors with no available book. If every author should appear, move the availability test into the join condition.
+
+```sql
+SELECT a.author_id, b.title
+FROM demo.authors a
+LEFT JOIN demo.books b ON b.author_id = a.author_id
+                      AND b.available = 1;
+```
+
+Both queries can be intentional. OraLens points to the condition so you can decide which result the report needs.
+
+| Rule | Review question | Reproducible example |
+| --- | --- | --- |
+| OL001 | Do AND and OR group the filters as intended? | [Grouping](core/demo.sql) |
+| OL002 | Can a NOT IN subquery return NULL? | [Subquery](core/not_in.sql) and [column definitions](core/columns.csv) |
+| OL003 | Does the date range exclude part of the final day? | [Date range](core/date_range.sql) |
+| OL004 | Does a WHERE filter discard unmatched LEFT JOIN rows? | [Join](core/left_join.sql) |
+| OL005 | Should a comparison with NULL use IS NULL or IS NOT NULL? | [NULL comparison](core/null_comparison.sql) |
+
+## Use the command line
+
+Run these commands from the repository root. The first example flags OL001 at line 6, column 3. The second flags OL002 at line 3, column 19.
+
+```sh
+python3 core/oralens.py core/demo.sql
+python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
+```
+
+Four rules work from SQL alone. OL002 also needs column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+
+## Scope and privacy
+
+- Core uses targeted pattern checks. It can miss issues or flag intentional SQL. A clean report does not establish correctness. OraLens does not compile PL/SQL or inspect dynamic SQL inside strings.
+- **Compare SQL** compares lines, including whitespace. **Format SQL** supports flat SELECT scripts. See the [Desktop guide](DESKTOP.md) for limits and unsupported constructs.
+- Desktop sends text to a Python process bound to the local loopback interface. It does not execute SQL. Uploaded schema files are temporarily written to disk. Browser extensions may access the editor. Exported JSON can include object names.
+- Use only synthetic examples in public reports. Keep private SQL, column exports, screenshots and credentials outside the repository.
+
+## Run the tests
+
+```sh
+python3 -m unittest discover -s core -v
+python3 -m unittest test_desktop -v
+```
+
+The Excel test is skipped when openpyxl is unavailable. Desktop tests use a temporary loopback server and do not require a live Oracle instance.
+
+## Report a problem
+
+[Open an issue](https://github.com/RavilLukmanov/OraLens/issues/new) with a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
+
+## License
+
+OraLens is distributed under the [Apache License 2.0](LICENSE).
