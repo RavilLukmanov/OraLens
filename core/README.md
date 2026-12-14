@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003 and OL004 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003, OL004 and OL005 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -102,3 +102,13 @@ The preview targets flat SELECT statements with direct, qualified right-side
 columns at the start of WHERE or after AND. It skips WHERE clauses containing
 OR or CASE, nested queries and set operations. It does not infer function
 behavior, resolve quoted names or guarantee coverage of grouped predicates.
+
+## OL005 · Direct comparisons with NULL
+
+Run python3 core/oralens.py core/null_comparison.sql from the repository root.
+Expect one OL005 warning at 3:17. The first predicate never evaluates to TRUE,
+even when author_id is NULL. The second selects books without an author.
+
+The scanner checks =, <> and != with a literal NULL on either side in simple
+WHERE, ON and HAVING predicates. It ignores UPDATE assignments. It does not
+evaluate expressions, infer bind values or parse PL/SQL control flow.

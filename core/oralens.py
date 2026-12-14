@@ -150,6 +150,44 @@ def left_join_filters(sql):
                           'filter into ON.')
 
 
+PREDICATE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|<>|!=|<=|>=|:=|=>|\S')
+
+
+def null_comparisons(sql):
+    """Check direct NULL operands in SQL predicates, keeping SET out of scope."""
+    masked = mask_literals(sql)
+    stack = []
+    active = False
+    previous = ''
+    matches = iter(PREDICATE_TOKEN.finditer(masked))
+    current = next(matches, None)
+    while current:
+        following = next(matches, None)
+        word = current[0].upper()
+        if word == ';':
+            stack.clear()
+            active = False
+        elif word == '(':
+            stack.append(active)
+        elif word == ')':
+            active = stack.pop() if stack else False
+        elif word in ('WHERE', 'ON', 'HAVING'):
+            active = True
+        elif word in ('SET', 'SELECT', 'FROM', 'RETURNING', 'ORDER', 'GROUP', 'VALUES'):
+            active = False
+        elif active and word in ('=', '<>', '!='):
+            right = following and following[0].upper() == 'NULL'
+            if previous == 'NULL' or right:
+                offset = current.start()
+                test = 'IS NULL' if word == '=' else 'IS NOT NULL'
+                yield Finding('OL005', sql.count('\n', 0, offset) + 1,
+                              offset - sql.rfind('\n', 0, offset),
+                              f'Comparison with NULL evaluates to UNKNOWN. '
+                              f'For a null check, use {test}.')
+        previous = word
+        current = following
+
+
 def analyze(sql: str, catalog=None):
     """Return one-based findings, optionally using an Oracle column catalog."""
     findings = []
@@ -189,6 +227,7 @@ def analyze(sql: str, catalog=None):
                 first = 'reported'
     findings.extend(midnight_ranges(sql))
     findings.extend(left_join_filters(sql))
+    findings.extend(null_comparisons(sql))
     if catalog:
         findings.extend(nullable_not_in(sql, catalog))
     return sorted(findings, key=lambda x: (x.line, x.column))
@@ -213,5 +252,5 @@ if __name__ == '__main__':
     for item in results:
         print(f'{item.line}:{item.column} {item.code} {item.message}')
     if not results:
-        rules = 'OL001/OL002/OL003/OL004' if catalog else 'OL001/OL003/OL004'
+        rules = 'OL001/OL002/OL003/OL004/OL005' if catalog else 'OL001/OL003/OL004/OL005'
         print(f'No {rules} warnings. SQL validity was not checked.')
