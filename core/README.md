@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001 and OL003 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003 and OL004 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -90,3 +90,15 @@ This advisory assumes the goal is full calendar days. Ignore it for
 midnight-only data or an intentional midnight cutoff. This preview targets
 simple unquoted columns with two ANSI DATE literals. It does not inspect
 stored values, infer types, or evaluate binds, TO_DATE or date arithmetic.
+
+## OL004 · LEFT JOIN filtered in WHERE
+
+Run python3 core/oralens.py core/left_join.sql from the repository root.
+Expect one warning at 5:7. An author without an available book disappears
+from the first result and remains in the second with a NULL title.
+Moving a predicate changes the result. Check the intended behavior first.
+
+The preview targets flat SELECT statements with direct, qualified right-side
+columns at the start of WHERE or after AND. It skips WHERE clauses containing
+OR or CASE, nested queries and set operations. It does not infer function
+behavior, resolve quoted names or guarantee coverage of grouped predicates.

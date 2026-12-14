@@ -111,6 +111,45 @@ def midnight_ranges(sql):
                       'the start and < the following midnight.')
 
 
+LEFT_JOIN = re.compile(
+    rf'\bLEFT\s+(?:OUTER\s+)?JOIN\s+(?:{IDENT}\s*\.\s*)?'
+    rf'(?P<table>{IDENT})(?:\s+(?P<alias>(?!ON\b){IDENT}))?\s+ON\b',
+    re.I | re.ASCII)
+REQUIRED_RIGHT = re.compile(
+    rf'(?:^|\bAND\s+)(?P<alias>{IDENT})\s*\.\s*{IDENT}\s*'
+    r'(?:[=<>]|!=|(?:NOT\s+)?(?:LIKE|IN|BETWEEN)\b|IS\s+NOT\s+NULL\b)',
+    re.I | re.ASCII)
+CLAUSE_END = re.compile(r'\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|FETCH|OFFSET|FOR\s+UPDATE)\b', re.I)
+
+
+def left_join_filters(sql):
+    """Review flat SELECT statements with conjunctive WHERE filters."""
+    for statement in re.finditer(r'[^;]+', mask_literals(sql)):
+        query = statement[0]
+        if len(re.findall(r'\bSELECT\b', query, re.I)) != 1:
+            continue
+        where = re.search(r'\bWHERE\s*', query, re.I)
+        if not where:
+            continue
+        joins = { (m['alias'] or m['table']).upper()
+                  for m in LEFT_JOIN.finditer(query[:where.start()]) }
+        if not joins:
+            continue
+        filters = CLAUSE_END.split(query[where.end():], 1)[0]
+        if re.search(r'\b(?:OR|CASE)\b', filters, re.I):
+            continue
+        for match in REQUIRED_RIGHT.finditer(filters):
+            alias = match['alias'].upper()
+            if alias not in joins:
+                continue
+            offset = statement.start() + where.end() + match.start('alias')
+            yield Finding('OL004', sql.count('\n', 0, offset) + 1,
+                          offset - sql.rfind('\n', 0, offset),
+                          f'WHERE rejects unmatched rows from LEFT JOIN {alias}. '
+                          'If all left rows must survive, consider moving this '
+                          'filter into ON.')
+
+
 def analyze(sql: str, catalog=None):
     """Return one-based findings, optionally using an Oracle column catalog."""
     findings = []
@@ -149,6 +188,7 @@ def analyze(sql: str, catalog=None):
                     'apply to each branch and group them explicitly.'))
                 first = 'reported'
     findings.extend(midnight_ranges(sql))
+    findings.extend(left_join_filters(sql))
     if catalog:
         findings.extend(nullable_not_in(sql, catalog))
     return sorted(findings, key=lambda x: (x.line, x.column))
@@ -173,5 +213,5 @@ if __name__ == '__main__':
     for item in results:
         print(f'{item.line}:{item.column} {item.code} {item.message}')
     if not results:
-        rules = 'OL001/OL002/OL003' if catalog else 'OL001/OL003'
+        rules = 'OL001/OL002/OL003/OL004' if catalog else 'OL001/OL003/OL004'
         print(f'No {rules} warnings. SQL validity was not checked.')
