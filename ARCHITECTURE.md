@@ -10,7 +10,7 @@ Formatting has its own lexer and compares token signatures before returning a pr
 
 ## Evidence and limits
 
-- OL002 skips unqualified table lookups in statements containing WITH. This avoids mistaking a CTE for a physical table and can miss unrelated tables in the same statement. Schema-qualified references remain eligible.
+- OL002 streams masked tokens up to each simple NOT IN candidate. A stack tracks WITH names by parenthesis depth. Unknown headers suppress unqualified lookup within their scope. Schema-qualified references remain eligible.
 - OL005 recognizes a parenthesized NULL on the right and skips direct concatenations. OL004 defers to OL005 for the same direct NULL comparison. More complex expressions need scope-aware parsing.
 - The local page uses a fresh script nonce per response. Tests check the response headers and markup. Browser interaction and real Oracle execution were outside this check.
 - Desktop processes requests serially. Large imports can delay other actions. The request size limit does not bound expanded workbook memory. Measure import memory separately before raising limits.
@@ -28,4 +28,4 @@ For a baseline comparison, run the same benchmark module with the previous engin
 
 ## Next change
 
-Introduce statement and query-block scopes behind the current analysis interface. Start with CTE shadowing, nested subqueries and aliases. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.
+Extend the OL002 scope tracker to resolve aliases per query block. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.

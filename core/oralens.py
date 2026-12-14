@@ -76,6 +76,55 @@ def mask_literals(sql, keep_days=False):
     return source.dates if keep_days else source.masked
 
 
+SCOPE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|[()]')
+CTE_HEADER = re.compile(
+    rf'\s*({IDENT})\s*(?:\(\s*{IDENT}(?:\s*,\s*{IDENT})*\s*\)\s*)?AS\s*\(',
+    re.I | re.ASCII)
+CTE_NEXT = re.compile(r'\s*(,|SEARCH\b|CYCLE\b)', re.I)
+
+
+def catalog_subqueries(query):
+    """Stream simple NOT IN candidates with lexical WITH visibility."""
+    matches = NOT_IN.finditer(query)
+    if not re.search(r'\bWITH\b', query, re.I):
+        yield from matches
+        return
+
+    # Each parenthesis owns its declarations. Count repeated names so
+    # closing an inner scope restores any identically named outer CTE.
+    frames = [([], False)]
+    visible = {}
+    body_start = None
+    stream = iter(SCOPE_TOKEN.finditer(query))
+    token = next(stream, None)
+    for match in matches:
+        while token and token.start() < match.start():
+            word = token[0].upper()
+            header_at = None
+            if word == 'WITH':
+                header_at = token.end()
+            elif word == '(':
+                frames.append(([], token.start() == body_start))
+            elif word == ')' and len(frames) > 1:
+                names, is_body = frames.pop()
+                for name in names:
+                    visible[name] -= 1
+                if is_body:
+                    tail = CTE_NEXT.match(query, token.end())
+                    if tail:
+                        header_at = tail.end() if tail[1] == ',' else tail.start()
+            if header_at is not None:
+                header = CTE_HEADER.match(query, header_at)
+                # Unknown declarations hide all unqualified names locally.
+                name = header[1].upper() if header else None
+                body_start = header.end() - 1 if header else None
+                frames[-1][0].append(name)
+                visible[name] = visible.get(name, 0) + 1
+            token = next(stream, None)
+        if match['owner'] or not (visible.get(None) or visible.get(match['table'].upper())):
+            yield match
+
+
 def nullable_not_in(source, catalog):
     owners = {}
     for owner, table, _ in catalog:
@@ -84,11 +133,7 @@ def nullable_not_in(source, catalog):
         query = statement[0]
         if not NOT_IN.search(query):
             continue
-        # A local WITH name can hide a catalog table. Avoid guessing its scope.
-        has_with = bool(re.search(r'\bWITH\b', query, re.I))
-        for match in NOT_IN.finditer(query):
-            if has_with and not match['owner']:
-                continue
+        for match in catalog_subqueries(query):
             qual, col, owner, table, alias = (x.upper() if x else None for x in match.groups())
             if qual and qual != (alias or table):
                 continue

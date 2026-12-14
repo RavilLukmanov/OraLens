@@ -6,6 +6,8 @@ These changes are available on `main`. This section does not represent a tagged 
 
 ### Review accuracy and performance
 
+- Track simple CTE declarations in OL002 so unrelated tables remain eligible for nullable NOT IN checks.
+
 - Shared masked SQL and indexed line offsets across review checks. See the [benchmark](ARCHITECTURE.md).
 - Reduced misleading findings for CTEs, NULL concatenation and unfinished Oracle alternative quotes.
 - Restricted Desktop scripts to a fresh per-page nonce and disabled referrer sharing.

@@ -8,7 +8,7 @@ See the [architecture review](ARCHITECTURE.md) for measured results and remainin
 
 ## Then · Improve analysis
 
-- **Structured SQL parsing.** Start with nested SELECTs and common table expressions. Preserve source positions and test each supported form against the current examples.
+- **Structured SQL parsing.** Extend the initial OL002 CTE scope tracking to query-block aliases and derived tables. Preserve source positions and test each supported form against the current examples.
 - **Oracle-specific checks.** Investigate unused declarations and implicit conversions. Distinguish findings backed by metadata from heuristics. Require a positive and negative example for each new rule.
 - **Dependency exploration.** Separate physical tables from aliases and CTE names. Mark unresolved references explicitly.
 

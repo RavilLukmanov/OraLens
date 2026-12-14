@@ -77,8 +77,22 @@ Without a catalog OL001, OL003, OL004 and OL005 run. OL002 recognizes a single b
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
-In statements containing WITH, OL002 skips unqualified tables because a CTE
-can hide a catalog table. Synonyms and quoted identifiers remain unsupported.
+OL002 tracks simple WITH declarations in order, including optional column lists.
+A CTE hides its own name inside its body and in subsequent queries in scope.
+A nested declaration expires at its closing scope. Explicit schema names bypass
+CTE lookup. Quoted CTE names and unsupported headers conservatively disable
+unqualified lookup in the affected scope. OL002 does not infer CTE nullability.
+
+For example, with the demo catalog this produces one OL002 warning. Rename
+the CTE from extra to books and the warning disappears.
+
+```sql
+WITH extra AS (SELECT 1 AS author_id FROM dual)
+SELECT 1 FROM dual
+WHERE 1 NOT IN (SELECT author_id FROM books);
+```
+
+Synonyms and quoted identifiers remain unsupported.
 
 ## OL003 · Inclusive date ranges ending at midnight
 
