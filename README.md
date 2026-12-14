@@ -9,7 +9,7 @@ Review Oracle SQL locally before running it. OraLens flags five query patterns t
 ## Try a review
 
 ```sh
-git clone https://github.com/RavilLukmanov/OraLens.git
+git clone https://github.com/user/OraLens.git
 cd OraLens
 python3 desktop.py
 ```
@@ -77,7 +77,7 @@ The Excel test is skipped when openpyxl is unavailable. Desktop tests use a temp
 
 ## Report a problem
 
-[Open an issue](https://github.com/RavilLukmanov/OraLens/issues/new) with a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
+[Open an issue](https://github.com/user/OraLens/issues/new) with a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
 
 ## License
 
