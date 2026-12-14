@@ -193,7 +193,7 @@ WHERE author_id = NULL;</textarea></div>
 </div></dialog>
 <script>
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
-const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL'}
+const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL',OL006:'Column missing from catalog',OL007:'Ambiguous column',OL008:'Unknown table alias'}
 let version=0,catalog=null,active,docs=[],size=14,serial=0
 function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
 function tabs(){
@@ -237,7 +237,7 @@ function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.sc
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
- $('status').textContent=catalog?'Schema loaded · 5 rules available':'4 rules available · Import Data enables OL002'
+ $('status').textContent=catalog?'Schema loaded · 8 rules available':'4 rules available · Import Data enables OL002 and OL006–OL008'
 }
 function layout(){
  paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'
@@ -613,12 +613,12 @@ function show(data){
  active.report=data;$('export').disabled=false
  const o=data.overview,summary=$('summary'),stats=el('div','','stats'),details=el('details','')
  summary.replaceChildren(el('b',o.kind==='SQL'?'Oracle SQL':'PL/SQL · '+o.kind),stats)
- for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/5'})){
+ for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/'+Object.keys(names).length})){
   const cell=el('div','');cell.append(el('b',value),el('small',key));stats.append(cell)
  }
  if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL coverage. Only SQL patterns are reviewed. Procedural logic and dynamic SQL are not validated.','note notice'))
  summary.append(el('p','Keyword counts exclude comments and strings. Syntax is not validated.','note'))
- details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002 needs a schema'))
+ details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002 and OL006–OL008 need a schema'))
  for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))
  summary.append(details)
  if(data.columns){
@@ -639,7 +639,7 @@ function show(data){
  $('count').textContent=' · '+data.findings.length+' findings'
  items.textContent=data.findings.length?'':'No matches for the active rules.'
  for(const f of data.findings){
-  const review=['OL001','OL003'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
+  const review=['OL001','OL003','OL006','OL008'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
   btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
   btn.onclick=()=>jump(f.line,f.column);items.append(btn)
  }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL006–OL008 for direct SELECT columns and table qualifiers in catalog-backed reviews.
+
 - Added a clickable Column sources panel for direct SELECT items when a schema is loaded.
   See the [Desktop example](DESKTOP.md#column-sources).
 
@@ -17,8 +19,8 @@ These changes are available on `main`. This section does not represent a tagged 
 
 ### Core
 
-- Added local review for mixed AND/OR conditions, nullable NOT IN subqueries, inclusive date cutoffs, filtered LEFT JOINs and direct NULL comparisons. See the [five rules and examples](core/README.md).
-- Added CSV and optional XLSX import for Oracle column definitions. OL002 needs this catalog. The other four checks run without it.
+- Added local review for mixed AND/OR conditions, nullable NOT IN subqueries, inclusive date cutoffs, filtered LEFT JOINs and direct NULL comparisons. See the [rules and examples](core/README.md).
+- Added CSV and optional XLSX import for Oracle column definitions. OL002 and OL006–OL008 need this catalog. The other four checks run without it.
 - Added a formatter for flat SELECT statements with configurable keyword case, indentation, commas and alignment.
 
 ### Desktop

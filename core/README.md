@@ -127,3 +127,24 @@ even when author_id is NULL. The second selects books without an author.
 The scanner checks =, <> and != with a literal NULL on either side in simple
 WHERE, ON and HAVING predicates. It ignores UPDATE assignments. It does not
 evaluate expressions, infer bind values or parse PL/SQL control flow.
+
+## OL006–OL008 · Direct SELECT column checks
+
+Run from the repository root with the synthetic catalog.
+
+```sh
+python3 core/oralens.py core/column_validation.sql --metadata core/columns.csv
+```
+
+| Code | Location | Reason | Suggested edit for this example |
+| --- | --- | --- | --- |
+| OL006 | 1:8 | TITEL is absent from the loaded BOOKS columns. | b.title |
+| OL007 | 2:8 | Both tables expose AUTHOR_ID. | b.author_id |
+| OL008 | 3:8 | X is not a declared table alias. | a.name |
+
+The analyzer checks direct SELECT items in simple query blocks. It skips these rules
+without a catalog or when a local table cannot be resolved. Nested blocks can refer
+to outer names, so missing bare columns and unknown qualifiers are suppressed there.
+Natural joins, USING joins, wildcards, quoted identifiers and expressions are outside
+the supported subset. A partial or stale catalog can produce misleading results.
+Verify the schema before changing SQL. No Oracle statement is executed.

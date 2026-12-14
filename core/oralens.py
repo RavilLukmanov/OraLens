@@ -266,7 +266,16 @@ def analyze(sql: str, catalog=None):
     return analyze_source(Source(sql), catalog)
 
 
-def analyze_source(source, catalog=None):
+RULES = ('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008')
+BASIC_RULES = ('OL001', 'OL003', 'OL004', 'OL005')
+COLUMN_MESSAGES = {
+    'OL006': '{} was not found in the loaded columns for this source. Verify the spelling and catalog coverage.',
+    'OL007': '{} occurs in multiple sources. Qualify the column with a table alias.',
+    'OL008': '{} uses a qualifier not declared in this query block. Check the FROM and JOIN aliases.',
+}
+
+
+def analyze_source(source, catalog=None, references=None):
     sql = source.text
     findings = []
     # Each parenthesis level tracks WHERE scope, first operator and BETWEEN.
@@ -307,6 +316,17 @@ def analyze_source(source, catalog=None):
     findings.extend(null_comparisons(source))
     if catalog:
         findings.extend(nullable_not_in(source, catalog))
+        if __package__:
+            from .aliases import column_sources
+        else:
+            from aliases import column_sources
+        for ref in column_sources(source, catalog):
+            code = ref.pop('issue')
+            if references is not None and len(references) < 501:
+                references.append(ref)
+            if code:
+                findings.append(Finding(code, ref['line'], ref['column'],
+                                        COLUMN_MESSAGES[code].format(ref['reference'])))
     return sorted(findings, key=lambda x: (x.line, x.column))
 
 
@@ -329,5 +349,5 @@ if __name__ == '__main__':
     for item in results:
         print(f'{item.line}:{item.column} {item.code} {item.message}')
     if not results:
-        rules = 'OL001/OL002/OL003/OL004/OL005' if catalog else 'OL001/OL003/OL004/OL005'
+        rules = '/'.join(RULES if catalog else BASIC_RULES)
         print(f'No {rules} warnings. SQL validity was not checked.')

@@ -2,7 +2,7 @@
 
 ![Preview · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. OraLens flags five query patterns that can change which rows appear in a report. It also compares SQL revisions and previews formatting for simple SELECT statements.
+Review Oracle SQL locally before running it. OraLens flags five query patterns that can change which rows appear in a report. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
 
 No Oracle client or database connection required.
 
@@ -78,6 +78,9 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL003 | Does the date range exclude part of the final day? | [Date range](core/date_range.sql) |
 | OL004 | Does a WHERE filter discard unmatched LEFT JOIN rows? | [Join](core/left_join.sql) |
 | OL005 | Should a comparison with NULL use IS NULL or IS NOT NULL? | [NULL comparison](core/null_comparison.sql) |
+| OL006 | Is the column missing from the catalog? | [Column checks](core/column_validation.sql) |
+| OL007 | Does the column occur in multiple sources? | [Column checks](core/column_validation.sql) |
+| OL008 | Is the table qualifier undeclared? | [Column checks](core/column_validation.sql) |
 
 ## Use the command line
 
@@ -88,7 +91,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Four rules work from SQL alone. OL002 also needs column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Four rules work from SQL alone. OL002 and OL006–OL008 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 
@@ -112,7 +115,7 @@ The Excel test is skipped when openpyxl is unavailable. Desktop tests use a temp
 
 For a suspected vulnerability, follow the [security policy](SECURITY.md) before posting anything publicly.
 
-For ordinary bugs, choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 include only the synthetic column definitions needed to reproduce the result.
+For ordinary bugs, choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 and OL006–OL008 include only the synthetic column definitions needed to reproduce the result.
 
 ## License
 

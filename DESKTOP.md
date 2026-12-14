@@ -48,7 +48,7 @@ This view maps direct SELECT items against the loaded snapshot. It supports simp
 nested SELECTs, set branches and qualified outer references in simple scalar subqueries.
 Unknown sources, CTE outputs and derived columns can remain unresolved. Expressions,
 wildcards and quoted names are outside this first version. A partial catalog can affect
-the mapping. These rows are informational and excluded from Export JSON.
+the mapping. The separate [validation example](core/column_validation.sql) produces OL006, OL007 and OL008 with the sample schema. Column source rows are informational and excluded from Export JSON.
 The panel displays up to 500 references.
 
 ## Import Data

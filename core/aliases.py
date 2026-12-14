@@ -1,6 +1,17 @@
 """Catalog-backed sources for direct SELECT items in simple query blocks."""
 import re
-from .oralens import IDENT, catalog_references
+if __package__:
+    from .oralens import IDENT, catalog_references
+else:
+    from oralens import IDENT, catalog_references
+
+SPECIAL = set("""
+    ROWNUM ROWID LEVEL CURRVAL NEXTVAL SYSDATE SYSTIMESTAMP USER UID
+    CURRENT_DATE CURRENT_TIMESTAMP LOCALTIMESTAMP SESSIONTIMEZONE DBTIMEZONE
+    CONNECT_BY_ISLEAF CONNECT_BY_ISCYCLE ORA_ROWSCN VERSIONS_STARTSCN
+    VERSIONS_ENDSCN VERSIONS_STARTTIME VERSIONS_ENDTIME VERSIONS_XID
+    VERSIONS_OPERATION XMLDATA OBJECT_ID OBJECT_VALUE COLUMN_VALUE
+""".split())
 
 TOKEN = re.compile(r':[\w$#]+|[\w$#]+|\S')
 TABLE = re.compile(rf'\b(?:FROM|JOIN)\s+(?:(?P<owner>{IDENT})\s*\.\s*)?(?P<table>{IDENT})(?![\w$#])', re.I | re.ASCII)
@@ -123,12 +134,23 @@ def column_sources(source, catalog):
             start, end = words.index('SELECT'), words.index('FROM')
             scope = bindings(block, end, tables)
             scopes[-1] = (scope, parent)
+            complete = bool(scope) and all(scope.values()) and not {'NATURAL', 'USING'}.intersection(words)
             for offset, alias, col in projections(block, start + 1, end):
+                if col in SPECIAL or not col.isascii():
+                    continue
                 targets = [lookup(scopes, len(scopes) - 1, alias)] if alias else scope.values()
                 hits = []
                 if targets and all(targets):
                     hits = ['.'.join((*t, col)) for t in targets if (*t, col) in catalog]
+                issue = None
+                if complete:
+                    if len(hits) > 1:
+                        issue = 'OL007'
+                    elif not hits and alias and alias not in scope and parent is None:
+                        issue = 'OL008'
+                    elif not hits and (alias in scope or (not alias and parent is None)):
+                        issue = 'OL006'
                 line, column = source.location(statement.start() + offset)
-                yield dict(line=line, column=column, reference=f'{alias}.{col}' if alias else col,
+                yield dict(issue=issue, line=line, column=column, reference=f'{alias}.{col}' if alias else col,
                            target=hits[0] if len(hits) == 1 else None,
                            status='ambiguous' if len(hits) > 1 else 'resolved' if hits else 'unresolved')
