@@ -42,3 +42,45 @@ SELECT "Order", N'WHERE a;  b', 'it''s AND', :from, MixedName FROM "Table" """
                     "select q'[hello]' from dual", 'update t set x=1']:
             with self.subTest(sql=sql), self.assertRaises(ValueError):
                 format_sql(sql)
+
+
+class ScriptTests(unittest.TestCase):
+    def fmt(self, sql, *args):
+        from formatter import format_script
+        return format_script(sql, *args)
+
+    def test_ten_queries(self):
+        sql = "SELECT a,b FROM t;" * 10
+        result = self.fmt(sql)
+        self.assertEqual(result['count'], 10)
+        self.assertEqual(result['formatted'].count('select a,'), 10)
+        self.assertEqual(self.fmt(result['formatted']), dict(result, end=len(result['formatted'])))
+
+    def test_trivia(self):
+        gap = " -- ; note\n\n/* SELECT ; */\n"
+        sql = """SELECT 'a;b', "semi;colon" FROM t;""" + gap + "SELECT x FROM b -- end"
+        result = self.fmt(sql)
+        self.assertEqual(result['count'], 2)
+        self.assertIn(gap, result['formatted'])
+        self.assertTrue(result['formatted'].endswith(' -- end'))
+
+    def test_current(self):
+        sql = "-- 📌\nSELECT a FROM t;\n-- note\nSELECT b FROM u;"
+        for cursor, expected in [(0,'a'),(sql.index(';')+1,'a'),(sql.index('note'),'b'),
+                                 (sql.index('b FROM'),'b'), (len(sql),'b')]:
+            result = self.fmt(sql, 'current', cursor, cursor)
+            self.assertTrue(result['formatted'].startswith('select '+expected))
+
+    def test_selection(self):
+        before, body, after = 'SELECT x FROM a;\n', 'SELECT y FROM b;', '\n-- keep'
+        result = self.fmt(before+body+after, 'selection', len(before), len(before+body))
+        self.assertEqual(result['formatted'], 'select y\n  from b;')
+        self.assertEqual((result['start'],result['end']), (len(before),len(before+body)))
+
+    def test_reject_partial_or_unsupported(self):
+        with self.assertRaisesRegex(ValueError, 'Statement 2'):
+            self.fmt('select x from a; update b set x=2;')
+        with self.assertRaises(ValueError):
+            self.fmt("SELECT 'SELECT x FROM t' FROM dual", 'selection', 8, 23)
+        with self.assertRaises(ValueError):
+            self.fmt('select 1 from dual', 'selection', 0, 0)

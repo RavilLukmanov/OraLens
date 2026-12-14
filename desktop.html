@@ -81,6 +81,12 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #fmtStatus{color:var(--muted)}
 #fmtStatus.error{color:var(--amber)}
 #fmtApply{background:#245cda;color:white;padding:10px}
+#fmtMode{display:block;width:100%;margin-top:4px;padding:7px;background:var(--soft);color:var(--fg);border:1px solid var(--line);border-radius:6px;font:inherit}
+.fmtActions{display:flex;flex-wrap:wrap;gap:6px}
+.fmtActions button{border:1px solid var(--line);padding:8px}
+.fmtBody{gap:9px}
+#fmtPreview:empty{display:none}
+#fmtStatus.error{border-left:3px solid var(--amber);padding-left:10px}
 </style>
 <header><strong><svg viewBox="0 0 28 28"><circle cx="12" cy="12" r="9"/><path d="M19 19l6 6M8 12l3 3 6-7"/></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
@@ -159,6 +165,12 @@ WHERE author_id = NULL;</textarea></div>
 <dialog id="formatter" aria-labelledby="formatTitle">
 <div class="row"><h2 id="formatTitle">SQL Formatter</h2><button class="push" id="fmtClose" aria-label="Close formatter">✕</button></div>
 <div class="fmtBody">
+<label>Scope
+<select id="fmtMode">
+<option value="file">Format Entire File</option>
+<option value="current">Format Current Statement</option>
+<option value="selection" id="fmtSelection">Format Selection</option>
+</select></label>
 <small id="fmtScope"></small>
 <div class="fmtOptions">
 <label>Keyword case<select id="fmtCase"><option value="lower">lowercase</option><option value="upper">UPPERCASE</option></select></label>
@@ -170,8 +182,13 @@ WHERE author_id = NULL;</textarea></div>
 <b>Preview</b>
 <pre id="fmtPreview" tabindex="0"></pre>
 <div id="fmtStatus" role="status"></div>
-<button id="fmtApply" disabled>Open in new tab</button>
-<small>One flat SELECT per preview. Select a query first for multi-statement scripts. Only the preview text opens in the new tab.</small>
+<div class="fmtActions">
+<button id="fmtApply" disabled>Apply</button>
+<button id="fmtNew" disabled>Open in new tab</button>
+<button id="fmtCopy" disabled>Copy SQL</button>
+<button id="fmtReset">Reset settings</button>
+</div>
+<small>Apply edits the current tab only. Copy and New tab use the preview. Save copy downloads a file.</small>
 </div></dialog>
 <script>
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
@@ -451,24 +468,38 @@ $('swapDiff').onclick=()=>{
 }
 $('exitDiff').onclick=()=>diff.close()
 diff.onclose=()=>{requestId++;comparison=null;versions=[];$('patch').replaceChildren()}
-let formatId=0,formatInput=''
-async function previewFormat(){
- const id=++formatId
- $('fmtApply').disabled=true
+let formatId=0,formatSession=null,replacement=null
+const formatButtons=['fmtApply','fmtCopy','fmtNew']
+function invalidatePreview(){
+ replacement=null
+ for(const key of formatButtons)$(key).disabled=true
  $('fmtPreview').textContent=''
+}
+async function previewFormat(){
+ const id=++formatId,session=formatSession
+ invalidatePreview()
  $('fmtStatus').className=''
  $('fmtStatus').textContent='Preparing preview…'
  try{
-  const data={action:'format',sql:formatInput,case:$('fmtCase').value,
-    comma:$('fmtComma').value,indent:Number($('fmtIndent').value),align:$('fmtAlign').checked}
+  const scope=$('fmtMode').value
+  const start=scope==='current'?session.cursor:session.start
+  const data={action:'format',sql:session.text,scope,start,end:scope==='current'?start:session.end,
+    case:$('fmtCase').value,comma:$('fmtComma').value,indent:Number($('fmtIndent').value),align:$('fmtAlign').checked}
   const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   const result=await response.json()
   if(id!==formatId)return
   if(result.error)throw Error(result.error)
-  if(typeof result.formatted!=='string')throw Error('Restart OraLens to update the formatter.')
+  if(!Number.isInteger(result.count))throw Error('Restart OraLens to update the formatter.')
+  // Python offsets count code points. Textarea offsets count UTF-16 code units.
+  const chars=Array.from(session.text)
+  const lo=chars.slice(0,result.start).join('').length
+  const hi=chars.slice(0,result.end).join('').length
+  replacement={lo,hi,text:result.formatted}
   $('fmtPreview').textContent=result.formatted
-  $('fmtStatus').textContent=result.formatted===formatInput?'Already formatted.':'Preview ready. The original tab stays unchanged.'
-  $('fmtApply').disabled=false
+  const same=result.formatted===session.text.slice(lo,hi)
+  $('fmtStatus').textContent=result.count+' statement'+(result.count===1?'':'s')+' · '+(same?'Already formatted.':'Preview ready. Apply edits only the chosen scope.')
+  $('fmtCopy').disabled=$('fmtNew').disabled=false
+  $('fmtApply').disabled=same
  }catch(err){
   if(id!==formatId)return
   $('fmtStatus').className='error'
@@ -476,24 +507,54 @@ async function previewFormat(){
  }
 }
 $('format').onclick=()=>{
- const selected=q.selectionStart!==q.selectionEnd
- formatInput=selected?q.value.slice(q.selectionStart,q.selectionEnd):q.value
- $('fmtScope').textContent=(selected?'Selection · ':'Full tab · ')+active.name
+ const pos=i=>Array.from(q.value.slice(0,i)).length
+ const start=pos(q.selectionStart),end=pos(q.selectionEnd)
+ formatSession={text:q.value,doc:active,start,end,cursor:q.selectionDirection==='backward'?start:end}
+ $('fmtSelection').disabled=start===end
+ $('fmtMode').value=start===end?'file':'selection'
+ $('fmtScope').textContent=active.name+' · '+(start===end?'Select text in the editor to enable Format Selection.':'Selection available.')
  $('formatter').showModal()
  previewFormat()
 }
-for(const option of ['fmtCase','fmtIndent','fmtComma','fmtAlign'])$(option).onchange=previewFormat
+for(const option of ['fmtMode','fmtCase','fmtIndent','fmtComma','fmtAlign'])$(option).onchange=previewFormat
 $('fmtClose').onclick=()=>$('formatter').close()
-$('formatter').onclose=()=>{formatId++;formatInput='';$('fmtPreview').textContent=''}
-$('fmtApply').onclick=()=>{
- const text=$('fmtPreview').textContent
- if(!text)return
+$('formatter').onclose=()=>{formatId++;formatSession=null;invalidatePreview()}
+$('fmtReset').onclick=()=>{
+ $('fmtCase').value='lower';$('fmtComma').value='trailing';$('fmtIndent').value='2';$('fmtAlign').checked=true
+ previewFormat()
+}
+$('fmtNew').onclick=()=>{
+ if(!replacement)return
+ const text=replacement.text
  $('formatter').close()
  addDoc(active.name.replace(/\.sql$/i,'')+'.formatted.sql',text)
  active.dirty=true;tabs();q.focus()
 }
+$('fmtApply').onclick=()=>{
+ if(!replacement)return
+ if(active!==formatSession.doc||q.value!==formatSession.text){
+  invalidatePreview();$('fmtStatus').textContent='The editor changed. Reopen Format SQL.';return
+ }
+ const {lo,hi,text}=replacement
+ $('formatter').close()
+ q.setRangeText(text,lo,hi,'end')
+ q.focus();q.oninput()
+}
+$('fmtCopy').onclick=async()=>{
+ if(!replacement)return
+ const id=formatId
+ try{
+  await navigator.clipboard.writeText(replacement.text)
+  if(id===formatId)$('fmtStatus').textContent='Preview copied.'
+ }catch{
+  if(id!==formatId)return
+  const range=document.createRange(),selection=window.getSelection()
+  range.selectNodeContents($('fmtPreview'));selection.removeAllRanges();selection.addRange(range)
+  $('fmtStatus').textContent='Preview selected. Press Command+C or Ctrl+C.'
+ }
+}
 const tips={
- format:'Preview a single SELECT from the current selection or tab. The original remains unchanged.',
+ format:'Preview the whole SQL file, current query or selected queries before applying changes.',
  compare:'Compare two tabs or check the current buffer against the text you opened.',
  openSql:'Open SQL or PL/SQL source code in a new editor tab. No query is executed.',
  importMeta:'Import a database schema from CSV or Excel, not table records. Enables the nullable NOT IN check.',

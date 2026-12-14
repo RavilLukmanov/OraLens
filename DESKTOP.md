@@ -66,14 +66,21 @@ JSON request. Highly repetitive inputs may require smaller selections.
 
 ## Format SQL
 
-Select the first query in Example.sql, from SELECT through the first semicolon.
-Click Format SQL. Change keyword case, indentation, comma position or alignment.
-Open in new tab copies only the preview. Neither the source buffer nor the file
-on disk is overwritten. With no selection the whole tab must be one SELECT.
+Open Example.sql and choose Format SQL. Both statements should appear in the
+preview, with the original comment between them. The default scope is the
+whole file unless you selected text. Format Current Statement uses the cursor.
+Between statements it prefers the next one, except immediately after a
+semicolon. Format Selection requires one or more complete SELECT queries.
 
-The formatter builds a small clause tree for flat SELECT queries. It preserves
-expression spacing, identifier spelling and literals. Aligned lists follow the
-clause width. With alignment off, indentation controls continuation lines.
-The preview skips inline comments, hints, nested SELECTs, CASE, CTEs, Oracle
-alternative quotes and PL/SQL. Token comparison checks the rewrite, not SQL
-validity or semantic equivalence. The preview limit is 250,000 characters.
+Apply replaces only the previewed range in the active buffer. It invalidates
+the old review and never writes to the original file. Open in new tab and
+Copy SQL use just the preview. Reset settings restores lowercase, indent 2,
+trailing commas and alignment without changing the scope.
+
+Each statement must be a supported flat SELECT. Separate queries with
+semicolons. Strings and comments may contain semicolons. Comments between
+queries are preserved. Inline comments, hints, nested queries, CASE, CTEs,
+Oracle alternative quotes and PL/SQL are unsupported. Lexical errors or
+alternative quotes anywhere in the tab can block range detection. No partial
+edits are applied on failure. Token verification is not syntax validation.
+Maximum input size is 250,000 characters per tab.

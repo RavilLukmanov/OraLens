@@ -162,3 +162,69 @@ def format_sql(sql, case='lower', indent=2, comma='trailing', align=True):
     if signature(sql) != signature(result):
         raise ValueError('Token verification failed. Formatting cancelled.')
     return result
+
+
+def statement_ranges(sql):
+    """Exclude inter-statement trivia. Quoted and commented semicolons are opaque."""
+    start = end = None
+    for word, a, b, kind in lex(sql):
+        if kind == 'comment':
+            continue
+        if word == ';':
+            if start is not None:
+                yield start, b
+            start = end = None
+            continue
+        if start is None:
+            start = a
+        end = b
+    if start is not None:
+        yield start, end
+
+
+def format_script(sql, scope='file', start=0, end=0, **options):
+    """Return a replacement and code-point offsets into the original buffer."""
+    if not isinstance(sql, str) or len(sql) > 250000:
+        raise ValueError('Format supports up to 250,000 characters per tab.')
+    if scope not in ('file', 'current', 'selection'):
+        raise ValueError('Unknown format scope.')
+    if type(start) is not int or type(end) is not int or not 0 <= start <= end <= len(sql):
+        raise ValueError('Invalid selection range.')
+    lo, hi = 0, len(sql)
+    if scope == 'selection':
+        if start == end:
+            raise ValueError('Select one or more complete SELECT queries first.')
+        lo, hi = start, end
+        for _, a, b, _ in lex(sql):
+            if a < lo < b or a < hi < b:
+                raise ValueError('Selection cuts through a token. Select the complete query.')
+    ranges = list(statement_ranges(sql[lo:hi]))
+    if not ranges:
+        raise ValueError('No SQL found. Enter a SELECT statement first.')
+    if scope == 'current':
+        # In a gap prefer the next query, except immediately after a terminator.
+        lo, hi = next(((a, b) for a, b in ranges if a == start or start < b), ranges[-1])
+        for a, b in ranges:
+            if b == start and start < lo:
+                lo, hi = a, b
+                break
+        ranges = [(0, hi-lo)]
+    text = sql[lo:hi]
+    parts = []
+    pos = 0
+    for n, (a, b) in enumerate(ranges, 1):
+        gap = text[pos:a]
+        if n > 1 and not gap.strip() and '\n' not in gap:
+            gap = '\n\n'
+        parts.append(gap)
+        try:
+            parts.append(format_sql(text[a:b], **options))
+        except ValueError as exc:
+            line = sql.count('\n', 0, lo+a) + 1
+            raise ValueError(f'Statement {n}, line {line}: {exc} No edits applied.') from exc
+        pos = b
+    parts.append(text[pos:])
+    result = ''.join(parts)
+    if signature(sql) != signature(sql[:lo] + result + sql[hi:]):
+        raise ValueError('Token verification failed. No edits applied.')
+    return dict(formatted=result, start=lo, end=hi, count=len(ranges))
