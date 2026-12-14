@@ -1,0 +1,163 @@
+"""Local OraLens Desktop preview."""
+import base64
+from collections import Counter
+from difflib import SequenceMatcher
+import csv
+import json
+import re
+import secrets
+import tempfile
+import webbrowser
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+from core.formatter import format_script
+from core.metadata import load_metadata
+from core.oralens import analyze, mask_literals
+
+ROOT = Path(__file__).resolve().parent
+TOKEN = secrets.token_hex(24)
+
+
+def overview(sql):
+    """Describe lexical features without claiming full PL/SQL support."""
+    code = mask_literals(sql)
+    words = re.findall(r'[\w$#]+', code.upper())
+    obj = re.match(
+        r'\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:NON)?EDITIONABLE\s+)?)?'
+        r'(PACKAGE\s+BODY|FUNCTION|PROCEDURE|PACKAGE|TRIGGER|DECLARE|BEGIN)\b',
+        code, re.I)
+    kind = 'SQL'
+    if obj:
+        kind = ' '.join(obj[1].title().split())
+        if kind in ('Begin', 'Declare'):
+            kind = 'Anonymous block'
+    return dict(kind=kind, lines=len(sql.splitlines()), selects=words.count('SELECT'),
+                joins=words.count('JOIN'))
+
+
+def compare_sql(data):
+    """Return line ranges only. The client already has both source texts."""
+    left, right = data.get('before'), data.get('after')
+    if not isinstance(left, str) or not isinstance(right, str):
+        raise ValueError('Expected two SQL texts.')
+
+    def lines(text):
+        text = text.replace('\r\n', '\n').replace('\r', '\n')
+        return text.split('\n') if text else []
+
+    a, b = lines(left), lines(right)
+    if max(len(a), len(b)) > 20000:
+        raise ValueError('Compare supports up to 20,000 lines per version.')
+    if a == b:
+        return dict(changes=[], added=0, removed=0, modified=0)
+    # Bound work for repetitive exports without silently dropping common lines.
+    start = 0
+    while start < min(len(a), len(b)) and a[start] == b[start]:
+        start += 1
+    end_a, end_b = len(a), len(b)
+    while end_a > start and end_b > start and a[end_a-1] == b[end_b-1]:
+        end_a -= 1
+        end_b -= 1
+    old, new = a[start:end_a], b[start:end_b]
+    counts = Counter(old)
+    if sum(counts[line] for line in new) > 2000000:
+        raise ValueError('Too many repeated lines. Compare smaller sections.')
+    changes = []
+    added = removed = modified = 0
+    for tag, i, j, k, m in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if tag == 'equal':
+            continue
+        paired = min(j-i, m-k)
+        modified += paired
+        removed += j-i-paired
+        added += m-k-paired
+        changes.append([start+i, start+j, start+k, start+m])
+    return dict(changes=changes, added=added, removed=removed, modified=modified)
+
+
+def review(data):
+    if not isinstance(data, dict):
+        raise ValueError('Expected SQL text.')
+    if data.get('action') == 'format':
+        return format_script(data.get('sql'), data.get('scope', 'file'),
+                             data.get('start', 0), data.get('end', 0),
+                             case=data.get('case', 'lower'), indent=data.get('indent', 2),
+                             comma=data.get('comma', 'trailing'), align=data.get('align', True))
+    if data.get('action') == 'compare':
+        return compare_sql(data)
+    catalog = None
+    if data.get('sample') is True:
+        catalog = load_metadata(ROOT / 'core' / 'columns.csv')
+    elif data.get('file'):
+        ext = Path(data['file']).suffix.lower()
+        if ext not in ('.csv', '.xlsx'):
+            raise ValueError('Choose CSV or XLSX.')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / ('columns' + ext)
+            path.write_bytes(base64.b64decode(data['body'], validate=True))
+            catalog = load_metadata(path)
+    if data.get('action') == 'inspect':
+        if not catalog:
+            raise ValueError('Choose a column export first.')
+        return dict(rows=[[*key, column.data_type, 'Y' if column.nullable else 'N']
+                          for key, column in sorted(catalog.items())],
+                    example=(ROOT / 'core' / 'not_in.sql').read_text(encoding='utf-8')
+                    if data.get('sample') is True else None)
+    if not isinstance(data.get('sql'), str):
+        raise ValueError('Expected SQL text.')
+    return dict(columns=len(catalog or {}), overview=overview(data['sql']),
+                rules=[code for code in ('OL001', 'OL002', 'OL003', 'OL004', 'OL005')
+                       if catalog or code != 'OL002'], findings=[
+        f._asdict() for f in analyze(data['sql'], catalog)])
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, body, mime='application/json', status=200):
+        self.send_response(status)
+        self.send_header('Content-Type', mime + '; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def valid(self):
+        return self.path == '/' + TOKEN and self.headers.get('Host') == self.server.address
+
+    def do_GET(self):
+        if not self.valid():
+            return self.send_error(404)
+        self.reply((ROOT / 'desktop.html').read_bytes(), 'text/html')
+
+    def do_POST(self):
+        if not self.valid() or self.headers.get('Origin') != 'http://' + self.server.address:
+            return self.send_error(403)
+        try:
+            size = int(self.headers.get('Content-Length', 0))
+            if not 0 < size <= 12000000:
+                raise ValueError('Request exceeds 12 MB or is empty.')
+            result = review(json.loads(self.rfile.read(size)))
+        except (ValueError, KeyError, TypeError, csv.Error, OSError) as exc:
+            return self.reply(json.dumps(dict(error=str(exc))).encode(), status=400)
+        self.reply(json.dumps(result).encode())
+
+
+def serve():
+    with HTTPServer(('127.0.0.1', 0), Handler) as server:
+        server.address = '127.0.0.1:' + str(server.server_port)
+        url = 'http://' + server.address + '/' + TOKEN
+        print('Open', url, flush=True)
+        print('Press Ctrl+C to stop.')
+        webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == '__main__':
+    serve()

@@ -1,0 +1,86 @@
+# OraLens Desktop preview
+
+From the repository root run `python3 desktop.py` with Python 3.9+.
+For XLSX use an environment with openpyxl installed. No packages are needed for CSV.
+The default browser opens a local editor. If necessary copy the terminal URL.
+Keep the terminal open. Stop with Ctrl+C. Closing the tab alone does not stop Python.
+
+The sample shows OL004 and OL005. Click a finding to select its location.
+Open a UTF-8 SQL file or paste SQL. Press Cmd/Ctrl+Enter after edits.
+Try core/not_in.sql with core/columns.csv to enable OL002.
+Load trusted metadata only. The combined encoded request limit is 12 MB.
+The server binds to loopback and writes metadata to a temporary directory
+during import. SQL is reviewed in memory, never executed. Browser extensions
+may access page contents. Use synthetic data for testing.
+There is no autosave. Copy edits before closing or reloading.
+
+Run tests with `python3 -m unittest test_desktop` and
+`python3 -m unittest discover -s core`.
+
+## Review workspace
+
+Open multiple UTF-8 files or create a blank tab with +. A dot marks edits.
+Save copy downloads the active buffer without overwriting the source.
+Keep a copy before closing. The dot remains because downloads cannot be verified.
+Use Wrap or A− / A+ for long lines. Drag the divider or focus it and use
+the arrow keys. Catalog selection applies to all tabs and invalidates reports.
+
+The review pane shows the detected object type and keyword counts, not a
+parse tree. Rule coverage describes which rules ran, not how much code they
+understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
+Export JSON includes findings, locations, counts and rule codes. It omits
+SQL source but may contain schema and column names. Review before sharing.
+
+## Import Data
+
+Open SQL loads source code. Import Data loads column definitions for all
+editor tabs. Never select a table dump or a workbook containing private
+records. The app reads the first worksheet and sends the selected file
+to the local Python process. Select only trusted files.
+
+1. Choose Load Sample Schema and open the sample NOT IN query. Expect OL002.
+2. In Schema Explorer, search for AUTHOR_ID to compare its nullability.
+3. Choose Remove Schema to clear the active catalog and invalidate old reports.
+4. For your own schema choose Generate Oracle Export SQL. Enter an ordinary
+   unquoted ASCII owner name. Copy or download the query and run it in Oracle.
+5. Export the result with headers as UTF-8 CSV or XLSX. Use Import CSV / Excel
+   to load it. Invalid imports leave the previous schema active. The current
+   import limit is 8.9 MB. Re-run Analyze SQL after a schema change.
+
+## Compare SQL
+
+Choose Compare SQL to inspect two open tabs, including unsaved edits.
+With one tab, or after editing, Before defaults to As opened. This snapshot
+is captured when the tab opens and stays unchanged after Save copy.
+For a new blank query the snapshot is empty. Closing a tab discards it.
+
+Use Previous, Next or the change selector to review blocks with up to three
+lines of context. Click a line from a live tab to jump there. The original
+snapshot is read-only. Swap sides reverses the direction of comparison.
+
+Comparison is textual. Spaces, comments, case and trailing newlines count.
+CRLF and CR are normalized to LF. Paired lines in a replacement count as
+modified. Extra lines count as added or removed. No SQL is executed or saved.
+The local endpoint accepts up to 20,000 lines per side and a combined 12 MB
+JSON request. Highly repetitive inputs may require smaller selections.
+
+## Format SQL
+
+Open Example.sql and choose Format SQL. Both statements should appear in the
+preview, with the original comment between them. The default scope is the
+whole file unless you selected text. Format Current Statement uses the cursor.
+Between statements it prefers the next one, except immediately after a
+semicolon. Format Selection requires one or more complete SELECT queries.
+
+Apply replaces only the previewed range in the active buffer. It invalidates
+the old review and never writes to the original file. Open in new tab and
+Copy SQL use just the preview. Reset settings restores lowercase, indent 2,
+trailing commas and alignment without changing the scope.
+
+Each statement must be a supported flat SELECT. Separate queries with
+semicolons. Strings and comments may contain semicolons. Comments between
+queries are preserved. Inline comments, hints, nested queries, CASE, CTEs,
+Oracle alternative quotes and PL/SQL are unsupported. Lexical errors or
+alternative quotes anywhere in the tab can block range detection. No partial
+edits are applied on failure. Token verification is not syntax validation.
+Maximum input size is 250,000 characters per tab.

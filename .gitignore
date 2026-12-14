@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.env
+.env.*
+
+# Keep local exports and logs out of commits.
+*.[Cc][Ss][Vv]
+*.[Xx][Ll][Ss][Xx]
+*.[Ll][Oo][Gg]
+/exports/
+/private/
+# Synthetic sample required by Desktop and tests.
+!/core/columns.csv

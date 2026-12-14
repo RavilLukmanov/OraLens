@@ -1,0 +1,114 @@
+# OraLens Core · first preview
+
+Core reviews SQL locally without executing it or contacting a database.
+[OraLens Desktop](../DESKTOP.md) displays the same findings in a local browser editor.
+
+From the repository root with Python 3.9+ (no packages required):
+
+```sh
+python3 core/oralens.py core/demo.sql
+python3 -m unittest discover -s core -v
+```
+
+## OL001 · Mixed AND and OR in WHERE
+
+Expect one warning at line 6, column 3. Imagine an unavailable History
+book. The first query includes it because AND binds more tightly than OR.
+The second query excludes it. Either query might be intentional, so Core
+never rewrites it. Try grouping the two categories in the first query
+and rerun the analyzer. Expect no warnings.
+
+Import `analyze(sql)` from oralens.py to get a list of findings with a
+code, one-based line and column, and an English message.
+
+This token-based prototype checks simple WHERE groups only. It skips CASE
+expressions and does not validate syntax, JOIN conditions, PL/SQL or dynamic
+SQL. Complex Oracle syntax can produce missed or incorrect warnings.
+
+Use synthetic examples only in public reports. Include expected and actual
+warnings and your Python version. Never attach production SQL or data.
+
+## Offline column metadata
+
+Run from the repository root:
+
+```sh
+python3 core/metadata.py core/columns.csv
+# Optional Excel support
+python3 -m pip install openpyxl
+python3 core/metadata.py columns.xlsx
+```
+
+The example reports 1 schema, 2 tables, 5 columns and 2 nullable columns.
+To try Excel, open columns.csv and save it as columns.xlsx in the project
+root. Use trusted local files only. Keep real exports outside the repository.
+
+Export the following fields as plain text in the first worksheet or a UTF-8
+CSV (comma, semicolon or tab). Header order is flexible. Extra fields are
+ignored. Preserve identifier case. NULLABLE must be Y or N.
+
+```sql
+SELECT owner, table_name, column_name, data_type, nullable
+FROM all_tab_columns
+WHERE owner = 'DEMO'
+ORDER BY table_name, column_id;
+```
+
+From the core directory, call `from metadata import load_metadata`, then
+`load_metadata("columns.csv")[("DEMO", "BOOKS", "AUTHOR_ID")].nullable`.
+The catalog lives in memory only. OL001 does not use it. Indexes and
+constraints are outside this preview.
+
+## OL002 · Nullable NOT IN subquery
+
+Run from the repository root:
+
+```sh
+python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
+```
+
+Expect one OL002 warning at 3:19 for DEMO.BOOKS.AUTHOR_ID.
+The second query projects a non-nullable column. A nullable declaration
+does not prove that any row contains NULL. Check the data and intended
+handling of outer NULLs before changing the predicate.
+
+Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
+Without a catalog OL001, OL003, OL004 and OL005 run. OL002 recognizes a single bare column
+from one table, optionally with DISTINCT, schema and alias. Unqualified
+tables must have exactly one owner in the export. Use schema-qualified
+names for reliable lookup. Filters, joins and expressions are skipped.
+This scanner does not resolve CTE shadowing, synonyms or quoted identifiers.
+
+## OL003 · Inclusive date ranges ending at midnight
+
+Run `python3 core/oralens.py core/date_range.sql` from the repository root.
+Expect one OL003 warning at 3:19. The first predicate includes exactly
+midnight on December 31 but excludes that afternoon. The second includes
+the whole month and excludes January 1.
+
+This advisory assumes the goal is full calendar days. Ignore it for
+midnight-only data or an intentional midnight cutoff. This preview targets
+simple unquoted columns with two ANSI DATE literals. It does not inspect
+stored values, infer types, or evaluate binds, TO_DATE or date arithmetic.
+
+## OL004 · LEFT JOIN filtered in WHERE
+
+Run python3 core/oralens.py core/left_join.sql from the repository root.
+Expect one warning at 5:7. An author without an available book disappears
+from the first result and remains in the second with a NULL title.
+Moving a predicate changes the result. Check the intended behavior first.
+
+The preview targets flat SELECT statements with direct, qualified right-side
+columns at the start of WHERE or after AND. It skips WHERE clauses containing
+OR or CASE, nested queries and set operations. It does not infer function
+behavior, resolve quoted names or guarantee coverage of grouped predicates.
+
+## OL005 · Direct comparisons with NULL
+
+Run python3 core/oralens.py core/null_comparison.sql from the repository root.
+Expect one OL005 warning at 3:17. The first predicate never evaluates to TRUE,
+even when author_id is NULL. The second selects books without an author.
+
+The scanner checks =, <> and != with a literal NULL on either side in simple
+WHERE, ON and HAVING predicates. It ignores UPDATE assignments. It does not
+evaluate expressions, infer bind values or parse PL/SQL control flow.

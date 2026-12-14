@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OraLens · SQL workspace</title>
+<style>
+*{box-sizing:border-box}body{--paper:#fff;--soft:#f4f6fb;--fg:#1a293c;--muted:#596b83;--line:#dde3ed;--blue:#174fcc;--wash:#eaf1ff;--green:#00745c;--amber:#9a5000;--type:#7738ac;--font:14px;--side:32%;margin:0;color:var(--fg);background:var(--paper);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:100dvh;display:flex;flex-direction:column}
+body.dark{color-scheme:dark;--paper:#131b27;--soft:#192332;--fg:#e2ebf6;--muted:#a0b0c6;--line:#324157;--blue:#90b8ff;--wash:#1f3556;--green:#67d7b6;--amber:#ffc273;--type:#ccabff}
+header,nav,footer,.row,#tabs,.tab{display:flex;align-items:center;gap:8px;min-width:0}
+header{background:#101f36;color:white;padding:8px 16px;gap:14px}strong{font-size:19px;letter-spacing:-.7px}strong span{color:#8cbaff}header small{color:#b7c8e0}
+svg{width:17px;height:17px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+header svg{width:26px;height:26px;color:#76e4cf;margin-right:6px}
+button{color:inherit;font:inherit;font-weight:550;background:none;border:1px solid transparent;cursor:pointer;border-radius:6px;padding:6px 9px;white-space:nowrap}
+button:disabled{opacity:.45;cursor:default}button:hover:enabled,button[aria-pressed=true]{color:var(--blue);background:var(--wash)}button:focus-visible{outline:2px solid var(--blue)}
+header button{border-color:#42516a}#run{background:#245cda;color:white;padding:8px 16px}#run:hover{background:#1749be}
+.push{margin-left:auto}nav{padding:7px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+small,footer{font-size:12px;color:var(--muted)}#schema{max-width:18vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 6px clamp(300px,var(--side),58%);min-height:0}
+#divider{cursor:col-resize;background:var(--line);border:2px solid var(--soft)}#divider:hover,#divider:focus{background:var(--blue)}
+section,aside{display:flex;flex-direction:column;min-width:0;min-height:0}
+#tabs{overflow:auto;gap:0;flex:1}.tab{border-right:1px solid var(--line);border-radius:0;height:39px;padding:0 10px;display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;flex:none;color:var(--muted)}
+.tab.active{background:var(--paper);box-shadow:inset 0 2px var(--blue);color:var(--blue)}
+.row{background:var(--soft);border-bottom:1px solid var(--line);min-height:40px;padding-right:8px;gap:2px}
+.edit{position:relative;flex:1;overflow:hidden;--lh:1.65}
+pre,textarea{position:absolute;margin:0;inset:0 0 0 58px;font:var(--font)/var(--lh) Menlo,Consolas,monospace;font-variant-ligatures:none;white-space:pre;tab-size:4;padding:16px 12px 50px;border:0;overflow:auto;color:var(--fg);background:transparent}
+pre{pointer-events:none;overflow:hidden}#nums{left:0;right:auto;width:58px;color:var(--muted);text-align:right;background:var(--soft);border-right:1px solid var(--line)}
+textarea{resize:none;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--fg);outline:none}textarea::selection{background:#5999fa55}
+.wrap textarea,.wrap #paint{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
+.kw{color:var(--blue)}.lit{color:var(--green)}.comment{color:var(--muted)}.type{color:var(--type)}
+aside{background:var(--soft);overflow:auto}h2{font-size:14px;margin:0 0 0 16px}aside .row{justify-content:space-between;position:sticky;top:0;z-index:1}
+#summary,#items{padding:14px 16px}#summary{background:var(--paper);border-bottom:1px solid var(--line)}#summary:empty{display:none}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0}.stats b{font-size:18px;font-weight:600;display:block;margin-bottom:3px}
+details{margin-top:12px;font-size:12px;color:var(--muted);line-height:1.8}summary{cursor:pointer;color:var(--blue);font-weight:600}
+.note{font-size:12px;line-height:1.5;color:var(--muted);margin:8px 0 0}.notice{border-left:3px solid var(--amber);padding-left:9px;color:var(--amber)}
+.issue{display:block;width:100%;text-align:left;margin-bottom:10px;font:13px/1.5 system-ui;padding:13px;background:var(--paper);white-space:normal;border:1px solid var(--line);border-left:3px solid var(--amber)}
+.issue b{color:var(--amber)}.issue small{float:right}.issue strong{font-size:14px;letter-spacing:0;display:block;margin:7px 0 3px}
+#items{line-height:1.55;overflow-wrap:anywhere}.issue.review{border-left-color:var(--blue)}.issue.review b{color:var(--blue)}
+footer{padding:6px 14px;border-top:1px solid var(--line);gap:16px;flex-wrap:wrap}
+@media(max-width:800px){main{grid-template-columns:100%;grid-template-rows:55% 45%}#divider,header small:first-of-type,#schema{display:none}nav{gap:2px}button{padding:5px}footer{gap:5px}.row{gap:0}}
+dialog{width:min(920px,95vw);max-height:90dvh;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--fg);padding:0;box-shadow:0 20px 70px #08183144}
+dialog::backdrop{background:#0b19336b}
+.split{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:380px}
+#choices{padding:14px 10px;background:var(--soft);border-right:1px solid var(--line)}
+#choices button{width:100%;text-align:left;padding:11px 9px;margin:2px 0}
+#remove{color:var(--amber)}
+#content{padding:20px;min-width:0;line-height:1.55}
+#content h3{margin:0 0 12px;font-size:17px}
+#content p{color:var(--muted);max-width:65ch}
+#content input,#exportQuery{position:static;display:block;width:100%;background:var(--soft);border:1px solid var(--line);border-radius:6px;margin:8px 0;padding:10px;color:var(--fg);-webkit-text-fill-color:currentColor;caret-color:var(--fg);font:13px/1.5 Menlo,monospace}
+#content input:focus,#exportQuery:focus{outline:2px solid var(--blue)}
+#content button{border-color:var(--line)}
+#content .primary{background:#245cda;color:white}
+#feedback{margin-top:12px;color:var(--blue);overflow-wrap:anywhere}
+#feedback.error{color:var(--amber)}
+.tableBox{overflow:auto;max-height:38vh}
+table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{position:sticky;top:0;background:var(--soft)}
+.pager{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+#info{overflow-wrap:anywhere;margin-bottom:8px}
+.hint{position:fixed;z-index:20;pointer-events:none;background:#14253d;color:white;font:12px/1.5 system-ui;max-width:min(290px,85vw);border:1px solid #536781;box-shadow:0 4px 14px #0002;border-radius:6px;padding:7px 10px}
+@media(max-width:680px){.split{display:block}#choices{padding:5px}#choices button{width:auto;padding:7px}#content{padding:12px}}
+#diff{width:min(1300px,96vw)}
+.pair,.diffRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pair{gap:16px;padding:14px 16px 6px}
+.pair label{color:var(--muted);font-size:12px}
+#diff select{background:var(--paper);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:7px;max-width:100%;font:13px system-ui}
+.pair select{display:block;width:100%;margin-top:5px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;padding:10px 16px;gap:6px}
+#patch{height:50vh;overflow:auto;border-block:1px solid var(--line)}
+#patch:empty{height:0}
+#patch .cell{display:flex;text-align:left;align-items:flex-start;gap:10px;color:var(--fg);border:0;border-radius:0;padding:4px 8px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;font:13px/1.6 Menlo,monospace;tab-size:4}
+#patch .cell:first-child{border-right:1px solid var(--line)}
+#patch .cell small{min-width:54px;text-align:right;font:inherit;color:var(--muted);user-select:none}
+#patch .minus{background:#e9545420;box-shadow:inset 3px 0 #e26161}
+#patch .plus{background:#1ba66f20;box-shadow:inset 3px 0 #1ba66f}
+#patch .gap{background:var(--soft)}
+#patch button.cell:hover{background:var(--wash);color:var(--blue)}
+#formatter{margin:0 0 0 auto;width:min(560px,96vw);max-width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+.fmtBody{display:flex;flex-direction:column;gap:14px;padding:18px;height:calc(100% - 42px);line-height:1.45}
+.fmtOptions{display:grid;grid-template-columns:1.2fr .7fr 1fr;gap:10px}
+.fmtOptions select{display:block;width:100%;margin-top:5px;border-radius:6px;border:1px solid var(--line);background:var(--soft);color:var(--fg);padding:7px}
+#fmtPreview{position:static;inset:auto;pointer-events:auto;flex:1;min-height:130px;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px}
+#fmtStatus{color:var(--muted)}
+#fmtStatus.error{color:var(--amber)}
+#fmtApply{background:#245cda;color:white;padding:10px}
+#fmtMode{display:block;width:100%;margin-top:4px;padding:7px;background:var(--soft);color:var(--fg);border:1px solid var(--line);border-radius:6px;font:inherit}
+.fmtActions{display:flex;flex-wrap:wrap;gap:6px}
+.fmtActions button{border:1px solid var(--line);padding:8px}
+.fmtBody{gap:9px}
+#fmtPreview:empty{display:none}
+#fmtStatus.error{border-left:3px solid var(--amber);padding-left:10px}
+</style>
+<header><strong><svg viewBox="0 0 28 28"><circle cx="12" cy="12" r="9"/><path d="M19 19l6 6M8 12l3 3 6-7"/></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
+<nav>
+<input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
+<button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="compare">Compare SQL</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<small id="schema">No schema loaded</small>
+<button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
+<main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
+<div class="edit"><pre id="nums" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre>
+<textarea id="sql" aria-label="SQL editor" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off">SELECT a.author_id, b.title
+FROM demo.authors a
+LEFT JOIN demo.books b
+    ON b.author_id = a.author_id
+WHERE b.available = 1;
+
+-- Find books without an author
+SELECT title
+FROM demo.books
+WHERE author_id = NULL;</textarea></div>
+</section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
+<aside><div class="row"><h2>Review <small id="count"></small></h2><button id="export" disabled>Export JSON</button></div><div id="summary"></div><div id="items" aria-live="polite"></div></aside></main>
+<footer><span id="status"></span><span class="push" id="pos"></span><span>UTF-8</span><span>⌘ / Ctrl + Enter</span></footer>
+<dialog id="imports" aria-labelledby="modalName">
+<div class="row"><h2 id="modalName">Import Data</h2><button class="push" id="dismiss" aria-label="Close dialog">✕</button></div>
+<div class="split">
+<div id="choices">
+<button id="pick">Import CSV / Excel</button>
+<button id="generate">Generate Oracle Export SQL</button>
+<button id="sample">Load Sample Schema</button>
+<button id="explore">Schema Explorer</button>
+<button id="remove">Remove Schema</button>
+</div>
+<div id="content">
+<div id="loadPane">
+<h3>Load a database schema</h3>
+<p>Choose a column dictionary, not a file of customer records. OraLens reads column names, data types and nullability to check NOT IN queries.</p>
+<button class="primary" id="choose">Choose CSV or XLSX…</button>
+<p>Use UTF-8 CSV or the first Excel worksheet. Include these headers in any order.</p>
+<code>OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, NULLABLE</code>
+<p>Use Y or N for NULLABLE. Loading a valid schema replaces the previous one across all tabs.</p>
+</div>
+<div id="sqlPane" hidden>
+<h3>Generate Oracle Export SQL</h3>
+<label for="owner">Oracle schema name</label>
+<input id="owner" value="DEMO" maxlength="128" spellcheck="false">
+<textarea id="exportQuery" readonly aria-label="Generated Oracle SQL" rows="8"></textarea>
+<button id="copySQL" class="primary">Copy SQL</button> <button id="saveSQL">Download .sql</button>
+<p>Run this read-only query in Oracle. Export the result with headers and choose Import CSV / Excel. Only accessible columns are included.</p>
+</div>
+<div id="browsePane" hidden>
+<h3>Schema Explorer</h3>
+<div id="info"></div>
+<button id="tryDemo" hidden>Open sample NOT IN query</button>
+<input id="filter" type="search" aria-label="Filter schema" placeholder="Find an owner, table or column…">
+<div class="tableBox"><table><thead><tr><th>Owner</th><th>Table</th><th>Column</th><th>Type</th><th>Nullable</th></tr></thead><tbody id="results"></tbody></table></div>
+<div class="pager"><button id="prev">Previous</button><small id="range"></small><button id="next">Next</button></div>
+</div>
+<div id="feedback" role="status"></div>
+</div></div></dialog>
+<dialog id="diff" aria-labelledby="diffTitle">
+<div class="row"><h2 id="diffTitle">Compare SQL</h2><button class="push" id="exitDiff" aria-label="Close comparison">✕</button></div>
+<div class="pair">
+<label>Before<select id="before"></select></label>
+<label>After<select id="after"></select></label>
+</div>
+<div class="controls">
+<b id="totals" role="status"></b>
+<button class="push" id="backDiff">← Previous</button>
+<select aria-label="Change block" id="block"></select>
+<button id="nextDiff">Next →</button>
+</div>
+<div id="patch"></div>
+<div class="controls"><small>Line comparison · Includes spaces and comments · Click a live line to open it</small><button class="push" id="swapDiff">Swap sides</button></div>
+</dialog>
+<dialog id="formatter" aria-labelledby="formatTitle">
+<div class="row"><h2 id="formatTitle">SQL Formatter</h2><button class="push" id="fmtClose" aria-label="Close formatter">✕</button></div>
+<div class="fmtBody">
+<label>Scope
+<select id="fmtMode">
+<option value="file">Format Entire File</option>
+<option value="current">Format Current Statement</option>
+<option value="selection" id="fmtSelection">Format Selection</option>
+</select></label>
+<small id="fmtScope"></small>
+<div class="fmtOptions">
+<label>Keyword case<select id="fmtCase"><option value="lower">lowercase</option><option value="upper">UPPERCASE</option></select></label>
+<label>Indent<select id="fmtIndent"><option>2</option><option>4</option><option>8</option></select></label>
+<label>Commas<select id="fmtComma"><option value="trailing">Trailing</option><option value="leading">Leading</option></select></label>
+</div>
+<label><input type="checkbox" id="fmtAlign" checked> Align columns and conditions to clause headers</label>
+<small>Aligned mode uses the header width for continuations. Indent sets the JOIN offset.</small>
+<b>Preview</b>
+<pre id="fmtPreview" tabindex="0"></pre>
+<div id="fmtStatus" role="status"></div>
+<div class="fmtActions">
+<button id="fmtApply" disabled>Apply</button>
+<button id="fmtNew" disabled>Open in new tab</button>
+<button id="fmtCopy" disabled>Copy SQL</button>
+<button id="fmtReset">Reset settings</button>
+</div>
+<small>Apply edits the current tab only. Copy and New tab use the preview. Save copy downloads a file.</small>
+</div></dialog>
+<script>
+const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
+const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL'}
+let version=0,catalog=null,active,docs=[],size=14,serial=0
+function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
+function tabs(){
+ $('tabs').replaceChildren()
+ for(const d of docs){
+  const btn=el('button',(d.dirty?'●  ':'')+d.name,'tab'+(d===active?' active':''))
+  btn.title=d.name;btn.onclick=()=>selectDoc(d);$('tabs').append(btn)
+  if(d===active)btn.scrollIntoView({block:'nearest',inline:'nearest'})
+ }
+}
+function selectDoc(d){
+ if(active===d)return
+ if(active)Object.assign(active,{text:q.value,top:q.scrollTop,left:q.scrollLeft,cursor:q.selectionStart})
+ active=d;q.value=d.text;q.setSelectionRange(d.cursor||0,d.cursor||0)
+ tabs();render();q.scrollTop=d.top||0;q.scrollLeft=d.left||0;sync()
+ if(d.report)show(d.report)
+}
+function addDoc(name,text){const d={name,text,original:text};docs.push(d);selectDoc(d)}
+$('add').onclick=()=>{addDoc('Query-'+(++serial)+'.sql','');q.focus()}
+$('close').onclick=()=>{
+ if(active.dirty&&!confirm('Discard edits to '+active.name+'?'))return
+ const i=docs.indexOf(active);docs.splice(i,1)
+ if(docs.length)selectDoc(docs[Math.min(i,docs.length-1)])
+ else $('add').click()
+}
+window.onbeforeunload=e=>{if(docs.some(d=>d.dirty)){e.preventDefault();e.returnValue=''}}
+function download(name,text){
+ const a=el('a','');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}))
+ a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+$('save').onclick=()=>download(active.name,q.value)
+$('export').onclick=()=>{if(active.report)download('oralens-report.json',JSON.stringify(active.report,null,2))}
+function position(){
+ const before=q.value.slice(0,q.selectionStart).split('\n')
+ $('pos').textContent='Ln '+before.length+'   Col '+(Array.from(before[before.length-1]).length+1)
+}
+function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
+q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
+function reset(){
+ version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
+ $('status').textContent=catalog?'Schema loaded · 5 rules available':'4 rules available · Import Data enables OL002'
+}
+function layout(){
+ paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'
+ const rows=q.value.split('\n')
+ if(document.body.classList.contains('wrap')){
+  const probe=el('pre','','');probe.id='measure'
+  Object.assign(probe.style,{position:'absolute',visibility:'hidden',whiteSpace:'pre-wrap',overflowWrap:'anywhere',width:q.clientWidth+'px',height:'auto',bottom:'auto',paddingBlock:'0'})
+  q.parentElement.append(probe)
+  const lh=parseFloat(getComputedStyle(q).lineHeight)
+  const blocks=rows.map(row=>el('div',row||' '))
+  for(const block of blocks)probe.append(block)
+  nums.textContent=blocks.map((block,i)=>{
+   const lines=Math.max(1,Math.round(block.getBoundingClientRect().height/lh))
+   return (i+1)+'\n'.repeat(lines)
+  }).join('')+' '
+  probe.remove()
+ }else nums.textContent=rows.map((_,i)=>i+1).join('\n')+'\n '
+ sync();position()
+}
+function render(){
+ reset()
+ const s=q.value
+ const re=/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"[^"]*"|\b(?:create|replace|function|procedure|package|body|trigger|return|declare|begin|exception|others|raise|loop|while|for|exit|if|elsif|cursor|open|close|fetch|bulk|collect|execute|immediate|commit|rollback|default|constant|out|type|record|merge|using|over|partition|distinct|view|table|varchar2|varchar|number|timestamp|clob|blob|boolean|integer|sys_refcursor|select|from|left|right|outer|inner|join|on|where|with|as|and|or|not|in|is|null|like|between|date|order|by|group|having|case|when|then|else|end|distinct|union|all|exists|update|set|insert|into|delete|values)\b/gi
+ let pos=0;paint.replaceChildren()
+ for(const m of s.matchAll(re)){
+  paint.append(s.slice(pos,m.index))
+  const el=document.createElement('span')
+  el.className=/^[-/]/.test(m[0])?'comment':/^['"]/.test(m[0])?'lit':/^(varchar2?|number|timestamp|clob|blob|boolean|integer|date|sys_refcursor)$/i.test(m[0])?'type':'kw'
+  el.textContent=m[0];paint.append(el);pos=m.index+m[0].length
+ }
+ paint.append(s.slice(pos)+'\n ');layout()
+}
+q.oninput=()=>{active.report=null;if(!active.dirty){active.dirty=true;tabs()}render()}
+$('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Light mode':'Dark mode'}
+$('wrap').onclick=()=>{$('wrap').setAttribute('aria-pressed',document.body.classList.toggle('wrap'));layout()}
+function zoom(delta){size=Math.max(11,Math.min(24,size+delta));document.body.style.setProperty('--font',size+'px');layout()}
+$('larger').onclick=()=>zoom(1);$('smaller').onclick=()=>zoom(-1)
+const bar=$('divider')
+bar.onpointerdown=e=>bar.setPointerCapture(e.pointerId)
+function resize(x){document.body.style.setProperty('--side',Math.max(300,Math.min(innerWidth*.58,innerWidth-x))+'px')}
+bar.onpointermove=e=>{if(bar.hasPointerCapture(e.pointerId))resize(e.clientX)}
+bar.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key))resize(bar.offsetLeft+(e.key==='ArrowLeft'?-24:24))}
+new ResizeObserver(layout).observe(q)
+$('openSql').onclick=()=>$('file').click()
+
+$('file').onchange=async e=>{
+ const files=Array.from(e.target.files);e.target.value=''
+ for(const f of files){try{addDoc(f.name,await f.text())}catch{items.textContent='Could not read SQL file.'}}
+}
+const modal=$('imports')
+let page=0, pending=0
+function feedback(message,error=false){
+ $('feedback').textContent=message
+ $('feedback').className=error?'error':''
+}
+function pane(id){
+ for(const name of ['loadPane','sqlPane','browsePane'])$(name).hidden=name!==id
+ for(const [key,value] of Object.entries({pick:'loadPane',generate:'sqlPane',explore:'browsePane'}))
+  $(key).setAttribute('aria-pressed',String(value===id))
+ feedback('')
+}
+function changeCatalog(value){
+ catalog=value
+ $('schema').textContent=value?value.name+' · '+value.rows.length+' columns':'No schema loaded'
+ $('explore').disabled=$('remove').disabled=!value
+ docs.forEach(d=>d.report=null);reset()
+ $('filter').value='';page=0
+ $('results').replaceChildren();$('info').textContent=''
+ if(value)browse()
+ else pane('loadPane')
+}
+function browse(){
+ if(!catalog)return
+ pane('browsePane')
+ const tables=new Set(catalog.rows.map(r=>JSON.stringify(r.slice(0,2))))
+ $('info').textContent=catalog.name+' · '+tables.size+' tables/views · '+catalog.rows.length+' columns'
+ $('tryDemo').hidden=!catalog.example
+ listRows()
+}
+function listRows(){
+ if(!catalog)return
+ const term=$('filter').value.trim().toUpperCase()
+ const rows=term?catalog.rows.filter(r=>r.slice(0,3).join('.').toUpperCase().includes(term)):catalog.rows
+ const offset=page*50
+ $('results').replaceChildren()
+ for(const row of rows.slice(offset,offset+50)){
+  const tr=el('tr','')
+  for(const field of row)tr.append(el('td',field))
+  $('results').append(tr)
+ }
+ $('range').textContent=rows.length?(offset+1)+'–'+Math.min(offset+50,rows.length)+' of '+rows.length:'No matches'
+ $('prev').disabled=!page;$('next').disabled=offset+50>=rows.length
+ $('results').closest('.tableBox').scrollTop=0
+}
+async function inspect(file){
+ const id=++pending
+ feedback('Checking column definitions…')
+ try{
+  const payload=file?{file:file.name}:{sample:true}
+  if(file){
+   if(file.size>8900000)throw Error('Choose a file smaller than 8.9 MB.')
+   payload.body=await new Promise((ok,fail)=>{
+    const reader=new FileReader()
+    reader.onload=()=>ok(reader.result.split(',')[1])
+    reader.onerror=()=>fail(Error('Cannot read this file.'))
+    reader.readAsDataURL(file)
+   })
+  }
+  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action:'inspect'})})
+  const data=await res.json()
+  if(id!==pending)return
+  if(data.error)throw Error(data.error)
+  changeCatalog({...data,payload,name:file?file.name:'DEMO'})
+  feedback('Schema loaded for all tabs. Run Analyze SQL to refresh the review.')
+ }catch(err){if(id===pending)feedback(err.message,true)}
+}
+$('importMeta').onclick=()=>{
+ $('explore').disabled=$('remove').disabled=!catalog
+ if(catalog)browse();else pane('loadPane')
+ modal.showModal()
+}
+$('dismiss').onclick=()=>modal.close()
+modal.onclose=()=>{pending++;hideTip()}
+$('pick').onclick=()=>{pane('loadPane');$('meta').click()}
+$('choose').onclick=()=>$('meta').click()
+$('meta').onchange=e=>{if(e.target.files[0])inspect(e.target.files[0]);e.target.value=''}
+$('sample').onclick=()=>inspect(null)
+$('explore').onclick=browse
+$('remove').onclick=()=>{pending++;changeCatalog(null);feedback('Schema removed. Your SQL tabs are unchanged.')}
+$('tryDemo').onclick=()=>{addDoc('not_in.sql',catalog.example);modal.close();run()}
+$('filter').oninput=()=>{page=0;listRows()}
+$('prev').onclick=()=>{page--;listRows()}
+$('next').onclick=()=>{page++;listRows()}
+function exportSQL(name){
+ const owner=name.trim()
+ if(!/^[a-zA-Z][a-zA-Z0-9_$#]{0,127}$/.test(owner))return ''
+ return [
+ 'SELECT owner, table_name, column_name,',
+ '       data_type, nullable',
+ '  FROM all_tab_columns',
+ " WHERE owner = '"+owner.toUpperCase()+"'",
+ ' ORDER BY table_name, column_id;'
+ ].join('\n')
+}
+function generate(){
+ const sql=exportSQL($('owner').value)
+ $('exportQuery').value=sql
+ $('copySQL').disabled=$('saveSQL').disabled=!sql
+ feedback(sql?'':'Enter an unquoted schema name starting with a letter. Use letters, digits, _, $ or #.',!sql)
+}
+$('generate').onclick=()=>{pane('sqlPane');generate();$('owner').select()}
+$('owner').oninput=generate
+$('copySQL').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('exportQuery').value);feedback('SQL copied.')}
+ catch{$('exportQuery').focus();$('exportQuery').select();feedback('SQL selected. Press Command+C or Ctrl+C.')}
+}
+$('saveSQL').onclick=()=>download('oracle_columns.sql',$('exportQuery').value)
+const diff=$('diff')
+let requestId=0,versions=[],comparison=null
+function linesOf(text){return text?text.replace(/\r\n?/g,'\n').split('\n'):[]}
+function lineCell(source,index,style){
+ if(index===null)return el('div','','cell gap')
+ const cell=el(source.original?'div':'button','','cell '+style)
+ const sign=style==='minus'?'−':style==='plus'?'+':' '
+ cell.append(el('small',(index+1)+' '+sign),el('span',source.lines[index]||' '))
+ if(!source.original)cell.onclick=()=>{
+  diff.close();selectDoc(source.doc);jump(index+1,1)
+ }
+ return cell
+}
+function drawBlock(){
+ const patch=$('patch'),idx=$('block').selectedIndex
+ patch.replaceChildren()
+ const enabled=comparison&&idx>=0
+ $('backDiff').disabled=!enabled||idx===0
+ $('nextDiff').disabled=!enabled||idx===comparison.changes.length-1
+ $('block').disabled=!enabled
+ if(!enabled)return
+ const {a,b,changes}=comparison
+ const [i,j,k,m]=changes[idx]
+ const prior=changes[idx-1],next=changes[idx+1]
+ const above=Math.min(3,i-(prior?prior[1]:0))
+ const below=Math.min(3,(next?next[0]:a.lines.length)-j)
+ const fragment=document.createDocumentFragment()
+ function row(x,y,changed){
+  const pair=el('div','','diffRow')
+  pair.append(lineCell(a,x,changed?'minus':''),lineCell(b,y,changed?'plus':''))
+  fragment.append(pair)
+ }
+ for(let n=above;n>0;n--)row(i-n,k-n,false)
+ for(let n=0;n<Math.max(j-i,m-k);n++)row(i+n<j?i+n:null,k+n<m?k+n:null,true)
+ for(let n=0;n<below;n++)row(j+n,m+n,false)
+ patch.append(fragment);patch.scrollTop=0
+}
+async function compareNow(){
+ const id=++requestId,a=versions[$('before').value],b=versions[$('after').value]
+ comparison=null;$('block').replaceChildren();drawBlock()
+ $('totals').textContent='Comparing…'
+ try{
+  const payload=JSON.stringify({action:'compare',before:a.text,after:b.text})
+  if(new Blob([payload]).size>12000000)throw Error('Choose smaller files. Combined request limit is 12 MB.')
+  const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:payload})
+  const data=await response.json()
+  if(id!==requestId)return
+  if(data.error)throw Error(data.error)
+  a.lines=linesOf(a.text);b.lines=linesOf(b.text)
+  comparison={...data,a,b}
+  $('totals').textContent=data.changes.length?
+   data.added+' added  ·  '+data.removed+' removed  ·  '+data.modified+' modified':'No line differences.'
+  data.changes.forEach((_,n)=>$('block').add(new Option('Change '+(n+1)+' of '+data.changes.length,n)))
+  drawBlock()
+ }catch(err){if(id===requestId)$('totals').textContent=err.message}
+}
+$('compare').onclick=()=>{
+ versions=docs.map((doc,i)=>({doc,text:doc===active?q.value:doc.text,label:(i+1)+' · '+doc.name}))
+ versions.push({original:true,text:active.original,label:'As opened · '+active.name})
+ for(const field of ['before','after']){
+  $(field).replaceChildren()
+  versions.forEach((v,i)=>$(field).add(new Option(v.label,i)))
+  $(field).onchange=compareNow
+ }
+ const idx=docs.indexOf(active)
+ $('after').value=idx
+ $('before').value=active.dirty||docs.length===1?docs.length:(idx>0?idx-1:1)
+ diff.showModal();compareNow()
+}
+$('block').onchange=drawBlock
+$('nextDiff').onclick=()=>{$('block').selectedIndex++;drawBlock()}
+$('backDiff').onclick=()=>{$('block').selectedIndex--;drawBlock()}
+$('swapDiff').onclick=()=>{
+ const tmp=$('before').value;$('before').value=$('after').value;$('after').value=tmp;compareNow()
+}
+$('exitDiff').onclick=()=>diff.close()
+diff.onclose=()=>{requestId++;comparison=null;versions=[];$('patch').replaceChildren()}
+let formatId=0,formatSession=null,replacement=null
+const formatButtons=['fmtApply','fmtCopy','fmtNew']
+function invalidatePreview(){
+ replacement=null
+ for(const key of formatButtons)$(key).disabled=true
+ $('fmtPreview').textContent=''
+}
+async function previewFormat(){
+ const id=++formatId,session=formatSession
+ invalidatePreview()
+ $('fmtStatus').className=''
+ $('fmtStatus').textContent='Preparing preview…'
+ try{
+  const scope=$('fmtMode').value
+  const start=scope==='current'?session.cursor:session.start
+  const data={action:'format',sql:session.text,scope,start,end:scope==='current'?start:session.end,
+    case:$('fmtCase').value,comma:$('fmtComma').value,indent:Number($('fmtIndent').value),align:$('fmtAlign').checked}
+  const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const result=await response.json()
+  if(id!==formatId)return
+  if(result.error)throw Error(result.error)
+  if(!Number.isInteger(result.count))throw Error('Restart OraLens to update the formatter.')
+  // Python offsets count code points. Textarea offsets count UTF-16 code units.
+  const chars=Array.from(session.text)
+  const lo=chars.slice(0,result.start).join('').length
+  const hi=chars.slice(0,result.end).join('').length
+  replacement={lo,hi,text:result.formatted}
+  $('fmtPreview').textContent=result.formatted
+  const same=result.formatted===session.text.slice(lo,hi)
+  $('fmtStatus').textContent=result.count+' statement'+(result.count===1?'':'s')+' · '+(same?'Already formatted.':'Preview ready. Apply edits only the chosen scope.')
+  $('fmtCopy').disabled=$('fmtNew').disabled=false
+  $('fmtApply').disabled=same
+ }catch(err){
+  if(id!==formatId)return
+  $('fmtStatus').className='error'
+  $('fmtStatus').textContent=err.message
+ }
+}
+$('format').onclick=()=>{
+ const pos=i=>Array.from(q.value.slice(0,i)).length
+ const start=pos(q.selectionStart),end=pos(q.selectionEnd)
+ formatSession={text:q.value,doc:active,start,end,cursor:q.selectionDirection==='backward'?start:end}
+ $('fmtSelection').disabled=start===end
+ $('fmtMode').value=start===end?'file':'selection'
+ $('fmtScope').textContent=active.name+' · '+(start===end?'Select text in the editor to enable Format Selection.':'Selection available.')
+ $('formatter').showModal()
+ previewFormat()
+}
+for(const option of ['fmtMode','fmtCase','fmtIndent','fmtComma','fmtAlign'])$(option).onchange=previewFormat
+$('fmtClose').onclick=()=>$('formatter').close()
+$('formatter').onclose=()=>{formatId++;formatSession=null;invalidatePreview()}
+$('fmtReset').onclick=()=>{
+ $('fmtCase').value='lower';$('fmtComma').value='trailing';$('fmtIndent').value='2';$('fmtAlign').checked=true
+ previewFormat()
+}
+$('fmtNew').onclick=()=>{
+ if(!replacement)return
+ const text=replacement.text
+ $('formatter').close()
+ addDoc(active.name.replace(/\.sql$/i,'')+'.formatted.sql',text)
+ active.dirty=true;tabs();q.focus()
+}
+$('fmtApply').onclick=()=>{
+ if(!replacement)return
+ if(active!==formatSession.doc||q.value!==formatSession.text){
+  invalidatePreview();$('fmtStatus').textContent='The editor changed. Reopen Format SQL.';return
+ }
+ const {lo,hi,text}=replacement
+ $('formatter').close()
+ q.setRangeText(text,lo,hi,'end')
+ q.focus();q.oninput()
+}
+$('fmtCopy').onclick=async()=>{
+ if(!replacement)return
+ const id=formatId
+ try{
+  await navigator.clipboard.writeText(replacement.text)
+  if(id===formatId)$('fmtStatus').textContent='Preview copied.'
+ }catch{
+  if(id!==formatId)return
+  const range=document.createRange(),selection=window.getSelection()
+  range.selectNodeContents($('fmtPreview'));selection.removeAllRanges();selection.addRange(range)
+  $('fmtStatus').textContent='Preview selected. Press Command+C or Ctrl+C.'
+ }
+}
+const tips={
+ format:'Preview the whole SQL file, current query or selected queries before applying changes.',
+ compare:'Compare two tabs or check the current buffer against the text you opened.',
+ openSql:'Open SQL or PL/SQL source code in a new editor tab. No query is executed.',
+ importMeta:'Import a database schema from CSV or Excel, not table records. Enables the nullable NOT IN check.',
+ save:'Download a copy of the active editor without changing the original file.',
+ run:'Review the current tab locally. Press Command or Ctrl + Enter.',
+ export:'Download findings as JSON. Names of database objects may appear in the report.',
+ theme:'Switch between light and dark themes.',wrap:'Wrap long lines without editing SQL.',
+ pick:'Choose a UTF-8 CSV or XLSX file with Oracle column definitions.',
+ generate:'Create a read-only query for the schema owner you specify.',
+ sample:'Use the built-in DEMO schema instead of your current schema.',
+ explore:'Search imported tables and columns, including type and nullability.',
+ remove:'Clear the schema for every tab. Original files are unchanged.'
+}
+const tip=el('div','','hint');tip.id='helpTip';tip.setAttribute('role','tooltip')
+let target,timer
+function hideTip(){clearTimeout(timer);tip.remove();if(target)target.removeAttribute('aria-describedby');target=null}
+function showTip(btn,text){
+ hideTip();target=btn
+ timer=setTimeout(()=>{
+  const box=btn.getBoundingClientRect()
+  tip.textContent=text
+  const host=modal.open?modal:document.body
+  host.append(tip);btn.setAttribute('aria-describedby',tip.id)
+  tip.style.left=Math.max(6,Math.min(box.left,innerWidth-tip.offsetWidth-8))+'px'
+  tip.style.top=(box.bottom+tip.offsetHeight+12<innerHeight?box.bottom+6:box.top-tip.offsetHeight-6)+'px'
+ },350)
+}
+for(const btn of document.querySelectorAll('button')){
+ const help=tips[btn.id]||btn.title
+ if(!help)continue
+ if(btn.title&&!tips[btn.id])btn.setAttribute('aria-label',btn.title)
+ btn.removeAttribute('title')
+ for(const event of ['mouseenter','focus'])btn.addEventListener(event,()=>showTip(btn,help))
+ for(const event of ['mouseleave','blur','click'])btn.addEventListener(event,hideTip)
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()})
+function jump(line,column){
+ const rows=q.value.split('\n'),row=rows[line-1],start=rows.slice(0,line-1).reduce((n,r)=>n+r.length+1,0)+Array.from(row).slice(0,column-1).join('').length
+ q.focus();q.setSelectionRange(start,start+((q.value.slice(start).match(/^\w+|^<>|^!=/)||[' '])[0].length))
+ const range=document.createRange(),walker=document.createTreeWalker(paint,NodeFilter.SHOW_TEXT)
+ let n,offset=start
+ while(n=walker.nextNode()){
+  if(offset>=n.length){offset-=n.length;continue}
+  range.setStart(n,offset);range.setEnd(n,offset+1)
+  const rect=range.getBoundingClientRect(),box=q.getBoundingClientRect()
+  q.scrollTop+=rect.top-box.top-q.clientHeight/3
+  q.scrollLeft+=rect.left-box.left-q.clientWidth/3;break
+ }
+ sync();position()
+}
+function show(data){
+ active.report=data;$('export').disabled=false
+ const o=data.overview,summary=$('summary'),stats=el('div','','stats'),details=el('details','')
+ summary.replaceChildren(el('b',o.kind==='SQL'?'Oracle SQL':'PL/SQL · '+o.kind),stats)
+ for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/5'})){
+  const cell=el('div','');cell.append(el('b',value),el('small',key));stats.append(cell)
+ }
+ if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL coverage. Only SQL patterns are reviewed. Procedural logic and dynamic SQL are not validated.','note notice'))
+ summary.append(el('p','Keyword counts exclude comments and strings. Syntax is not validated.','note'))
+ details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002 needs a schema'))
+ for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))
+ summary.append(details)
+ $('status').textContent='Review complete · '+data.rules.length+' rules run'
+ $('count').textContent=' · '+data.findings.length+' findings'
+ items.textContent=data.findings.length?'':'No matches for the active rules.'
+ for(const f of data.findings){
+  const review=['OL001','OL003'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
+  btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
+  btn.onclick=()=>jump(f.line,f.column);items.append(btn)
+ }
+}
+async function run(){
+ active.report=null;reset()
+ const id=++version, payload={sql:q.value}
+ items.textContent='Analyzing…';$('count').textContent=''
+ try{
+  if(!payload.sql.trim())throw Error('Enter SQL first.')
+  if(catalog)Object.assign(payload,catalog.payload)
+  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+  const data=await res.json()
+  if(id!==version)return
+  if(data.error)throw Error(data.error)
+  show(data)
+ }catch(e){if(id===version){items.textContent=e.message;$('status').textContent='Analysis incomplete'}}
+}
+$('run').onclick=run
+q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
+addDoc('Example.sql',q.value);run()
+</script></html>
