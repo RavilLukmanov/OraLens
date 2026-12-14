@@ -58,3 +58,23 @@ From the core directory, call `from metadata import load_metadata`, then
 `load_metadata("columns.csv")[("DEMO", "BOOKS", "AUTHOR_ID")].nullable`.
 The catalog lives in memory only. OL001 does not use it. Indexes and
 constraints are outside this preview.
+
+## OL002 · Nullable NOT IN subquery
+
+Run from the repository root:
+
+```sh
+python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
+```
+
+Expect one OL002 warning at 3:19 for DEMO.BOOKS.AUTHOR_ID.
+The second query projects a non-nullable column. A nullable declaration
+does not prove that any row contains NULL. Check the data and intended
+handling of outer NULLs before changing the predicate.
+
+Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
+Without a catalog only OL001 runs. OL002 recognizes a single bare column
+from one table, optionally with DISTINCT, schema and alias. Unqualified
+tables must have exactly one owner in the export. Use schema-qualified
+names for reliable lookup. Filters, joins and expressions are skipped.
+This scanner does not resolve CTE shadowing, synonyms or quoted identifiers.

@@ -1,5 +1,6 @@
 """Offline Oracle SQL review. This prototype scans tokens, not a full grammar."""
 import argparse
+import csv
 import re
 from pathlib import Path
 from typing import NamedTuple
@@ -32,18 +33,62 @@ def tokens(sql):
             if end < 0:
                 return
             pos = end + 2
-        else:
-            yield m[0].upper(), m.start()
+        yield sql[m.start():pos], m.start()
 
 
-def analyze(sql: str):
-    """Report one warning per mixed WHERE group, with one-based positions."""
+IDENT = r'[A-Z][A-Z0-9_$#]*'
+NOT_IN = re.compile(
+    rf'(?<![\w$#])NOT\s+IN\s*\(\s*SELECT\s+(?:DISTINCT\s+)?'
+    rf'(?:(?P<qual>{IDENT})\s*\.\s*)?(?P<col>{IDENT})\s+FROM\s+'
+    rf'(?:(?P<owner>{IDENT})\s*\.\s*)?(?P<table>{IDENT})'
+    rf'(?:\s+(?P<alias>{IDENT}))?\s*\)', re.I | re.ASCII)
+
+
+def mask_literals(sql):
+    """Preserve offsets and keep strings from acting as SQL tokens."""
+    parts = []
+    pos = 0
+    for word, start in tokens(sql):
+        if word.startswith(('--', '/*', "'", '"')) or re.match(r"N?Q'", word, re.I):
+            parts.append(sql[pos:start])
+            parts.append((' ' if word.startswith(('--', '/*')) else '?') * len(word))
+            pos = start + len(word)
+    return ''.join(parts) + sql[pos:]
+
+
+def nullable_not_in(sql, catalog):
+    owners = {}
+    for owner, table, _ in catalog:
+        owners.setdefault(table, set()).add(owner)
+    masked = mask_literals(sql)
+    for match in NOT_IN.finditer(masked):
+        qual, col, owner, table, alias = (x.upper() if x else None for x in match.groups())
+        if qual and qual != (alias or table):
+            continue
+        if not owner:
+            candidates = owners.get(table, set())
+            if len(candidates) != 1:
+                continue
+            owner = next(iter(candidates))
+        field = catalog.get((owner, table, col))
+        if field and field.nullable:
+            offset = match.start()
+            yield Finding('OL002', sql.count('\n', 0, offset) + 1,
+                          offset - sql.rfind('\n', 0, offset),
+                          f'{owner}.{table}.{col} is nullable. A NULL in the subquery '
+                          'can prevent NOT IN from being TRUE. Check whether to filter '
+                          'out NULLs or use NOT EXISTS after reviewing outer NULLs.')
+
+
+def analyze(sql: str, catalog=None):
+    """Return one-based findings, optionally using an Oracle column catalog."""
     findings = []
     # Each parenthesis level tracks WHERE scope, first operator and BETWEEN.
     stack = []
     active, first, between = False, None, False
     case_depth = 0
     for word, offset in tokens(sql):
+        word = word.upper()
         if word == ';':
             stack.clear()
             active, first, between, case_depth = False, None, False, 0
@@ -72,18 +117,29 @@ def analyze(sql: str):
                     'AND binds more tightly than OR. Check which filters '
                     'apply to each branch and group them explicitly.'))
                 first = 'reported'
-    return findings
+    if catalog:
+        findings.extend(nullable_not_in(sql, catalog))
+    return sorted(findings, key=lambda x: (x.line, x.column))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('file', type=Path)
+    parser.add_argument('--metadata', type=Path, help='Oracle column export (.csv or .xlsx)')
     args = parser.parse_args()
     try:
-        results = analyze(args.file.read_text(encoding='utf-8-sig'))
-    except (OSError, UnicodeError) as error:
+        catalog = None
+        if args.metadata:
+            if __package__:
+                from .metadata import load_metadata
+            else:
+                from metadata import load_metadata
+            catalog = load_metadata(args.metadata)
+        results = analyze(args.file.read_text(encoding='utf-8-sig'), catalog)
+    except (OSError, ValueError, csv.Error) as error:
         parser.error(str(error))
     for item in results:
         print(f'{item.line}:{item.column} {item.code} {item.message}')
     if not results:
-        print('No OL001 warnings. SQL validity was not checked.')
+        rules = 'OL001/OL002' if catalog else 'OL001'
+        print(f'No {rules} warnings. SQL validity was not checked.')
