@@ -11,6 +11,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from core.formatter import format_sql
 from core.metadata import load_metadata
 from core.oralens import analyze, mask_literals
 
@@ -78,6 +79,10 @@ def compare_sql(data):
 def review(data):
     if not isinstance(data, dict):
         raise ValueError('Expected SQL text.')
+    if data.get('action') == 'format':
+        return dict(formatted=format_sql(data.get('sql'), data.get('case', 'lower'),
+                                         data.get('indent', 2), data.get('comma', 'trailing'),
+                                         data.get('align', True)))
     if data.get('action') == 'compare':
         return compare_sql(data)
     catalog = None

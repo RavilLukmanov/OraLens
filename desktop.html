@@ -73,12 +73,20 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #patch .plus{background:#1ba66f20;box-shadow:inset 3px 0 #1ba66f}
 #patch .gap{background:var(--soft)}
 #patch button.cell:hover{background:var(--wash);color:var(--blue)}
+#formatter{margin:0 0 0 auto;width:min(560px,96vw);max-width:100%;height:100dvh;max-height:100dvh;border-radius:0}
+.fmtBody{display:flex;flex-direction:column;gap:14px;padding:18px;height:calc(100% - 42px);line-height:1.45}
+.fmtOptions{display:grid;grid-template-columns:1.2fr .7fr 1fr;gap:10px}
+.fmtOptions select{display:block;width:100%;margin-top:5px;border-radius:6px;border:1px solid var(--line);background:var(--soft);color:var(--fg);padding:7px}
+#fmtPreview{position:static;inset:auto;pointer-events:auto;flex:1;min-height:130px;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px}
+#fmtStatus{color:var(--muted)}
+#fmtStatus.error{color:var(--amber)}
+#fmtApply{background:#245cda;color:white;padding:10px}
 </style>
 <header><strong><svg viewBox="0 0 28 28"><circle cx="12" cy="12" r="9"/><path d="M19 19l6 6M8 12l3 3 6-7"/></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="compare">Compare SQL</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="compare">Compare SQL</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -148,6 +156,23 @@ WHERE author_id = NULL;</textarea></div>
 <div id="patch"></div>
 <div class="controls"><small>Line comparison · Includes spaces and comments · Click a live line to open it</small><button class="push" id="swapDiff">Swap sides</button></div>
 </dialog>
+<dialog id="formatter" aria-labelledby="formatTitle">
+<div class="row"><h2 id="formatTitle">SQL Formatter</h2><button class="push" id="fmtClose" aria-label="Close formatter">✕</button></div>
+<div class="fmtBody">
+<small id="fmtScope"></small>
+<div class="fmtOptions">
+<label>Keyword case<select id="fmtCase"><option value="lower">lowercase</option><option value="upper">UPPERCASE</option></select></label>
+<label>Indent<select id="fmtIndent"><option>2</option><option>4</option><option>8</option></select></label>
+<label>Commas<select id="fmtComma"><option value="trailing">Trailing</option><option value="leading">Leading</option></select></label>
+</div>
+<label><input type="checkbox" id="fmtAlign" checked> Align columns and conditions to clause headers</label>
+<small>Aligned mode uses the header width for continuations. Indent sets the JOIN offset.</small>
+<b>Preview</b>
+<pre id="fmtPreview" tabindex="0"></pre>
+<div id="fmtStatus" role="status"></div>
+<button id="fmtApply" disabled>Open in new tab</button>
+<small>One flat SELECT per preview. Select a query first for multi-statement scripts. Only the preview text opens in the new tab.</small>
+</div></dialog>
 <script>
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
 const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL'}
@@ -426,7 +451,49 @@ $('swapDiff').onclick=()=>{
 }
 $('exitDiff').onclick=()=>diff.close()
 diff.onclose=()=>{requestId++;comparison=null;versions=[];$('patch').replaceChildren()}
+let formatId=0,formatInput=''
+async function previewFormat(){
+ const id=++formatId
+ $('fmtApply').disabled=true
+ $('fmtPreview').textContent=''
+ $('fmtStatus').className=''
+ $('fmtStatus').textContent='Preparing preview…'
+ try{
+  const data={action:'format',sql:formatInput,case:$('fmtCase').value,
+    comma:$('fmtComma').value,indent:Number($('fmtIndent').value),align:$('fmtAlign').checked}
+  const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const result=await response.json()
+  if(id!==formatId)return
+  if(result.error)throw Error(result.error)
+  if(typeof result.formatted!=='string')throw Error('Restart OraLens to update the formatter.')
+  $('fmtPreview').textContent=result.formatted
+  $('fmtStatus').textContent=result.formatted===formatInput?'Already formatted.':'Preview ready. The original tab stays unchanged.'
+  $('fmtApply').disabled=false
+ }catch(err){
+  if(id!==formatId)return
+  $('fmtStatus').className='error'
+  $('fmtStatus').textContent=err.message
+ }
+}
+$('format').onclick=()=>{
+ const selected=q.selectionStart!==q.selectionEnd
+ formatInput=selected?q.value.slice(q.selectionStart,q.selectionEnd):q.value
+ $('fmtScope').textContent=(selected?'Selection · ':'Full tab · ')+active.name
+ $('formatter').showModal()
+ previewFormat()
+}
+for(const option of ['fmtCase','fmtIndent','fmtComma','fmtAlign'])$(option).onchange=previewFormat
+$('fmtClose').onclick=()=>$('formatter').close()
+$('formatter').onclose=()=>{formatId++;formatInput='';$('fmtPreview').textContent=''}
+$('fmtApply').onclick=()=>{
+ const text=$('fmtPreview').textContent
+ if(!text)return
+ $('formatter').close()
+ addDoc(active.name.replace(/\.sql$/i,'')+'.formatted.sql',text)
+ active.dirty=true;tabs();q.focus()
+}
 const tips={
+ format:'Preview a single SELECT from the current selection or tab. The original remains unchanged.',
  compare:'Compare two tabs or check the current buffer against the text you opened.',
  openSql:'Open SQL or PL/SQL source code in a new editor tab. No query is executed.',
  importMeta:'Import a database schema from CSV or Excel, not table records. Enables the nullable NOT IN check.',

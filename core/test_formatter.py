@@ -1,0 +1,44 @@
+import unittest
+from itertools import product
+from formatter import format_sql, parse_select, signature
+
+
+class FormatterTests(unittest.TestCase):
+    def test_layout(self):
+        sql = "SELECT a.id,b.title FROM authors a LEFT JOIN books b ON b.id=a.id WHERE b.n=1 AND b.x BETWEEN 2 AND 3 ORDER BY a.id;"
+        self.assertEqual(format_sql(sql), """select a.id,
+       b.title
+  from authors a
+  left join books b
+    on b.id=a.id
+ where b.n=1
+   and b.x between 2 and 3
+order by a.id;""")
+
+    def test_tree(self):
+        tree = parse_select("select round(x,2), y from t where (a=1 or b=2) and c=3")
+        self.assertEqual(tree.clauses[0].parts, ('round(x,2)', 'y'))
+        self.assertEqual(tree.clauses[-1].parts, ('(a=1 or b=2)', 'and c=3'))
+
+    def test_preservation(self):
+        sql = """-- Keep SELECT
+SELECT "Order", N'WHERE a;  b', 'it''s AND', :from, MixedName FROM "Table" """
+        out = format_sql(sql)
+        for text in ['-- Keep SELECT', '"Order"', "N'WHERE a;  b'", "'it''s AND'", ':from', 'MixedName']:
+            self.assertIn(text, out)
+
+    def test_options(self):
+        sql = "select x,y,sum(nvl(p,0)) from t where x=1 and(y=2 or z=3) group by x,y having sum(p)>0 order by x,y"
+        for opts in product(('lower','upper'), (2,4,8), ('leading','trailing'), (True,False)):
+            with self.subTest(opts=opts):
+                result = format_sql(sql, *opts)
+                self.assertEqual(signature(sql), signature(result))
+                self.assertEqual(result, format_sql(result, *opts))
+
+    def test_refusals(self):
+        for sql in ['', 'begin null; end;', 'select a from t; select b from t',
+                    "select 'oops from t", 'select (a from t', 'select /*+ FULL(t) */ a from t',
+                    'select a from (select * from t)', 'select a -- x\nfrom t',
+                    "select q'[hello]' from dual", 'update t set x=1']:
+            with self.subTest(sql=sql), self.assertRaises(ValueError):
+                format_sql(sql)

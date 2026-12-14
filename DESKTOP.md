@@ -63,3 +63,17 @@ CRLF and CR are normalized to LF. Paired lines in a replacement count as
 modified. Extra lines count as added or removed. No SQL is executed or saved.
 The local endpoint accepts up to 20,000 lines per side and a combined 12 MB
 JSON request. Highly repetitive inputs may require smaller selections.
+
+## Format SQL
+
+Select the first query in Example.sql, from SELECT through the first semicolon.
+Click Format SQL. Change keyword case, indentation, comma position or alignment.
+Open in new tab copies only the preview. Neither the source buffer nor the file
+on disk is overwritten. With no selection the whole tab must be one SELECT.
+
+The formatter builds a small clause tree for flat SELECT queries. It preserves
+expression spacing, identifier spelling and literals. Aligned lists follow the
+clause width. With alignment off, indentation controls continuation lines.
+The preview skips inline comments, hints, nested SELECTs, CASE, CTEs, Oracle
+alternative quotes and PL/SQL. Token comparison checks the rewrite, not SQL
+validity or semantic equivalence. The preview limit is 250,000 characters.

@@ -119,3 +119,18 @@ class ComparisonTests(unittest.TestCase):
             self.compare(None, 'SQL')
         with self.assertRaises(ValueError):
             self.compare('x\n' * 20000, '')
+
+
+class FormattingTests(unittest.TestCase):
+    def test_preview(self):
+        from desktop import review
+        source = 'select x,y from t'
+        data = dict(action='format', sql=source, case='upper', indent=4,
+                    comma='leading', align=False)
+        self.assertEqual(review(data)['formatted'], 'SELECT x\n  , y\nFROM t')
+        self.assertEqual(data['sql'], source)
+
+    def test_invalid_settings(self):
+        from desktop import review
+        with self.assertRaises(ValueError):
+            review(dict(action='format', sql='select x from t', indent=-1))
