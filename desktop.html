@@ -113,12 +113,41 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #depRows small{display:block;color:var(--muted);font-size:11px}
 #depRows .write{color:var(--amber)}
 #depRows .read{color:var(--green)}
+#plans{width:min(1190px,96vw)}
+#plans .row{position:sticky;top:0;z-index:3}
+.planBody{padding:14px 20px 20px}
+#plans details{margin:0;font-size:14px;color:var(--fg)}
+#plans summary{font-size:14px}
+.planPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#plans textarea{display:block;position:static;inset:auto;width:100%;height:160px;resize:vertical;white-space:pre;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;color:var(--fg);-webkit-text-fill-color:currentColor;padding:12px;font:12px/1.6 Menlo,monospace}
+#plans textarea:focus{outline:2px solid var(--blue)}
+.planActions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#plans button{border:1px solid var(--line)}
+#planAnalyze{background:#245cda;color:white}
+#planMessage{font-size:13px;color:var(--amber);margin:8px 0}
+.planCard{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);cursor:pointer;text-align:left;white-space:normal}
+.planCard span,.planCard small{display:block;margin-top:8px;font-weight:450}
+.planCard b{font-size:16px}
+#plans .planCard[aria-pressed=true]{border-color:var(--blue)}
+.planGrid{overflow:auto;max-height:42vh;border:1px solid var(--line);border-radius:8px;margin:12px 0}
+.planGrid table{width:100%;font-size:12px;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.planGrid td,.planGrid th{white-space:nowrap;padding:9px 10px;text-align:right;border-bottom:1px solid var(--line)}
+.planGrid th{position:sticky;top:0;background:var(--soft);color:var(--muted);z-index:1}
+.planGrid tr:hover{background:var(--wash)}
+.planGrid .left{text-align:left}
+#plans .stepToggle{padding:2px 6px;border:0;text-align:left;font-size:12px;white-space:nowrap}
+.planGrid .scan{color:var(--amber);font-weight:650}
+.planGrid .join{color:var(--blue);font-weight:650}
+.planGrid .gap{background:var(--wash);color:var(--blue);font-weight:bold}
+.planGrid .inactive{color:var(--muted);font-style:italic}
+#plans .note{font-size:12px;line-height:1.55}
+@media(max-width:720px){.planPair{grid-template-columns:1fr}#plans textarea{height:105px}.planBody{padding:10px}}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="compare">Compare SQL</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -147,6 +176,22 @@ WHERE author_id = NULL;</textarea></div>
 </div></aside>
 </main>
 <footer><span id="status"></span><span class="push" id="pos"></span><span>UTF-8</span><span>⌘ / Ctrl + Enter</span></footer>
+<dialog id="plans" aria-labelledby="planTitle">
+ <div class="row"><h2 id="planTitle">Execution plans</h2><button class="push" id="planClose" aria-label="Close execution plans">×</button></div>
+ <div class="planBody">
+  <details id="planInput" open>
+   <summary>DBMS_XPLAN input</summary>
+   <p class="note">Paste one plain-text operation table per field. Preserve indentation. No connection to Oracle is made.</p>
+   <div class="planPair">
+    <label>Plan A<textarea id="planA" placeholder="| Id | Operation | Name | Rows | Cost (%CPU) |" spellcheck="false"></textarea></label>
+    <label>Plan B · optional<textarea id="planB" placeholder="Paste another plan to compare" spellcheck="false"></textarea></label>
+   </div>
+   <div class="planActions"><button id="planAnalyze">Analyze plans</button><button id="planDemo" title="Clear both fields before loading the synthetic example">Load sample plans</button><button id="planClear">Clear</button></div>
+  </details>
+  <div id="planMessage" role="status"></div>
+  <div id="planReport"></div>
+ </div>
+</dialog>
 <dialog id="imports" aria-labelledby="modalName">
 <div class="row"><h2 id="modalName">Import Data</h2><button class="push" id="dismiss" aria-label="Close dialog">✕</button></div>
 <div class="split">
@@ -599,6 +644,8 @@ $('fmtCopy').onclick=async()=>{
  }
 }
 const tips={
+ planOpen:'Inspect one DBMS_XPLAN table or compare two locally.',
+ planDemo:'Load two synthetic plans with execution statistics.',
  format:'Preview the whole SQL file, current query or selected queries before applying changes.',
  compare:'Compare two tabs or check the current buffer against the text you opened.',
  openSql:'Open SQL or PL/SQL source code in a new editor tab. No query is executed.',
@@ -621,7 +668,7 @@ function showTip(btn,text){
  timer=setTimeout(()=>{
   const box=btn.getBoundingClientRect()
   tip.textContent=text
-  const host=modal.open?modal:document.body
+  const host=$('plans').open?$('plans'):modal.open?modal:document.body
   host.append(tip);btn.setAttribute('aria-describedby',tip.id)
   tip.style.left=Math.max(6,Math.min(box.left,innerWidth-tip.offsetWidth-8))+'px'
   tip.style.top=(box.bottom+tip.offsetHeight+12<innerHeight?box.bottom+6:box.top-tip.offsetHeight-6)+'px'
@@ -636,6 +683,108 @@ for(const btn of document.querySelectorAll('button')){
  for(const event of ['mouseleave','blur','click'])btn.addEventListener(event,hideTip)
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()})
+let planVersion=0
+$('planOpen').onclick=()=>$('plans').showModal()
+$('planClose').onclick=()=>$('plans').close()
+function clearPlanReport(){
+ $('planDemo').disabled=!!($('planA').value.trim()||$('planB').value.trim())
+ planVersion++;$('planReport').replaceChildren();$('planMessage').textContent=''
+}
+$('planA').oninput=$('planB').oninput=clearPlanReport
+$('planClear').onclick=()=>{clearPlanReport();$('planA').value=$('planB').value='';$('planA').focus()}
+function planTable(labels,left){
+ const box=el('div','','planGrid'),table=el('table',''),head=table.createTHead().insertRow()
+ labels.forEach((s,i)=>head.append(el('th',s,left.includes(i)?'left':'')))
+ box.append(table)
+ return [box,table.createTBody()]
+}
+function planTree(p,container){
+ const [box,body]=planTable(['Id','Operation','Object','Starts','E-Rows','A-Rows','A / expected','Buffers','A-Time','Cost'],[1,2])
+ const hidden=new Set(), parents=new Set(p.rows.map(r=>r.parent))
+ function draw(){
+  const blocked=new Set()
+  body.replaceChildren()
+  p.rows.forEach(r=>{
+   if(blocked.has(r.parent)){blocked.add(r.id);return}
+   if(hidden.has(r.id))blocked.add(r.id)
+   const tr=body.insertRow()
+   if(r.inactive)tr.className='inactive'
+   tr.insertCell().textContent=r.id
+   const op=tr.insertCell();op.className='left'
+   op.style.paddingLeft=(8+Math.min(30,r.depth)*17)+'px'
+   const expandable=parents.has(r.id)
+   const label=(r.inactive?'Inactive · ':'')+r.op
+   const step=el(expandable?'button':'span',(expandable?(hidden.has(r.id)?'▸ ':'▾ '):'· ')+label,'stepToggle')
+   if(r.category)step.classList.add(r.category==='Full scan'?'scan':'join')
+   if(expandable){
+    step.setAttribute('aria-expanded',String(!hidden.has(r.id)))
+    step.onclick=()=>{if(hidden.has(r.id))hidden.delete(r.id);else hidden.add(r.id);draw();body.querySelector('[data-step="'+r.id+'"]').focus({preventScroll:true})}
+    step.dataset.step=r.id
+   }
+   op.append(step)
+   const name=tr.insertCell();name.className='left';name.textContent=r.name||'—'
+   for(const v of [r.starts,r.estimate,r.actual])tr.insertCell().textContent=v||'—'
+   const ratio=tr.insertCell()
+   ratio.textContent=r.ratio===null?'—':Number(r.ratio.toPrecision(3))+'×'
+   if(r.expected!==null)ratio.title='Estimated total rows: '+r.expected.toLocaleString('en-US')
+   if(r.ratio!==null&&(r.ratio>=10||r.ratio<=0.1))ratio.className='gap'
+   for(const v of [r.buffers,r.elapsed,r.cost])tr.insertCell().textContent=v||'—'
+  })
+ }
+ draw();container.replaceChildren()
+ if(p.flat)container.append(el('p','Indentation is missing or inconsistent. Showing a flat list.','note notice'))
+ container.append(box,el('p','Amber marks full table scans. Blue marks joins. A / expected = A-Rows ÷ (E-Rows × Starts). Highlighted ratios are at least 10× or at most 0.1×. Missing or zero denominators show —. Rounded counts, parallel plans and partial fetches need extra context.','note'))
+}
+function planResult(data){
+ const report=$('planReport'),cards=el('div','','planPair'),tree=el('div','')
+ report.replaceChildren(cards,tree)
+ for(const key of ['a','b']){
+  const p=data[key];if(!p)continue
+  const root=p.rows[0],card=el('button','','planCard')
+  card.append(el('b','Plan '+key.toUpperCase()+(p.hash?' · '+p.hash:'')),
+    el('span',p.rows.length+' operations · '+p.scans+' full scans · '+p.joins+' joins'),
+    el('small','Root buffers '+(root.buffers||'—')+' · A-Time '+(root.elapsed||'—')+' · Cost '+(root.cost||'—')))
+  card.onclick=()=>{
+   for(const option of cards.children)option.setAttribute('aria-pressed',String(card===option))
+   planTree(p,tree)
+  }
+  cards.append(card)
+ }
+ cards.firstElementChild.click()
+ if(data.b){
+  const [box,body]=planTable(['Operation','Object','Plan A','Plan B'],[0,1])
+  report.append(el('b','Operation counts · A → B'))
+  for(const item of data.changes){
+   const row=body.insertRow()
+   for(const v of [item.op,item.name||'—',item.a,item.b])row.insertCell().textContent=v
+   row.cells[0].className=row.cells[1].className='left'
+  }
+  report.append(data.changes.length?box:el('p','No changes in operation counts.','note'),
+   el('p','Counts use operation and object names, excluding inactive steps. Equal counts can hide different tree shapes. Compare timings only for equivalent runs. Cost is an estimate, not elapsed time.','note'))
+ }
+}
+async function loadPlans(sample){
+ clearPlanReport()
+ const id=planVersion
+ try{
+  const request=async payload=>{
+   const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'plans',...payload})})
+   const data=await res.json();if(data.error)throw Error(data.error);return data
+  }
+  if(sample){
+   const examples=await request({sample:true});if(id!==planVersion)return
+   $('planA').value=examples.a;$('planB').value=examples.b;$('planDemo').disabled=true
+  }
+  const result=await request({a:$('planA').value,b:$('planB').value})
+  if(id!==planVersion)return
+  $('planInput').open=false
+  planResult(result)
+  $('plans').scrollTop=0
+ }catch(e){if(id===planVersion){$('planInput').open=true;$('planMessage').textContent=e.message}}
+}
+$('planAnalyze').onclick=()=>loadPlans(false)
+$('planDemo').onclick=()=>loadPlans(true)
+
 let depData=null,depFocus='',depPage=0,depRequest=0
 const depSize=40
 for(const op of ['SELECT','INSERT','UPDATE','DELETE','MERGE','CALL'])$('depOp').add(new Option(op,op))

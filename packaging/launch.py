@@ -9,6 +9,8 @@ if __name__ == '__main__':
         result = review(dict(sql=demo['example'], sample=True))
         assert [x['code'] for x in result['findings']] == ['OL002']
         assert len(result['rules']) == 19
+        examples = review(dict(action='plans', sample=True))
+        assert review(dict(action='plans', **examples))['changes']
         print('OraLens smoke test passed')
     else:
         serve()

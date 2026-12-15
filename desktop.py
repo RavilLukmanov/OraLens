@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from core.dependencies import dependencies
+from core.plans import plans
 from core.formatter import format_script
 from core.metadata import load_metadata
 from core.oralens import BASIC_RULES, RULES, Source, analyze_source
@@ -80,6 +81,8 @@ def compare_sql(data):
 def review(data):
     if not isinstance(data, dict):
         raise ValueError('Expected SQL text.')
+    if data.get('action') == 'plans':
+        return plans(data)
     if data.get('action') == 'format':
         return format_script(data.get('sql'), data.get('scope', 'file'),
                              data.get('start', 0), data.get('end', 0),

@@ -262,3 +262,13 @@ class DependencyPanelTests(unittest.TestCase):
         self.assertEqual(data['rows'], [])
         self.assertEqual(len(review(dict(action='dependencies', sql=data['example']))['rows']), 8)
         self.assertNotIn('dependencies', review(dict(sql=data['example'])))
+
+class ExecutionPlanTests(unittest.TestCase):
+    def test_sample(self):
+        from desktop import review
+        pair = review(dict(action='plans', sample=True))
+        result = review(dict(action='plans', **pair))
+        self.assertEqual(result['a']['rows'][1]['category'], 'Nested Loops')
+        self.assertEqual(result['b']['rows'][1]['category'], 'Hash Join')
+        self.assertIsNone(review(dict(action='plans', a=pair['a']))['b'])
+        self.assertNotIn('plans', review(dict(sql='select 1 from dual')))

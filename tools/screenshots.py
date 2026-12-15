@@ -47,6 +47,25 @@ def capture():
         assert page.locator('#depPanel').is_hidden()
         page.click('#depTab')
         page.locator('#depRows button').filter(has_text='DEMO.FRESH').wait_for()
+        page.click('#planOpen')
+        page.click('#planDemo')
+        page.wait_for_selector('#planReport .gap')
+        save('plans')
+        page.click('#planReport [data-step="1"]')
+        assert page.locator('#planReport .planGrid').first.locator('tbody tr').count() == 2
+        page.locator('.planCard').last.click()
+        page.locator('#planReport .join').filter(has_text='HASH JOIN').wait_for()
+        page.click('#planInput summary')
+        page.click('#planClear')
+        page.fill('#planA', 'not a plan')
+        page.click('#planAnalyze')
+        page.locator('#planMessage').filter(has_text='DBMS_XPLAN').wait_for()
+        page.fill('#planA', '| Id | Operation | Rows |\\n| 0 | SELECT STATEMENT | 12 |')
+        page.click('#planAnalyze')
+        page.wait_for_selector('.planCard')
+        assert page.locator('.planCard').count() == 1
+        page.click('#planClose')
+        assert page.input_value('#sql') == 'select * from demo.fresh'
         browser.close()
         server.shutdown()
 
