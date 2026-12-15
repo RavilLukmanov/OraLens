@@ -1,5 +1,9 @@
 """Offline Oracle SQL review. This prototype scans tokens, not a full grammar."""
 import argparse
+if __package__:
+    from .performance import hints, MESSAGES
+else:
+    from performance import hints, MESSAGES
 from bisect import bisect_right
 from datetime import date
 import csv
@@ -266,8 +270,8 @@ def analyze(sql: str, catalog=None):
     return analyze_source(Source(sql), catalog)
 
 
-RULES = ('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008')
-BASIC_RULES = ('OL001', 'OL003', 'OL004', 'OL005')
+RULES = ('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES)
+BASIC_RULES = tuple(code for code in RULES if code not in ('OL002', 'OL006', 'OL007', 'OL008', 'OL010'))
 COLUMN_MESSAGES = {
     'OL006': '{} was not found in the loaded columns for this source. Verify the spelling and catalog coverage.',
     'OL007': '{} occurs in multiple sources. Qualify the column with a table alias.',
@@ -311,6 +315,8 @@ def analyze_source(source, catalog=None, references=None):
                     'AND binds more tightly than OR. Check which filters '
                     'apply to each branch and group them explicitly.'))
                 first = 'reported'
+    for code, position in hints(source, catalog):
+        findings.append(Finding(code, *source.location(position), MESSAGES[code]))
     findings.extend(midnight_ranges(source))
     findings.extend(left_join_filters(source))
     findings.extend(null_comparisons(source))

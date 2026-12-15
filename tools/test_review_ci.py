@@ -74,3 +74,10 @@ class ReviewCI(unittest.TestCase):
         (self.root / 'a,%.SQL').write_text('select id from t where id is null')
         self.commit()
         self.assertIn('0 findings', self.check_run(0, ORALENS_STRICT='true', ORALENS_SCHEMA='data.csv'))
+
+    def test_performance_annotations(self):
+        (self.root / 'a,%.SQL').write_text('select * from t where lower(secret_col)=:b')
+        self.commit()
+        log = self.check_run(0)
+        self.assertIn('OL009', log)
+        self.assertNotIn('secret_col', log)

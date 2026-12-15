@@ -10,9 +10,11 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
 from metadata import parse_rows
 from oralens import analyze
+from performance import MESSAGES as PERFORMANCE_MESSAGES
 
 LIMIT = 2 * 1024 * 1024
 MESSAGES = {
+    **PERFORMANCE_MESSAGES,
     'OL001': 'Check grouping of AND and OR.',
     'OL002': 'A nullable NOT IN subquery can discard rows.',
     'OL003': 'Check the inclusive midnight cutoff.',

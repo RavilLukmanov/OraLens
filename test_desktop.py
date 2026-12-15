@@ -213,12 +213,12 @@ class ColumnSourceTests(unittest.TestCase):
         from desktop import review
         sql = 'select title from books;\n' * 500 + 'select b.typo from books b'
         report = review(dict(sql=sql, sample=True))
-        self.assertEqual(len(report['rules']), 8)
+        self.assertEqual(len(report['rules']), 13)
         self.assertEqual(report['findings'][0]['line'], 501)
         self.assertEqual(report['findings'][0]['code'], 'OL006')
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
-        self.assertEqual(len(review(dict(sql=sql))['rules']), 4)
+        self.assertEqual(len(review(dict(sql=sql))['rules']), 8)
 
     def test_lineage_example(self):
         from desktop import review
@@ -227,3 +227,14 @@ class ColumnSourceTests(unittest.TestCase):
         self.assertEqual(report['findings'], [])
         self.assertEqual([(r['line'], r['target']) for r in report['sources']],
                          [(n, 'DEMO.BOOKS.TITLE') for n in (2, 5, 7)])
+
+    def test_performance_review(self):
+        from desktop import review
+        sql = (ROOT / 'core' / 'performance.sql').read_text()
+        for sample in (False, True):
+            report = review(dict(sql=sql, sample=sample))
+            expected = ['OL009', 'OL010', 'OL011', 'OL012', 'OL013']
+            if not sample:
+                expected.remove('OL010')
+            self.assertEqual([x['code'] for x in report['findings']], expected)
+            self.assertTrue(set(expected).issubset(report['rules']))
