@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added the [OraLens GitHub Action](ACTION.md) for changed SQL files, optional CSV metadata, annotations and strict mode.
+
 ## 0.1.0 · 2026-12-15
 
 - Trace direct column aliases through simple CTE chains and inline views in Column sources. See the [example](core/lineage.sql).

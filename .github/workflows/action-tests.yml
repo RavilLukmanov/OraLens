@@ -13,11 +13,13 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest tools.test_review_ci
       - uses: ./
+        if: github.event_name == 'push'
         id: demo
         with:
           base-sha: ''
           schema: core/columns.csv
       - name: Check that the demonstration produced findings
+        if: github.event_name == 'push'
         env:
           COUNT: ${{ steps.demo.outputs.findings }}
         run: test "$COUNT" -gt 0
