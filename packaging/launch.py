@@ -12,6 +12,8 @@ if __name__ == '__main__':
         examples = review(dict(action='plans', sample=True))
         plans = review(dict(action='plans', **examples))
         assert plans['changes'] and plans['a']['rows'][1]['ratio'] == 20
+        deps = review(dict(action='dependencies', sql=''))
+        assert len(review(dict(action='dependencies', sql=deps['example']))['rows']) == 8
         print('OraLens smoke test passed')
     else:
         serve()

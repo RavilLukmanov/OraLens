@@ -1,4 +1,5 @@
 """Capture the synthetic Desktop tour using a local Chrome installation."""
+import json
 from threading import Thread
 from playwright.sync_api import sync_playwright
 from desktop import Handler, HTTPServer, ROOT, TOKEN
@@ -68,6 +69,29 @@ def capture():
         assert page.locator('.planCard').count() == 1
         page.click('#planClose')
         assert page.input_value('#sql') == 'select * from demo.fresh'
+        page.set_input_files('#file', dict(name='invalid.sql', mimeType='text/plain', buffer=b'\xff'))
+        page.wait_for_selector('#fileProblem')
+        page.click('#fileProblem button')
+        assert page.input_value('#sql') == 'select * from demo.fresh'
+        sample = ('\ufeff-- Тест\r\n' + 'select 1 from dual where x = null;\r\n' * 205).encode()
+        page.set_input_files('#file', dict(name='batch.sql', mimeType='text/plain', buffer=sample))
+        page.get_by_text('batch.sql', exact=True).wait_for()
+        with page.expect_download() as save_copy:
+            page.click('#save')
+        assert save_copy.value.path().read_bytes() == sample
+        page.click('#run')
+        page.wait_for_selector('#findingForward')
+        assert page.locator('#items .issue').count() == 100
+        page.click('#findingForward')
+        page.click('#findingForward')
+        assert page.locator('#items .issue').count() == 5
+        page.locator('#items .issue').last.click()
+        assert 'Ln 206' in page.inner_text('#pos')
+        with page.expect_download() as export:
+            page.click('#export')
+        assert len(json.loads(export.value.path().read_text())['findings']) == 205
+        page.click('#findingBack')
+        assert page.locator('#items .issue').count() == 100
         browser.close()
         server.shutdown()
 

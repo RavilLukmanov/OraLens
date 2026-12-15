@@ -142,6 +142,8 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 .planGrid .inactive{color:var(--muted);font-style:italic}
 #plans .note{font-size:12px;line-height:1.55}
 @media(max-width:720px){.planPair{grid-template-columns:1fr}#plans textarea{height:105px}.planBody{padding:10px}}
+#findingPages:not([hidden]){display:flex;position:sticky;top:40px;background:var(--paper);align-items:center;justify-content:space-between;font-size:12px;padding:4px 12px;border-block:1px solid var(--line)}
+#fileProblem{width:min(490px,92vw);padding:20px;overflow-wrap:anywhere}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
@@ -165,7 +167,7 @@ WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
 <aside>
 <div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled>Export JSON</button></div>
-<div id="reviewPanel"><div id="count"></div><div id="summary"></div><div id="items" aria-live="polite"></div></div>
+<div id="reviewPanel"><div id="count"></div><div id="summary"></div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
 <div id="depPanel" hidden>
  <div class="depFilters"><input type="search" aria-label="Filter dependencies" id="depSearch" placeholder="Find an object or routine"><select id="depOp" aria-label="Operation"><option value="">All operations</option></select></div>
  <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button></div>
@@ -176,6 +178,7 @@ WHERE author_id = NULL;</textarea></div>
 </div></aside>
 </main>
 <footer><span id="status"></span><span class="push" id="pos"></span><span>UTF-8</span><span>⌘ / Ctrl + Enter</span></footer>
+<dialog id="fileProblem" aria-labelledby="fileTitle"><b id="fileTitle">Could not open SQL</b><p id="fileReason"></p><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="plans" aria-labelledby="planTitle">
  <div class="row"><h2 id="planTitle">Execution plans</h2><button class="push" id="planClose" aria-label="Close execution plans">×</button></div>
  <div class="planBody">
@@ -296,7 +299,9 @@ function selectDoc(d){
  tabs();render();q.scrollTop=d.top||0;q.scrollLeft=d.left||0;sync()
  if(d.report)show(d.report)
 }
-function addDoc(name,text){const d={name,text,original:text};docs.push(d);selectDoc(d)}
+function addDoc(name,text,format={}){
+ const d={name,text,original:text,format};docs.push(d);selectDoc(d)
+}
 $('add').onclick=()=>{addDoc('Query-'+(++serial)+'.sql','');q.focus()}
 $('close').onclick=()=>{
  if(active.dirty&&!confirm('Discard edits to '+active.name+'?'))return
@@ -309,7 +314,11 @@ function download(name,text){
  const a=el('a','');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}))
  a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-$('save').onclick=()=>download(active.name,q.value)
+$('save').onclick=()=>{
+ const {bom,eol,raw}=active.format
+ const copy=raw!==undefined&&q.value===active.original?raw:q.value.replace(/\n/g,eol||'\n')
+ download(active.name,(bom?'\uFEFF':'')+copy)
+}
 $('export').onclick=()=>{if(active.report){
  const {sources,sources_truncated,...report}=active.report
  download('oralens-report.json',JSON.stringify(report,null,2))
@@ -321,6 +330,7 @@ function position(){
 function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
+ $('findingPages').hidden=true
  clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
  $('status').textContent=catalog?'Schema loaded · 19 rules available':'14 rules available · Import Data enables OL002, OL006–OL008 and OL010'
@@ -371,7 +381,21 @@ $('openSql').onclick=()=>$('file').click()
 
 $('file').onchange=async e=>{
  const files=Array.from(e.target.files);e.target.value=''
- for(const f of files){try{addDoc(f.name,await f.text())}catch{items.textContent='Could not read SQL file.'}}
+ const errors=[]
+ for(const f of files){
+  try{
+   const bytes=new Uint8Array(await f.arrayBuffer())
+   const raw=new TextDecoder('utf-8',{fatal:true}).decode(bytes)
+   if(raw.includes('\0'))throw Error('Binary input')
+   const bom=bytes[0]===239&&bytes[1]===187&&bytes[2]===191
+   const eol=(raw.match(/\r\n|\r|\n/)||['\n'])[0]
+   addDoc(f.name,raw.replace(/\r\n?/g,'\n'),{bom,eol,raw})
+  }catch{errors.push(f.name)}
+ }
+ if(errors.length){
+  $('fileReason').textContent='Check that these files are readable UTF-8 text without NUL characters: '+errors.join(', ')
+  $('fileProblem').showModal()
+ }
 }
 const modal=$('imports')
 let page=0, pending=0
@@ -927,14 +951,32 @@ function show(data){
   summary.append(panel)
  }
  $('status').textContent='Review complete · '+data.rules.length+' rules run'
- $('count').textContent=data.findings.length+' findings'
+ $('count').textContent=data.findings.length+(data.findings.length===1?' finding':' findings')
+ showFindings(0)
+}
+const pageSize=100
+let firstFinding=0
+function showFindings(start){
+ const data=active.report
+ if(!data)return
+ firstFinding=start
+ $('findingPages').hidden=data.findings.length<=pageSize
+ $('findingRange').textContent=(start+1)+'–'+Math.min(start+pageSize,data.findings.length)+' of '+data.findings.length
+ $('findingBack').disabled=start===0
+ $('findingForward').disabled=start+pageSize>=data.findings.length
  items.textContent=data.findings.length?'':'No matches for the active rules.'
- for(const f of data.findings){
+ for(const f of data.findings.slice(start,start+pageSize)){
   const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013','OL014','OL016','OL017','OL019'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
   btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
   btn.onclick=()=>jump(f.line,f.column);items.append(btn)
  }
 }
+function turnFindings(direction){
+ showFindings(firstFinding+direction*pageSize)
+ $('sideHead').parentElement.scrollTop=0
+}
+$('findingBack').onclick=()=>turnFindings(-1)
+$('findingForward').onclick=()=>turnFindings(1)
 async function run(){
  active.report=null;reset()
  const id=++version, payload={sql:q.value}

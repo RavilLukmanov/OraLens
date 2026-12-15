@@ -227,7 +227,7 @@ def left_join_filters(source):
 PREDICATE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|<>|!=|<=|>=|:=|=>|\|\||\S')
 
 
-DIRECT_NULL = re.compile(r'\s*(?:NULL\b|\(\s*NULL\s*\))(?!\s*(?:\|\||[+*/-]))', re.I)
+DIRECT_NULL = re.compile(r'\s*(?:NULL(?![\w$#])|\(\s*NULL\s*\))(?!\s*(?:\|\||[+*/-]))', re.I)
 
 
 def null_comparisons(source):
@@ -255,7 +255,7 @@ def null_comparisons(source):
             active = False
         elif active and word in ('=', '<>', '!='):
             right = DIRECT_NULL.match(masked, current.end())
-            left = previous == 'NULL' and before_previous != '||'
+            left = previous == 'NULL' and before_previous not in ('||', '+', '-', '*', '/')
             if left or right:
                 offset = current.start()
                 test = 'IS NULL' if word == '=' else 'IS NOT NULL'

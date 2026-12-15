@@ -9,7 +9,7 @@ TOKEN = re.compile(r':[\w$#]+|[\w$#]+|\?+|\S')
 IDENT = re.compile(r'[A-Z][A-Z0-9_$#]*')
 BOUNDARY = {';', 'BEGIN', 'THEN', 'ELSE', 'LOOP', 'CALL', 'EXEC', 'EXECUTE'}
 STOP = {'WHERE', 'GROUP', 'ORDER', 'CONNECT', 'START', 'HAVING', 'UNION',
-        'MINUS', 'INTERSECT', 'FETCH', 'RETURNING', 'SET', 'VALUES', 'ON'}
+        'MINUS', 'INTERSECT', 'FETCH', 'RETURNING', 'SET', 'VALUES'}
 SKIP = {'SELECT', 'WITH', 'SET', 'ONLY', 'TABLE', 'XMLTABLE', 'JSON_TABLE', 'LATERAL'}
 MAX_ROWS = 2000
 

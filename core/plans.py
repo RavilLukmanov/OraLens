@@ -61,12 +61,16 @@ def parse_plan(text):
             if columns:
                 raise ValueError('Paste only one plan in each field.')
             columns = [s.strip().upper() for s in line.strip().strip('|').split('|')]
+            if len(set(columns)) != len(columns):
+                raise ValueError('Duplicate column names. Copy the original plan header.')
             continue
         if columns is None:
             match = HASH.match(line)
             if match:
                 plan_hash = match[1]
             continue
+        if finished and re.match(r'^\s*\|[* \-]*\d+\s*\|', line):
+            raise ValueError('Interrupted operation table. Copy the full plan without page breaks.')
         if finished or not line.strip():
             continue
         if not line.strip().startswith('|'):

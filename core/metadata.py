@@ -3,6 +3,9 @@ import argparse
 import csv
 from pathlib import Path
 from typing import NamedTuple
+from zipfile import BadZipFile, ZipFile
+
+XLSX_BYTES = 64 * 1024 * 1024
 
 FIELDS = 'OWNER TABLE_NAME COLUMN_NAME DATA_TYPE NULLABLE'.split()
 
@@ -53,6 +56,12 @@ def load_metadata(path):
             return parse_rows(csv.reader(stream, delimiter=delimiter, strict=True))
     if path.suffix.lower() != '.xlsx':
         raise ValueError('Expected .csv or .xlsx')
+    try:
+        with ZipFile(path) as archive:
+            if sum(item.file_size for item in archive.infolist()) > XLSX_BYTES:
+                raise ValueError('Workbook exceeds the expanded size limit. Export a smaller schema as CSV.')
+    except BadZipFile as exc:
+        raise ValueError('Invalid XLSX file.') from exc
     try:
         from openpyxl import load_workbook
     except ImportError as exc:
