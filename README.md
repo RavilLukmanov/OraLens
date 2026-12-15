@@ -18,6 +18,8 @@ Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Revie
 
 Open [plsql_review.sql](core/plsql_review.sql) in Desktop or run `python3 core/oralens.py core/plsql_review.sql`. The example demonstrates a local variable with no references, a commit inside a loop and a silent exception handler. No schema is needed. The v0.1.0 packages predate these rules.
 
+For a second exercise, open [plsql_loop.sql](core/plsql_loop.sql). Check the unused input on line 3, the repeated SELECT on line 8 and the literal zero divisor on line 9. These examples are for static review only.
+
 ## Performance review on main
 
 Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization. Use the source checkout for these rules. The 0.1.0 packages contain the original eight rules.
@@ -113,6 +115,9 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL014 | Is the local variable referenced? | [PL/SQL](core/plsql_review.sql) |
 | OL015 | Does WHEN OTHERS silently discard errors? | [PL/SQL](core/plsql_review.sql) |
 | OL016 | Is a commit inside a loop intentional? | [PL/SQL](core/plsql_review.sql) |
+| OL017 | Does a SQL statement need to run in every iteration? | [Routine](core/plsql_loop.sql) |
+| OL018 | Is the divisor a literal zero? | [Routine](core/plsql_loop.sql) |
+| OL019 | Is an input parameter referenced? | [Routine](core/plsql_loop.sql) |
 
 ## Use the command line
 
@@ -123,7 +128,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Eleven rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Fourteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 

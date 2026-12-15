@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL017 for SQL inside loops, OL018 for literal zero divisors in SQL and PL/SQL, and OL019 for unreferenced IN parameters.
+
 - Added PL/SQL checks for unreferenced scalar locals (OL014), silent catch-all handlers (OL015) and explicit commits inside loops (OL016). The Action now includes common PL/SQL file extensions.
 
 - Added five plan-review hints (OL009–OL013) to Core, Desktop and the GitHub Action. Only OL010 needs a schema.

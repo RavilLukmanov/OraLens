@@ -35,9 +35,11 @@ SQL source but may contain schema and column names. Review before sharing.
 
 Choose **Open SQL**, open [plsql_review.sql](core/plsql_review.sql), then click **Analyze SQL**. The report should show three findings in an anonymous block. Click OL016 to jump to the commit on line 7. A schema is optional. All three checks also run in the CLI and GitHub Action.
 
+Open [plsql_loop.sql](core/plsql_loop.sql) to review a procedure. Expect OL019, OL017 and OL018 in line order. Click OL018 to locate the division on line 9. The example contains intentional issues and needs no database connection.
+
 ## Performance checks on main
 
-Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 16 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect eleven active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
+Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 19 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect fourteen active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
 
 ## Column sources
 

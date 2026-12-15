@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL016 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL019 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -180,3 +180,19 @@ The scanner tracks completed DECLARE and BEGIN blocks, local routines, CASE and 
 OL014 checks unquoted locals declared with common built-in scalar types. An assignment counts as a reference. A nested declaration or routine parameter can hide an outer name. Matching identifiers in SQL can hide an unused variable. Parameters themselves, package globals, constants, custom types, %TYPE and %ROWTYPE declarations are outside this rule.
 
 OL015 requires exactly WHEN OTHERS THEN NULL followed by the end of the block. OL016 reports explicit commits in a loop, including those in conditional branches. It does not infer commits inside called routines or suggest moving a commit automatically. These are lexical checks. Dynamic SQL, conditional compilation and full control flow are outside their scope.
+
+## OL017–OL019 · Repeated SQL, division and routine inputs
+
+Run `python3 core/oralens.py core/plsql_loop.sql` without a schema. The synthetic procedure is intended for analysis only.
+
+| Position | Rule | What to check |
+| --- | --- | --- |
+| 3:5 | OL019 | The input P_NOTE is never referenced. Check callers and public signatures before changing a parameter. |
+| 8:9 | OL017 | SELECT runs inside a loop. Review expected iterations and whether grouping or batching preserves the result. |
+| 9:38 | OL018 | The divisor is a literal zero. Decide which result is appropriate for the zero case. |
+
+OL017 looks for direct SELECT, INSERT, UPDATE, DELETE and MERGE statements at common statement boundaries inside completed loops. A cursor FOR header is outside its own loop body. Nested SELECTs within a statement and MERGE branches do not produce separate notices. Calls, dynamic SQL, FORALL, labels and WITH-prefixed statements are outside this check. A finding does not establish a performance problem.
+
+OL018 also runs on standalone SQL. It recognizes decimal zero literals, optionally signed or wrapped in one pair of parentheses. It does not evaluate variables, binds, arithmetic or path reachability. A slash on its own line is treated as a script separator. Verify the execution path before changing the expression.
+
+OL019 reviews unquoted formal parameters with implicit or explicit IN mode in completed routines. OUT and IN OUT are excluded. Name matching is lexical. Shadowing by local declarations or routine parameters is tracked, but same-named SQL columns can hide a missing reference. Forward declarations and package specifications alone do not trigger this rule.

@@ -4,7 +4,7 @@ Review committed Oracle SQL in pull requests on GitHub-hosted Ubuntu runners wit
 
 ## Add a workflow
 
-Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL014–OL016. The older v0.1.0 Desktop release does not contain action.yml.
+Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL014–OL019. The older v0.1.0 Desktop release does not contain action.yml.
 
 ```yaml
 name: Review changed Oracle SQL
@@ -30,12 +30,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@d6bc5f3bcf6beec5e7f50089baba53ca2183a166cd3ad025a467beab85767aa2
+      - uses: user/OraLens@f889b7d55c16a84a2619bf3560a53ce146d855fb4776a3999620862918de8ea8
         with:
           fail-on-findings: 'false'
 ```
 
-Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. The three PL/SQL checks do not require a schema.
+Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. The six checks OL014–OL019 do not require a schema.
 
 With a full checkout, the action compares the pull request head to the merge base with the target branch. It reviews each changed SQL file in full. Pre-existing issues in that file can be reported. Deleted paths, submodules, symlinks, untracked files and local edits are excluded. Outside pull requests, omit the base to scan all tracked SQL files in HEAD.
 
