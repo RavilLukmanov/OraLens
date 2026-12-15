@@ -254,3 +254,11 @@ class ColumnSourceTests(unittest.TestCase):
             report = review(dict(sql=sql, sample=sample))
             self.assertEqual(report['overview']['kind'], 'Procedure')
             self.assertEqual([x['code'] for x in report['findings']], ['OL019', 'OL017', 'OL018'])
+
+class DependencyPanelTests(unittest.TestCase):
+    def test_sample(self):
+        from desktop import review
+        data = review(dict(action='dependencies', sql=''))
+        self.assertEqual(data['rows'], [])
+        self.assertEqual(len(review(dict(action='dependencies', sql=data['example']))['rows']), 8)
+        self.assertNotIn('dependencies', review(dict(sql=data['example'])))

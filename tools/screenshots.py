@@ -31,6 +31,22 @@ def capture():
         page.get_by_text('Column sources', exact=False).click()
         page.locator('details button').filter(has_text='V.CAPTION').wait_for()
         save('lineage')
+        page.click('#depTab')
+        page.click('#depExample')
+        page.wait_for_selector('#depRows button:nth-child(8)')
+        save('dependencies')
+        page.locator('#depGraph button').filter(has_text='ATTRIBUTED').first.click()
+        assert page.locator('#depRows button').count() == 3
+        page.get_by_text('Show all references', exact=True).click()
+        page.select_option('#depOp', 'CALL')
+        assert page.locator('#depRows button').count() == 2
+        page.fill('#depSearch', 'audit_log')
+        page.locator('#depRows button').click()
+        assert page.locator('#sql').evaluate("e => e.value.slice(0,e.selectionStart).split('\\n').length") == 17
+        page.fill('#sql', 'select * from demo.fresh')
+        assert page.locator('#depPanel').is_hidden()
+        page.click('#depTab')
+        page.locator('#depRows button').filter(has_text='DEMO.FRESH').wait_for()
         browser.close()
         server.shutdown()
 

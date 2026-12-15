@@ -15,7 +15,7 @@ run = subprocess.check_call
 run([sys.executable, '-m', 'PyInstaller', '--clean', '--noconfirm',
      '--name', 'OraLens', '--onedir', '--paths', '.',
      '--add-data', 'desktop.html:.', '--add-data', 'core/columns.csv:core',
-     '--add-data', 'core/not_in.sql:core', 'packaging/launch.py'])
+     '--add-data', 'core/not_in.sql:core', '--add-data', 'core/dependencies.sql:core', 'packaging/launch.py'])
 folder = Path('dist/OraLens')
 for name in ['LICENSE', 'DESKTOP.md', 'RELEASE.md']:
     shutil.copy(name, folder)

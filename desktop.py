@@ -11,6 +11,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from core.dependencies import dependencies
 from core.formatter import format_script
 from core.metadata import load_metadata
 from core.oralens import BASIC_RULES, RULES, Source, analyze_source
@@ -106,6 +107,8 @@ def review(data):
                     if data.get('sample') is True else None)
     if not isinstance(data.get('sql'), str):
         raise ValueError('Expected SQL text.')
+    if data.get('action') == 'dependencies':
+        return dict(dependencies(data['sql']), example=(ROOT / 'core/dependencies.sql').read_text(encoding='utf-8'))
     source = Source(data['sql'])
     refs = []
     findings = analyze_source(source, catalog, refs)

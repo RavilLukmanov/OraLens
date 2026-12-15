@@ -88,6 +88,31 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 .fmtBody{gap:9px}
 #fmtPreview:empty{display:none}
 #fmtStatus.error{border-left:3px solid var(--amber);padding-left:10px}
+#sideHead{padding:0 6px;flex-shrink:0;flex-wrap:wrap}
+#sideHead button{font-size:13px;padding:7px}
+#sideHead button[aria-pressed=true]{border-radius:0;border-bottom:2px solid var(--blue)}
+#count:not(:empty){padding:10px 16px 0;background:var(--paper);font-weight:600;color:var(--muted)}
+#depPanel{padding:14px;min-width:0}
+.depFilters,.depPager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.depFilters>*{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--fg);font:inherit;min-width:0;max-width:100%}
+#depSearch{flex:1 1 155px}
+#depStatus{font-size:12px;color:var(--muted);margin:10px 0}
+#depMap{padding:9px 12px;border:1px solid var(--line);background:var(--paper);border-radius:9px}
+#depGraph{text-align:center;padding:8px 0;overflow-wrap:anywhere}
+#depGraph button,#depRows button{white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:12px}
+#depGraph .node{border:1px solid var(--line);margin:3px;color:var(--fg)}
+#depGraph .hub{background:var(--wash);color:var(--blue);font-weight:700;border-radius:6px;padding:7px}
+#depGraph .edge{color:var(--muted);font-size:11px;letter-spacing:.06em;font-weight:600}
+#depGraph .node:hover{border-color:var(--blue)}
+.depPager{margin:12px 0 6px;font-size:12px;color:var(--muted)}
+.depPager b{margin-right:auto;color:var(--fg)}
+#depRows{scroll-margin-top:85px}
+#depRows button{display:block;width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);padding:10px;margin-bottom:6px;line-height:1.55}
+#depRows button:hover{border-color:var(--blue)}
+#depRows b{color:var(--blue);margin-right:8px}
+#depRows small{display:block;color:var(--muted);font-size:11px}
+#depRows .write{color:var(--amber)}
+#depRows .read{color:var(--green)}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
@@ -109,7 +134,18 @@ SELECT title
 FROM demo.books
 WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
-<aside><div class="row"><h2>Review <small id="count"></small></h2><button id="export" disabled>Export JSON</button></div><div id="summary"></div><div id="items" aria-live="polite"></div></aside></main>
+<aside>
+<div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled>Export JSON</button></div>
+<div id="reviewPanel"><div id="count"></div><div id="summary"></div><div id="items" aria-live="polite"></div></div>
+<div id="depPanel" hidden>
+ <div class="depFilters"><input type="search" aria-label="Filter dependencies" id="depSearch" placeholder="Find an object or routine"><select id="depOp" aria-label="Operation"><option value="">All operations</option></select></div>
+ <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button></div>
+ <details id="depMap" open><summary>Dependency map</summary><div id="depGraph"></div></details>
+ <div class="depPager"><b>References</b><button id="depPrev" aria-label="Previous references">←</button><span id="depPage"></span><button id="depNext" aria-label="Next references">→</button></div>
+ <div id="depRows"></div>
+ <p class="note">Static references only. Tables and views share a label. Call candidates are unverified. Dynamic SQL is excluded.</p>
+</div></aside>
+</main>
 <footer><span id="status"></span><span class="push" id="pos"></span><span>UTF-8</span><span>⌘ / Ctrl + Enter</span></footer>
 <dialog id="imports" aria-labelledby="modalName">
 <div class="row"><h2 id="modalName">Import Data</h2><button class="push" id="dismiss" aria-label="Close dialog">✕</button></div>
@@ -240,6 +276,7 @@ function position(){
 function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
+ clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
  $('status').textContent=catalog?'Schema loaded · 19 rules available':'14 rules available · Import Data enables OL002, OL006–OL008 and OL010'
 }
@@ -599,6 +636,107 @@ for(const btn of document.querySelectorAll('button')){
  for(const event of ['mouseleave','blur','click'])btn.addEventListener(event,hideTip)
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()})
+let depData=null,depFocus='',depPage=0,depRequest=0
+const depSize=40
+for(const op of ['SELECT','INSERT','UPDATE','DELETE','MERGE','CALL'])$('depOp').add(new Option(op,op))
+function panel(deps){
+ $('reviewPanel').hidden=deps;$('depPanel').hidden=!deps;$('export').hidden=deps
+ $('reviewTab').setAttribute('aria-pressed',String(!deps))
+ $('depTab').setAttribute('aria-pressed',String(deps))
+ $('sideHead').parentElement.scrollTop=0
+}
+function clearDependencies(){
+ $('depExample').disabled=true;depRequest++;depData=null;depFocus='';depPage=0
+ $('depOp').value='';$('depSearch').value=''
+ $('depRows').replaceChildren();$('depGraph').replaceChildren()
+ panel(false)
+}
+function depNode(r){
+ return (r.kind==='CTE'?'scope:':r.operation==='CALL'?'call:':'object:')+r.name
+}
+function depScope(r){return 'scope:'+r.context}
+function depName(key){return key.slice(key.indexOf(':')+1)}
+function drawMap(rows){
+ const graph=$('depGraph');graph.replaceChildren()
+ const focus=depFocus||depScope(rows.find(r=>!r.context.includes(' · CTE '))||rows[0])
+ const incoming=new Set(),outgoing=new Set(),calls=new Set()
+ for(const r of rows){
+  const scope=depScope(r),node=depNode(r)
+  if(r.operation==='CALL'){
+   if(scope===focus)calls.add(node)
+   if(node===focus)incoming.add(scope)
+   continue
+  }
+  const [a,b]=r.operation==='SELECT'?[node,scope]:[scope,node]
+  if(a===focus)outgoing.add(b)
+  if(b===focus)incoming.add(a)
+ }
+ function group(nodes){
+  const box=el('div','')
+  for(const key of [...nodes].slice(0,12)){
+   const btn=el('button',depName(key),'node')
+   btn.title='Focus references for '+depName(key)
+   btn.onclick=()=>{depFocus=key;depPage=0;drawDependencies()}
+   box.append(btn)
+  }
+  if(nodes.size>12)box.append(el('div','+'+(nodes.size-12)+' more · use search'))
+  graph.append(box)
+ }
+ if(incoming.size){group(incoming);graph.append(el('div',focus.startsWith('call:')?'↓ CALLS':'↓ INPUT','edge'))}
+ graph.append(el('div',depName(focus),'hub'))
+ if(outgoing.size){graph.append(el('div','↓ OUTPUT','edge'));group(outgoing)}
+ if(calls.size){graph.append(el('div','↓ CALLS','edge'));group(calls)}
+ if(depFocus){
+  const all=el('button','Show all references')
+  all.onclick=()=>{depFocus='';depPage=0;drawDependencies()};graph.append(all)
+ }
+}
+function drawDependencies(){
+ if(!depData)return
+ const term=$('depSearch').value.trim().toUpperCase(),op=$('depOp').value
+ const rows=depData.rows.filter(r=>(!op||op===r.operation)&&
+  (!term||[r.name,r.context,r.kind].some(s=>s.toUpperCase().includes(term)))&&
+  (!depFocus||depNode(r)===depFocus||depScope(r)===depFocus))
+ const count=rows.length,start=depPage*depSize
+ $('depStatus').textContent=(count?count+' references · '+new Set(rows.map(depNode)).size+' targets':'No matching references')+
+  (depData.truncated?' · Limited to the first '+depData.rows.length+' references':'')
+ $('depMap').hidden=!count
+ if(count)drawMap(rows)
+ $('depPrev').disabled=!start;$('depNext').disabled=start+depSize>=count
+ $('depPage').textContent=count?(start+1)+'–'+Math.min(start+depSize,count):'0'
+ const list=$('depRows');list.replaceChildren()
+ for(const r of rows.slice(start,start+depSize)){
+  const btn=el('button','')
+  btn.append(el('b',r.operation,r.operation==='CALL'?'':r.operation==='SELECT'?'read':'write'),
+   r.name,el('small','Ln '+r.line+' · Col '+r.column+' · '+r.kind+' · '+r.context))
+  btn.onclick=()=>jump(r.line,r.column);list.append(btn)
+ }
+}
+$('depExample').onclick=()=>{
+ if(!depData)return
+ addDoc('dependencies.sql',depData.example)
+ $('depTab').click()
+}
+$('reviewTab').onclick=()=>panel(false)
+$('depTab').onclick=async()=>{
+ panel(true)
+ if(depData){drawDependencies();return}
+ const id=++depRequest
+ $('depMap').hidden=true;$('depStatus').textContent='Reading references…'
+ $('depPrev').disabled=$('depNext').disabled=true;$('depPage').textContent=''
+ try{
+  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dependencies',sql:q.value})})
+  const data=await res.json()
+  if(id!==depRequest)return
+  if(data.error)throw Error(data.error)
+  depData=data;$('depExample').disabled=false;drawDependencies()
+ }catch(e){if(id===depRequest)$('depStatus').textContent=e.message}
+}
+$('depSearch').oninput=$('depOp').onchange=()=>{depFocus='';depPage=0;drawDependencies()}
+function depTurn(delta){depPage+=delta;drawDependencies();$('depRows').scrollIntoView({block:'start'})}
+$('depPrev').onclick=()=>depTurn(-1)
+$('depNext').onclick=()=>depTurn(1)
+
 function jump(line,column){
  const rows=q.value.split('\n'),row=rows[line-1],start=rows.slice(0,line-1).reduce((n,r)=>n+r.length+1,0)+Array.from(row).slice(0,column-1).join('').length
  q.focus();q.setSelectionRange(start,start+((q.value.slice(start).match(/^\w+|^<>|^!=/)||[' '])[0].length))
@@ -640,7 +778,7 @@ function show(data){
   summary.append(panel)
  }
  $('status').textContent='Review complete · '+data.rules.length+' rules run'
- $('count').textContent=' · '+data.findings.length+' findings'
+ $('count').textContent=data.findings.length+' findings'
  items.textContent=data.findings.length?'':'No matches for the active rules.'
  for(const f of data.findings){
   const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013','OL014','OL016','OL017','OL019'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
