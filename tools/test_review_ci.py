@@ -88,3 +88,12 @@ class ReviewCI(unittest.TestCase):
         self.commit()
         log = self.check_run(0)
         self.assertEqual(log.count('OL014'), 6)
+
+    def test_procedure_annotations(self):
+        source = (SCRIPT.parents[1] / 'core' / 'plsql_loop.sql').read_text()
+        (self.root / 'a,%.SQL').write_text(source)
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        for code in ('OL017', 'OL018', 'OL019'):
+            self.assertIn(code, log)
+        self.assertNotIn('p_note', log)

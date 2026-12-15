@@ -6,6 +6,9 @@ MESSAGES = {
     'OL014': 'Local variable has no visible references. Check the declaration and any initializer before removing it.',
     'OL015': 'WHEN OTHERS contains only NULL. Check whether failures should be recorded or propagated.',
     'OL016': 'COMMIT inside a loop. Review transaction boundaries, restart behavior and commit frequency.',
+    'OL017': 'SQL statement inside a loop. Check the iteration count and whether a set-based or bulk operation preserves the required behavior.',
+    'OL018': 'Literal zero divisor. Check the expression and define how a zero denominator should be handled.',
+    'OL019': 'Input parameter has no visible references. Verify the routine contract and callers before changing its signature.',
 }
 TOKEN = re.compile(r':[\w$#]+|[\w$#]+|:=|\?+|\S')
 NAME = re.compile(r'[A-Z][A-Z0-9_$#]*')
@@ -18,7 +21,8 @@ class Block:
     phase: str
     loops: int = 0
     cases: int = 0
-    parameters: set = field(default_factory=set)
+    in_sql: bool = False
+    parameters: dict = field(default_factory=dict)
     declarations: dict = field(default_factory=dict)
     references: set = field(default_factory=set)
     pending: list = field(default_factory=list)
@@ -38,15 +42,28 @@ def routine_body(words, index):
     return None
 
 
-def parameters(header):
+def routine_block(tokens, words, index, body):
+    """Record all formal names for shadowing, but only check input positions."""
+    block = Block('declare')
     depth = 0
-    for i, word in enumerate(header):
+    for i in range(index + 1, body):
+        word = words[i]
         if word == '(':
             depth += 1
         elif word == ')':
             depth -= 1
-        elif depth == 1 and header[i-1] in ('(', ',') and NAME.fullmatch(word):
-            yield word
+            if depth == 0:
+                break
+        elif depth == 1 and words[i-1] in ('(', ',') and NAME.fullmatch(word):
+            output = words[i+1] == 'OUT' or words[i+1:i+3] == ['IN', 'OUT']
+            block.parameters[word] = None if output else tokens[i][1]
+        elif depth and word in block.parameters:
+            block.references.add(word)
+    return block
+
+
+SQL_START = {'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE'}
+BOUNDARY = {'BEGIN', ';', 'LOOP', 'THEN', 'ELSE'}
 
 
 def review_unit(text, base, original):
@@ -64,7 +81,7 @@ def review_unit(text, base, original):
         if word in ('FUNCTION', 'PROCEDURE') and (not parent or parent.phase == 'declare'):
             body = routine_body(words, i)
             if body is not None:
-                stack.append(Block('declare', parameters=set(parameters(words[i:body]))))
+                stack.append(routine_block(tokens, words, i, body))
                 i = body
                 continue
         if word == 'DECLARE' or (word == 'BEGIN' and (not parent or parent.phase != 'declare')):
@@ -97,6 +114,9 @@ def review_unit(text, base, original):
                 if words[end] != ';' or parent.loops != parent.inherited:
                     return
                 stack.pop()
+                for name, start in parent.parameters.items():
+                    if start is not None and name not in parent.references:
+                        parent.pending.append(('OL019', start))
                 for name, start in parent.declarations.items():
                     if name not in parent.references:
                         parent.pending.append(('OL014', start))
@@ -117,6 +137,12 @@ def review_unit(text, base, original):
         elif (parent.phase == 'exception' and word == 'WHEN'
               and words[i+1:i+6] == ['OTHERS', 'THEN', 'NULL', ';', 'END']):
             parent.pending.append(('OL015', pos))
+        elif word == ';':
+            parent.in_sql = False
+        elif parent.loops and not parent.in_sql and word in SQL_START and words[i-1] in BOUNDARY:
+            # MERGE branches can contain THEN UPDATE and THEN INSERT.
+            parent.in_sql = True
+            parent.pending.append(('OL017', pos))
         elif word == 'COMMIT' and parent.loops and nxt in (';', 'WORK', 'WRITE', 'COMMENT', 'FORCE'):
             parent.pending.append(('OL016', pos))
         elif NAME.fullmatch(word):
@@ -124,11 +150,24 @@ def review_unit(text, base, original):
         i += 1
 
 
+ZERO = r'(?:[+-]\s*)?0+(?:\.0+)?'
+DIVISION = re.compile(rf'/\s*(?:\(\s*{ZERO}\s*\)|{ZERO})(?![\w$.#]|\s*\*\*)')
+SEPARATOR = re.compile(r'^[ \t]*/[ \t]*\r?$', re.M)
+
+
 def hints(source):
-    if 'BEGIN' not in source.masked.upper():
+    procedural = 'BEGIN' in source.masked.upper()
+    if not procedural and '/' not in source.masked:
         return
     start = 0
-    for separator in re.finditer(r'^[ \t]*/[ \t]*\r?$', source.masked, re.M):
-        yield from review_unit(source.masked[start:separator.start()], start, source.text)
-        start = separator.end()
-    yield from review_unit(source.masked[start:], start, source.text)
+    for sep in SEPARATOR.finditer(source.masked):
+        yield from unit_hints(source, start, sep.start(), procedural)
+        start = sep.end()
+    yield from unit_hints(source, start, len(source.masked), procedural)
+
+
+def unit_hints(source, start, end, procedural):
+    for match in DIVISION.finditer(source.masked, start, end):
+        yield 'OL018', match.start()
+    if procedural:
+        yield from review_unit(source.masked[start:end], start, source.text)

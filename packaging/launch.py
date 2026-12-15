@@ -8,7 +8,7 @@ if __name__ == '__main__':
         demo = review(dict(action='inspect', sample=True))
         result = review(dict(sql=demo['example'], sample=True))
         assert [x['code'] for x in result['findings']] == ['OL002']
-        assert len(result['rules']) == 16
+        assert len(result['rules']) == 19
         print('OraLens smoke test passed')
     else:
         serve()
