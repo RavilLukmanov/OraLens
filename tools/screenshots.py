@@ -60,7 +60,7 @@ def capture():
         page.fill('#planA', 'not a plan')
         page.click('#planAnalyze')
         page.locator('#planMessage').filter(has_text='DBMS_XPLAN').wait_for()
-        page.fill('#planA', '| Id | Operation | Rows |\\n| 0 | SELECT STATEMENT | 12 |')
+        page.fill('#planA', '| Id | Operation | Rows |\n| 0 | SELECT STATEMENT | 12 |')
         page.click('#planAnalyze')
         page.wait_for_selector('.planCard')
         assert page.locator('.planCard').count() == 1
