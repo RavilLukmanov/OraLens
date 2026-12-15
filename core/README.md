@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003, OL004 and OL005 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL013 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -148,3 +148,19 @@ to outer names, so missing bare columns and unknown qualifiers are suppressed th
 Natural joins, USING joins, wildcards, quoted identifiers and expressions are outside
 the supported subset. A partial or stale catalog can produce misleading results.
 Verify the schema before changing SQL. No Oracle statement is executed.
+
+## OL009–OL013 · Performance review
+
+Run `python3 core/oralens.py core/performance.sql --metadata core/columns.csv`.
+The five statements each trigger one hint. Omit the CSV to skip OL010.
+These checks apply to flat SELECT statements. Nested SELECTs, CTEs and set operations are skipped.
+
+| Rule | Recognized form | What to verify |
+| --- | --- | --- |
+| OL009 | TRUNC, LOWER or UPPER on one column at the start of a WHERE predicate | Check the actual access path and any matching function-based index. Transforming the other operand is outside this rule. |
+| OL010 | One catalog table, a character column on the left and a numeric literal on the right | Confirm whether the intended comparison is numeric or textual. Verify the export and data before changing types. |
+| OL011 | A direct LIKE predicate starting with % or _ in a simple quoted pattern | A prefix-only search changes matches. Binds, concatenations and ESCAPE clauses are skipped. |
+| OL012 | Explicit CROSS JOIN or a simple pair of comma-separated tables without WHERE | Check whether every row combination is intentional. This rule does not prove a missing join predicate. |
+| OL013 | SELECT DISTINCT with one COUNT, SUM, AVG, MIN or MAX and no GROUP BY | Check the outer DISTINCT. DISTINCT inside COUNT is a different operation. |
+
+All five are review suggestions. OraLens has no execution statistics, index inventory or Oracle session. Compare results and actual plans in your own environment. Strict CI counts these hints as findings.

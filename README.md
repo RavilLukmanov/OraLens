@@ -14,6 +14,10 @@ No Oracle client or database connection required.
 
 Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. The action is available on main after the first Desktop release.
 
+## Performance review on main
+
+Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization. Use the source checkout for these rules. The 0.1.0 packages contain the original eight rules.
+
 ## Run OraLens 0.1.0
 
 Open **Releases** on the repository page. Download the Windows x64 or macOS Apple silicon ZIP and extract the whole folder. Launch `OraLens.exe` on Windows or `OraLens` on macOS. Leave the console open while reviewing SQL. Press Ctrl+C to stop.
@@ -97,6 +101,11 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL006 | Is the column missing from the catalog? | [Column checks](core/column_validation.sql) |
 | OL007 | Does the column occur in multiple sources? | [Column checks](core/column_validation.sql) |
 | OL008 | Is the table qualifier undeclared? | [Column checks](core/column_validation.sql) |
+| OL009 | Function on a filtered column | [Performance review](core/performance.sql) |
+| OL010 | Possible implicit conversion | [Performance review](core/performance.sql) |
+| OL011 | Leading LIKE wildcard | [Performance review](core/performance.sql) |
+| OL012 | Cartesian product | [Performance review](core/performance.sql) |
+| OL013 | DISTINCT on an ungrouped aggregate | [Performance review](core/performance.sql) |
 
 ## Use the command line
 
@@ -107,7 +116,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Four rules work from SQL alone. OL002 and OL006–OL008 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Eight rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 
@@ -131,7 +140,7 @@ The Excel test is skipped when openpyxl is unavailable. Desktop tests use a temp
 
 For a suspected vulnerability, follow the [security policy](SECURITY.md) before posting anything publicly.
 
-For ordinary bugs, choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002 and OL006–OL008 include only the synthetic column definitions needed to reproduce the result.
+For ordinary bugs, choose **Issues → New issue** in this repository. Include a minimal synthetic query, expected and actual findings, Python version and operating system. For Desktop issues include the browser version. For OL002, OL006–OL008 and OL010 include only the synthetic column definitions needed to reproduce the result.
 
 ## License
 

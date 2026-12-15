@@ -4,7 +4,7 @@ Review committed Oracle SQL in pull requests on GitHub-hosted Ubuntu runners wit
 
 ## Add a workflow
 
-Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the first Action implementation. The older v0.1.0 Desktop release does not contain action.yml.
+Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL009–OL013. The older v0.1.0 Desktop release does not contain action.yml.
 
 ```yaml
 name: Review changed Oracle SQL
@@ -24,7 +24,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@7ec0024900f1d3203b8241aa6f06f4aab55485a3bbdf85f1f45cdc8b3b2a28a4
+      - uses: user/OraLens@90725d3182050f0211b2787dfce0c412b539ccb65e22c226e6b979b40cc28929
         with:
           fail-on-findings: 'false'
 ```
@@ -46,8 +46,8 @@ Expect OL005 in the job log and one finding in the job summary. Replace `= NULL`
 | Input | Default | Effect |
 | --- | --- | --- |
 | base-sha | PR base SHA | Override with a full commit SHA. Missing history stops the check. |
-| fail-on-findings | false | Set to 'true' to fail the step on any finding. Branch protection is configured separately. |
-| schema | empty | Repository-relative path to a synthetic UTF-8 CSV in HEAD. Enables OL002 and OL006–OL008. |
+| fail-on-findings | false | Set to 'true' to fail the step on any finding. This includes performance hints. Branch protection is configured separately. |
+| schema | empty | Repository-relative path to a synthetic UTF-8 CSV in HEAD. Enables OL002, OL006–OL008 and OL010. |
 
 The step exposes numeric `files` and `findings` outputs. For example, assign `id: review` to the action step and use `${{ steps.review.outputs.findings }}` in a later step. The first ten findings produce annotations. The total includes every finding. Invalid inputs and incomplete checks fail even in advisory mode. Limits are 250 SQL files and 2 MiB per file including the CSV. Use UTF-8.
 
