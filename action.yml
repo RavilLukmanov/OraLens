@@ -1,0 +1,30 @@
+name: OraLens SQL review
+description: Review committed Oracle SQL files and annotate findings without executing queries.
+inputs:
+  base-sha:
+    description: Full base commit SHA for a three-dot comparison. Defaults to the PR base or all files outside PRs.
+    required: false
+    default: ${{ github.event.pull_request.base.sha || '' }}
+  fail-on-findings:
+    description: Fail the step if any rule reports a finding.
+    default: 'false'
+  schema:
+    description: Optional repository-relative path to a synthetic UTF-8 CSV schema in HEAD.
+    default: ''
+outputs:
+  files:
+    description: SQL files reviewed
+    value: ${{ steps.review.outputs.files }}
+  findings:
+    description: All findings, including those beyond the annotation limit
+    value: ${{ steps.review.outputs.findings }}
+runs:
+  using: composite
+  steps:
+    - id: review
+      shell: bash
+      env:
+        ORALENS_BASE: ${{ inputs.base-sha }}
+        ORALENS_STRICT: ${{ inputs.fail-on-findings }}
+        ORALENS_SCHEMA: ${{ inputs.schema }}
+      run: python3 -I "$GITHUB_ACTION_PATH/tools/review_ci.py"

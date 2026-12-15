@@ -1,0 +1,76 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).with_name('review_ci.py').resolve()
+
+
+class ReviewCI(unittest.TestCase):
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.root).decode().strip()
+
+    def commit(self):
+        self.git('add', '-A')
+        self.git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Fixture')
+        return self.git('rev-parse', 'HEAD')
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.git('init', '-q')
+        (self.root / 'old.sql').write_text('select * from t where id=null')
+        (self.root / 'deleted.sql').write_text('select * from t where x=null')
+        self.base = self.commit()
+        (self.root / 'deleted.sql').unlink()
+        (self.root / 'data.csv').write_text('OWNER,TABLE_NAME,COLUMN_NAME,DATA_TYPE,NULLABLE\nD,T,ID,NUMBER,Y\n')
+        (self.root / 'a,%.SQL').write_text('select private_name from t where id=null')
+        (self.root / 'link.sql').symlink_to('old.sql')
+        self.commit()
+
+    def check_run(self, status, **options):
+        output = self.root / 'counts'
+        env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(self.root/'summary'),
+                   ORALENS_BASE=self.base, ORALENS_STRICT='false', ORALENS_SCHEMA='')
+        env.update(options)
+        result = subprocess.run([sys.executable, '-I', SCRIPT], env=env, cwd=self.root,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        self.assertNotIn('private_name', result.stdout.lower())
+        return result.stdout
+
+    def test_diff(self):
+        (self.root / 'a,%.SQL').write_text('select 1 from dual')
+        self.assertIn('::warning file=a%2C%25.SQL,line=1', self.check_run(0))
+        self.assertEqual((self.root/'counts').read_text(), 'files=1\nfindings=1\n')
+
+    def test_strict_schema(self):
+        log = self.check_run(1, ORALENS_STRICT='true', ORALENS_SCHEMA='data.csv')
+        self.assertIn('::error file=', log)
+        self.assertIn('OL006', log)
+        self.assertIn('2 findings', log)
+
+    def test_no_changes(self):
+        self.assertIn('0 SQL files', self.check_run(0, ORALENS_BASE=self.git('rev-parse', 'HEAD')))
+
+    def test_limits(self):
+        (self.root/'many.sql').write_text('select * from t where id=null;\n' * 12)
+        self.commit()
+        log = self.check_run(0, ORALENS_BASE='')
+        self.assertEqual(log.count('::warning'), 10)
+        self.assertIn('14 findings', log)
+
+    def test_bad_inputs(self):
+        self.check_run(2, ORALENS_BASE='bad')
+        self.check_run(2, ORALENS_BASE='0'*40)
+        self.check_run(2, ORALENS_SCHEMA='missing.csv')
+        self.check_run(2, ORALENS_STRICT='maybe')
+
+    def test_strict_clean(self):
+        (self.root / 'a,%.SQL').write_text('select id from t where id is null')
+        self.commit()
+        self.assertIn('0 findings', self.check_run(0, ORALENS_STRICT='true', ORALENS_SCHEMA='data.csv'))
