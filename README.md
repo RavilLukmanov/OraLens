@@ -14,6 +14,14 @@ No Oracle client or database connection required.
 
 Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. The action is available on main after the first Desktop release.
 
+## Dependency Explorer on main
+
+Run Desktop from source. Choose **Dependencies → Open example** to explore a synthetic Oracle package. Follow the flow from DEMO.BOOKS through two CTEs to the reporting routine. Filter by operation or click a reference to select its location in the editor.
+
+![OraLens dependency map with reads, writes and possible calls](assets/dependencies.jpg)
+
+See [scope and limitations](DESKTOP.md#dependencies) and the [sample package](core/dependencies.sql). No schema or Oracle connection is required. The v0.1.0 download predates this panel.
+
 ## PL/SQL review on main
 
 Open [plsql_review.sql](core/plsql_review.sql) in Desktop or run `python3 core/oralens.py core/plsql_review.sql`. The example demonstrates a local variable with no references, a commit inside a loop and a silent exception handler. No schema is needed. The v0.1.0 packages predate these rules.

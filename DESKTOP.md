@@ -31,6 +31,19 @@ understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
 Export JSON includes findings, locations, counts and rule codes. It omits
 SQL source but may contain schema and column names. Review before sharing.
 
+## Dependencies
+
+Select **Dependencies** beside Review. The active tab is analyzed locally on demand, even without a schema. **Open example** adds a new tab containing a synthetic package. The original editor stays intact.
+
+1. Expect eight references. The initial map centers on DEMO.REPORTING.REFRESH_TITLES.
+2. Select ATTRIBUTED to see its two inputs and one consumer. Select BOOKS to see its source DEMO.BOOKS. The line and column after CTE identify the declaration.
+3. Choose **Show all references**. Select CALL, search for audit_log and click the remaining reference to jump to line 17.
+4. Switch to Review to see findings. Editing source clears the map. Select Dependencies again to rebuild it.
+
+Inputs flow toward the selected node. Outputs flow away from it. Calls are shown separately. Search and operation filters apply to the map and list. The map shows up to 12 neighbors per group. The list shows 40 references per page and reports truncation after 2,000 references.
+
+This is a static overview of common FROM, JOIN, INSERT INTO, UPDATE, DELETE and MERGE patterns. A table and a view cannot be distinguished from their names alone. Calls are candidates based on syntax, including qualified calls and locally declared routines. OraLens cannot verify the callee or resolve overloads, synonyms, database links, quoted object names or dynamic SQL. Complex statements may produce missing or incorrect links. The map does not add names to Export JSON.
+
 ## PL/SQL on main
 
 Choose **Open SQL**, open [plsql_review.sql](core/plsql_review.sql), then click **Analyze SQL**. The report should show three findings in an anonymous block. Click OL016 to jump to the commit on line 7. A schema is optional. All three checks also run in the CLI and GitHub Action.

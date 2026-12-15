@@ -26,6 +26,10 @@ Run `python3 -m benchmarks.review` from the repository root. The test measures d
 
 For a baseline comparison, run the same benchmark module with the previous engine and Desktop code. The repeated input does not represent nested queries or large schemas.
 
+## Dependency Explorer
+
+The dependencies request is separate from review and uses only the active SQL text. It reuses the length-preserving mask and line index. The scanner records the current routine and parenthesis context, resets CTE visibility at each statement and assigns a declaration position to each CTE. Responses are capped at 2,000 references. Desktop discards stale responses when the editor changes. Map filters and pagination run locally in the page.
+
 ## Next change
 
 Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. The lineage pass visits groups in closing order. Derived outputs are mapped only when every item resolves to one physical column. Keep nullability and missing-column checks separate from these mappings. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.
