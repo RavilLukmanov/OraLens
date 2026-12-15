@@ -1,6 +1,6 @@
 ![OraLens — Local review for Oracle SQL](assets/banner.svg)
 
-![Preview · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
+![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
 Review Oracle SQL locally before running it. OraLens flags five query patterns that can change which rows appear in a report. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
 
@@ -10,7 +10,13 @@ No Oracle client or database connection required.
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
-## Try a review
+## Run OraLens 0.1.0
+
+Open **Releases** on the repository page. Download the Windows x64 or macOS Apple silicon ZIP and extract the whole folder. Launch `OraLens.exe` on Windows or `OraLens` on macOS. Leave the console open while reviewing SQL. Press Ctrl+C to stop.
+
+The packages are unsigned. For Intel Macs, Linux or systems that restrict unsigned programs, use the Python instructions below. See [build instructions](BUILD.md) and [release notes](RELEASE.md).
+
+## Run from source
 
 Copy the HTTPS URL from **Code** on GitHub. Replace `user` below with the owner of the repository or your fork.
 
@@ -26,6 +32,12 @@ The built-in example shows two findings. Click **OL004** to jump to the filter t
 
 ![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
 
+### Trace a column
+
+Load the sample schema under **Import Data**. Open [lineage.sql](core/lineage.sql) and choose **Analyze SQL → Column sources**. The output alias `v.caption` traces through an inline view and a CTE to `DEMO.BOOKS.TITLE`.
+
+![Three references traced to DEMO.BOOKS.TITLE](assets/lineage.jpg)
+
 ### Try a schema-aware check
 
 1. Choose **Import Data → Load Sample Schema**. The built-in catalog contains five columns in two tables.
@@ -34,7 +46,7 @@ The built-in example shows two findings. Click **OL004** to jump to the filter t
 4. Choose **Import Data → Remove Schema** and run **Analyze SQL** again. OL002 is now skipped because the column definitions are unavailable.
 
 <details>
-<summary>View Schema Explorer in dark mode</summary>
+<summary>View Schema Explorer</summary>
 
 ![Schema Explorer with synthetic column definitions for AUTHORS and BOOKS](assets/schema.jpg)
 

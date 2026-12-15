@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 · 2026-12-15
 
 - Trace direct column aliases through simple CTE chains and inline views in Column sources. See the [example](core/lineage.sql).
 
@@ -9,7 +9,7 @@
 - Added a clickable Column sources panel for direct SELECT items when a schema is loaded.
   See the [Desktop example](DESKTOP.md#column-sources).
 
-These changes are available on `main`. This section does not represent a tagged release.
+- Added standalone Windows x64 and macOS arm64 ZIP distributions.
 
 ### Review accuracy and performance
 

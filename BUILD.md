@@ -1,0 +1,20 @@
+# Building OraLens 0.1.0
+
+Start in a clean source checkout with Python 3.13 in a fresh virtual environment. Use the same architecture as the desired target.
+
+```sh
+python -m pip install pyinstaller==6.16.0 openpyxl==3.1.5 et-xmlfile==2.0.0
+python -m unittest discover -s core
+python -m unittest test_desktop
+```
+
+Run one of these commands on the corresponding host.
+
+- Apple silicon macOS — `python packaging/build.py macOS-arm64`
+- Windows x64 — `python packaging/build.py Windows-x64`
+
+The build extracts the generated ZIP into a temporary directory, starts the packaged program with `--self-test` and checks XLSX support, the bundled HTML, sample metadata and OL002. The archive is unsigned. Output bytes can vary between builds.
+
+Compare the downloaded file with the published SHA256SUMS.txt using `shasum -a 256 <archive>` on macOS or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell.
+
+To regenerate screenshots, install Chrome and `playwright==1.51.0` in a separate environment and run `python -m tools.screenshots`. Only the synthetic sample catalog is used.
