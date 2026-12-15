@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - '**/*.[sS][qQ][lL]'
+      - '**/*.[pP][lL][sS]'
+      - '**/*.[pP][lL][sS][qQ][lL]'
+      - '**/*.[pP][kK][bB]'
+      - '**/*.[pP][kK][sS]'
+      - '**/*.[pP][rR][cC]'
+      - '**/*.[fF][nN][cC]'
 permissions:
   contents: read
 jobs:

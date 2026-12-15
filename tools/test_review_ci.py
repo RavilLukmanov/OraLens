@@ -81,3 +81,10 @@ class ReviewCI(unittest.TestCase):
         log = self.check_run(0)
         self.assertIn('OL009', log)
         self.assertNotIn('secret_col', log)
+
+    def test_plsql_files(self):
+        for ext in ['PKB', 'pls', 'plsql', 'fnc', 'prc', 'pks']:
+            (self.root / ('sample.' + ext)).write_text('declare private_name number; begin null; end;')
+        self.commit()
+        log = self.check_run(0)
+        self.assertEqual(log.count('OL014'), 6)

@@ -91,7 +91,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
-<input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
+<input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
 <button id="save">Save copy</button><button id="format">Format SQL</button><button id="compare">Compare SQL</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
@@ -195,7 +195,8 @@ WHERE author_id = NULL;</textarea></div>
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
 const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL',OL006:'Column missing from catalog',OL007:'Ambiguous column',OL008:'Unknown table alias',
  OL009:'Function on filtered column',OL010:'Possible implicit conversion',OL011:'Leading LIKE wildcard',
- OL012:'Cartesian product',OL013:'DISTINCT on single aggregate'}
+ OL012:'Cartesian product',OL013:'DISTINCT on single aggregate',
+ OL014:'Unreferenced local variable',OL015:'Silent WHEN OTHERS handler',OL016:'COMMIT inside loop'}
 let version=0,catalog=null,active,docs=[],size=14,serial=0
 function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
 function tabs(){
@@ -239,7 +240,7 @@ function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.sc
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
- $('status').textContent=catalog?'Schema loaded · 13 rules available':'8 rules available · Import Data enables OL002, OL006–OL008 and OL010'
+ $('status').textContent=catalog?'Schema loaded · 16 rules available':'11 rules available · Import Data enables OL002, OL006–OL008 and OL010'
 }
 function layout(){
  paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'
@@ -618,7 +619,7 @@ function show(data){
  for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/'+Object.keys(names).length})){
   const cell=el('div','');cell.append(el('b',value),el('small',key));stats.append(cell)
  }
- if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL coverage. Only SQL patterns are reviewed. Procedural logic and dynamic SQL are not validated.','note notice'))
+ if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL review covers local variables, exception handlers and loop commits. No compilation or dynamic SQL analysis.','note notice'))
  summary.append(el('p','Keyword counts exclude comments and strings. Syntax is not validated.','note'))
  details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002, OL006–OL008 and OL010 need a schema'))
  for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))
@@ -641,7 +642,7 @@ function show(data){
  $('count').textContent=' · '+data.findings.length+' findings'
  items.textContent=data.findings.length?'':'No matches for the active rules.'
  for(const f of data.findings){
-  const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
+  const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013','OL014','OL016'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
   btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
   btn.onclick=()=>jump(f.line,f.column);items.append(btn)
  }

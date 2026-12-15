@@ -213,12 +213,12 @@ class ColumnSourceTests(unittest.TestCase):
         from desktop import review
         sql = 'select title from books;\n' * 500 + 'select b.typo from books b'
         report = review(dict(sql=sql, sample=True))
-        self.assertEqual(len(report['rules']), 13)
+        self.assertEqual(len(report['rules']), 16)
         self.assertEqual(report['findings'][0]['line'], 501)
         self.assertEqual(report['findings'][0]['code'], 'OL006')
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
-        self.assertEqual(len(review(dict(sql=sql))['rules']), 8)
+        self.assertEqual(len(review(dict(sql=sql))['rules']), 11)
 
     def test_lineage_example(self):
         from desktop import review
@@ -238,3 +238,11 @@ class ColumnSourceTests(unittest.TestCase):
                 expected.remove('OL010')
             self.assertEqual([x['code'] for x in report['findings']], expected)
             self.assertTrue(set(expected).issubset(report['rules']))
+
+    def test_plsql_example(self):
+        from desktop import review
+        sql = (ROOT / 'core' / 'plsql_review.sql').read_text()
+        for sample in (False, True):
+            report = review(dict(sql=sql, sample=sample))
+            self.assertEqual(report['overview']['kind'], 'Anonymous block')
+            self.assertEqual([x['code'] for x in report['findings']], ['OL014', 'OL016', 'OL015'])

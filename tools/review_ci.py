@@ -10,11 +10,14 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
 from metadata import parse_rows
 from oralens import analyze
+from plsql import MESSAGES as PLSQL_MESSAGES
 from performance import MESSAGES as PERFORMANCE_MESSAGES
 
+EXTENSIONS = (b'.sql', b'.pls', b'.plsql', b'.pkb', b'.pks', b'.prc', b'.fnc')
 LIMIT = 2 * 1024 * 1024
 MESSAGES = {
     **PERFORMANCE_MESSAGES,
+    **PLSQL_MESSAGES,
     'OL001': 'Check grouping of AND and OR.',
     'OL002': 'A nullable NOT IN subquery can discard rows.',
     'OL003': 'Check the inclusive midnight cutoff.',
@@ -69,7 +72,7 @@ def review():
             header = next((s for s in text.splitlines() if s.strip()), '')
             delimiter = max(',;\t', key=header.count)
             catalog = parse_rows(csv.reader(io.StringIO(text), delimiter=delimiter, strict=True))
-        if raw.lower().endswith(b'.sql') and (changed is None or raw in changed):
+        if raw.lower().endswith(EXTENSIONS) and (changed is None or raw in changed):
             files.append((raw.decode(), oid))
     if schema and not catalog:
         raise ValueError('Missing or empty CSV schema.')
