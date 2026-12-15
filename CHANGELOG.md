@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a local DBMS_XPLAN viewer with two synthetic examples, collapsible operation trees, per-start row comparisons and changes in operation counts.
+
 - Added a Desktop dependency map with SQL operations, CTE links, possible calls, search and source navigation.
 
 - Added OL017 for SQL inside loops, OL018 for literal zero divisors in SQL and PL/SQL, and OL019 for unreferenced IN parameters.

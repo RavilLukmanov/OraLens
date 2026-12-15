@@ -31,6 +31,24 @@ understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
 Export JSON includes findings, locations, counts and rule codes. It omits
 SQL source but may contain schema and column names. Review before sharing.
 
+## Execution Plans
+
+Open **Execution Plans** from the toolbar without changing the SQL editor. Choose **Load sample plans** for a synthetic comparison. Click a plan card to select its tree. Click an operation with a triangle to collapse or expand its children. The table scrolls horizontally on narrow screens.
+
+In Plan A the BOOKS access starts 40 times with an estimate of one row per start. Actual rows total 800, or 20 times the expected total of 40. Plan B illustrates a hash join. The two examples are invented for learning and do not measure Oracle performance.
+
+### Paste a plan
+
+Expand **DBMS_XPLAN input**. Clear the samples, paste one plain-text operation table in Plan A, optionally paste a second in Plan B, then select **Analyze plans**. Keep the header, lines and indentation intact. Each table needs Id and Operation as its first two columns. Paste only the table and optional plan hash. Omit SQL text, predicate details, bind values and other sensitive content. The local server receives the pasted text. Closing the dialog retains inputs until cleared or the page is reloaded. Plan data is excluded from the SQL review JSON.
+
+### Interpret the report
+
+- Rows or E-Rows is the optimizer estimate. A-Rows and Starts are optional. A / expected divides actual rows by estimated rows times starts. Missing values and zero denominators produce a dash. Zero actual rows with positive expected rows give 0×. Highlights at or above 10× or at or below 0.1× are review prompts.
+- Counts using K, M, G, T or P are approximate decimal multiples. Partial fetches, parallel execution and rounded data can distort comparisons. Check the execution context and ensure equivalent inputs.
+- Full scans and join methods are descriptive. A full scan can be appropriate. Root buffers, actual elapsed time and optimizer cost are displayed separately when supplied. Child timings and buffers are not added together.
+- The A → B comparison counts operation and object pairs, excluding inactive rows marked with a minus. Plan step IDs are local to each plan. Matching counts do not guarantee identical predicates, order or hierarchy. No faster plan is declared.
+- One plan per field, up to 1,000 operations and one million characters. No XML, HTML, screenshots, wrapped rows or multi-plan reports. Lost indentation can force a flat list. The parser does not resolve adaptive branches beyond explicit inactive markers.
+
 ## Dependencies
 
 Select **Dependencies** beside Review. The active tab is analyzed locally on demand, even without a schema. **Open example** adds a new tab containing a synthetic package. The original editor stays intact.

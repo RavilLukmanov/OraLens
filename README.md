@@ -14,6 +14,14 @@ No Oracle client or database connection required.
 
 Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. The action is available on main after the first Desktop release.
 
+## Execution Plans on main
+
+Choose **Execution Plans → Load sample plans** in Desktop. Expand an operation, switch between the two sample plans and inspect changes in access paths and join methods. To use your own data, paste a plain-text DBMS_XPLAN operation table into Plan A and optionally a second one into Plan B.
+
+![Two synthetic execution plans with row estimates and operation counts](assets/plans.jpg)
+
+The [Desktop guide](DESKTOP.md#execution-plans) explains the row ratios and limits. This feature is available from source and is not included in the v0.1.0 download.
+
 ## Dependency Explorer on main
 
 Run Desktop from source. Choose **Dependencies → Open example** to explore a synthetic Oracle package. Follow the flow from DEMO.BOOKS through two CTEs to the reporting routine. Filter by operation or click a reference to select its location in the editor.
