@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Trace direct column aliases through simple CTE chains and inline views in Column sources. See the [example](core/lineage.sql).
+
 - Added OL006–OL008 for direct SELECT columns and table qualifiers in catalog-backed reviews.
 
 - Added a clickable Column sources panel for direct SELECT items when a schema is loaded.

@@ -28,4 +28,4 @@ For a baseline comparison, run the same benchmark module with the previous engin
 
 ## Next change
 
-Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. Extend it to derived column lineage only where the output names and inputs are known. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.
+Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. The lineage pass visits groups in closing order. Derived outputs are mapped only when every item resolves to one physical column. Keep nullability and missing-column checks separate from these mappings. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.

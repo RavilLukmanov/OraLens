@@ -21,12 +21,13 @@ JOIN = set('JOIN INNER OUTER LEFT RIGHT FULL CROSS NATURAL'.split())
 SET_OP = {'UNION', 'MINUS', 'INTERSECT'}
 
 
-def blocks(query):
+def blocks(query, children, closed):
     """Keep nested expressions opaque to their parent and isolate set branches."""
     # Record parents in opening order so outer FROM clauses are complete
     # before resolving a scalar subquery in the projection.
     groups = [([], None)]
     stack = [0]
+    openings = []
     for m in TOKEN.finditer(query):
         word = m[0].upper()
         block, parent = groups[stack[-1]]
@@ -35,10 +36,13 @@ def blocks(query):
             block.append(('()', m.start()))
             stack.append(len(groups))
             groups.append(([], outer))
+            openings.append(m.start())
+            children[m.start()] = groups[-1][0]
         elif word == ')':
             if len(stack) == 1:
                 return
             stack.pop()
+            closed.append(openings.pop())
         elif word in SET_OP:
             stack[-1] = len(groups)
             groups.append(([], parent))
@@ -101,15 +105,101 @@ def projections(block, start, stop):
                 offset = pos
             item.append(word)
             continue
+        label = item[-1] if item else None
         if len(item) >= 2 and item[-2] == 'AS':
             item = item[:-2]
         if len(item) in (2, 4) and NAME.fullmatch(item[-1]):
             item.pop()
         if len(item) == 1 and NAME.fullmatch(item[0]) and item[0] not in ('NULL', 'SYSDATE', 'USER'):
-            yield offset, None, item[0]
+            yield offset, None, item[0], label
         elif len(item) == 3 and item[1] == '.' and all(NAME.fullmatch(x) for x in item[::2]):
-            yield offset, item[0], item[2]
+            yield offset, item[0], item[2], label
         item = []
+
+
+def origins(targets, col, catalog):
+    if not targets or not all(targets):
+        return []
+    hits = []
+    for target in targets:
+        if isinstance(target, dict):
+            if col in target:
+                hits.append(target[col])
+        elif (*target, col) in catalog:
+            hits.append('.'.join((*target, col)))
+    return hits
+
+
+def declarations(root, children):
+    """Index simple top-level WITH headers by their opening parenthesis."""
+    headers = {}
+    i = 1
+    while i < len(root):
+        name = root[i][0]
+        if not NAME.fullmatch(name) or name in headers:
+            return {}
+        i += 1
+        names = []
+        if i < len(root) and root[i][0] == '()':
+            tokens = [w for w, _ in children[root[i][1]]]
+            names = tokens[::2]
+            if (len(tokens) % 2 == 0 or any(w != ',' for w in tokens[1::2])
+                    or not all(NAME.fullmatch(w) for w in names)):
+                return {}
+            i += 1
+        if [w for w, _ in root[i:i+2]] != ['AS', '()']:
+            return {}
+        headers[name] = (root[i+1][1], names)
+        i += 2
+        if i < len(root) and root[i][0] == 'SELECT':
+            return headers
+        if i >= len(root) or root[i][0] != ',':
+            return {}
+        i += 1
+    return {}
+
+
+def trace_sources(groups, children, closed, tables, catalog):
+    """Resolve children before consumers, without recursive traversal."""
+    root = groups[0][0]
+    headers = declarations(root, children) if root and root[0][0] == 'WITH' else {}
+    labels = dict(headers.values())
+    outputs = {}
+    for key in closed + [None]:
+        block = root if key is None else children[key]
+        words = [w for w, _ in block]
+        if 'SELECT' not in words or 'FROM' not in words:
+            continue
+        start, end = words.index('SELECT'), words.index('FROM')
+        for i in range(end, len(block)-1):
+            word, pos = block[i]
+            if word not in ('FROM', 'JOIN') or pos in tables:
+                continue
+            table, opening = block[i+1]
+            if table in headers and words[i+2:i+3] != ['.']:
+                opening = headers[table][0]
+            elif table != '()':
+                continue
+            if opening in outputs:
+                tables[pos] = outputs[opening]
+        if key is None or start or 'NATURAL' in words or 'USING' in words:
+            continue
+        scope = bindings(block, end, tables)
+        count = words[:end].count(',') + 1
+        items = list(projections(block, 1, end))
+        names = labels.get(key, [])
+        if len(items) != count or (names and len(names) != count):
+            continue
+        result = {}
+        for index, (_, alias, col, label) in enumerate(items):
+            name = names[index] if names else label
+            targets = [scope.get(alias)] if alias else scope.values()
+            hits = origins(targets, col, catalog)
+            if col in SPECIAL or len(hits) != 1 or name in result:
+                break
+            result[name] = hits[0]
+        else:
+            outputs[key] = result
 
 
 def column_sources(source, catalog):
@@ -126,7 +216,12 @@ def column_sources(source, catalog):
             if owner in candidates or (not owner and len(candidates) == 1):
                 tables[match.start()] = (owner or next(iter(candidates)), table)
         scopes = []
-        for block, parent in blocks(query):
+        children, closed = {}, []
+        groups = list(blocks(query, children, closed))
+        if (groups and children and not re.search(r'\b(?:UNION|MINUS|INTERSECT)\b', query, re.I)
+                and len(re.findall(r'\bWITH\b', query, re.I)) <= 1):
+            trace_sources(groups, children, closed, tables, catalog)
+        for block, parent in groups:
             scopes.append(({}, parent))
             words = [w for w, _ in block]
             if 'SELECT' not in words or 'FROM' not in words:
@@ -134,14 +229,12 @@ def column_sources(source, catalog):
             start, end = words.index('SELECT'), words.index('FROM')
             scope = bindings(block, end, tables)
             scopes[-1] = (scope, parent)
-            complete = bool(scope) and all(scope.values()) and not {'NATURAL', 'USING'}.intersection(words)
-            for offset, alias, col in projections(block, start + 1, end):
+            complete = bool(scope) and all(isinstance(t, tuple) for t in scope.values()) and not {'NATURAL', 'USING'}.intersection(words)
+            for offset, alias, col, _ in projections(block, start + 1, end):
                 if col in SPECIAL or not col.isascii():
                     continue
                 targets = [lookup(scopes, len(scopes) - 1, alias)] if alias else scope.values()
-                hits = []
-                if targets and all(targets):
-                    hits = ['.'.join((*t, col)) for t in targets if (*t, col) in catalog]
+                hits = origins(targets, col, catalog)
                 issue = None
                 if complete:
                     if len(hits) > 1:

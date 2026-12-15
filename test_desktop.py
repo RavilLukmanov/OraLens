@@ -176,7 +176,7 @@ class ColumnSourceTests(unittest.TestCase):
 
     def test_derived_and_outer(self):
         refs = self.refs('select d.title from (select b.title from books b) d')
-        self.assertEqual([r['target'] for r in refs], [None, 'DEMO.BOOKS.TITLE'])
+        self.assertEqual([r['target'] for r in refs], ['DEMO.BOOKS.TITLE'] * 2)
 
     def test_ambiguous_owner(self):
         from core.aliases import column_sources
@@ -219,3 +219,11 @@ class ColumnSourceTests(unittest.TestCase):
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
         self.assertEqual(len(review(dict(sql=sql))['rules']), 4)
+
+    def test_lineage_example(self):
+        from desktop import review
+        sql = (ROOT / 'core' / 'lineage.sql').read_text()
+        report = review(dict(sql=sql, sample=True))
+        self.assertEqual(report['findings'], [])
+        self.assertEqual([(r['line'], r['target']) for r in report['sources']],
+                         [(n, 'DEMO.BOOKS.TITLE') for n in (2, 5, 7)])

@@ -46,7 +46,11 @@ AUTHOR_ID is ambiguous because both tables contain it. Qualify it as b.author_id
 
 This view maps direct SELECT items against the loaded snapshot. It supports simple joins,
 nested SELECTs, set branches and qualified outer references in simple scalar subqueries.
-Unknown sources, CTE outputs and derived columns can remain unresolved. Expressions,
+Open core/lineage.sql with the sample schema. All three references trace to DEMO.BOOKS.TITLE.
+Simple top-level CTE chains, explicit CTE column lists and inline views preserve direct aliases.
+If any output is computed, duplicated or unknown, the entire derived mapping is skipped.
+Set operations and nested WITH declarations are excluded from this tracing pass.
+OL006–OL008 remain limited to blocks with physical sources. Expressions,
 wildcards and quoted names are outside this first version. A partial catalog can affect
 the mapping. The separate [validation example](core/column_validation.sql) produces OL006, OL007 and OL008 with the sample schema. Column source rows are informational and excluded from Export JSON.
 The panel displays up to 500 references.

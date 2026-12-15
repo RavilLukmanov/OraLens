@@ -624,7 +624,7 @@ function show(data){
  if(data.columns){
   const panel=el('details',''),refs=data.sources||[]
   panel.append(el('summary','Column sources · '+refs.length+(data.sources_truncated?'+':'')))
-  panel.append(el('p','Direct SELECT columns only. Uses the loaded schema. Click a reference to locate it.','note'))
+  panel.append(el('p','Direct columns include supported CTEs and inline views. Click a reference to locate it.','note'))
   if(!refs.length)panel.append(el('div','No supported column references.'))
   for(const r of refs){
    const link=el('button','Ln '+r.line+' · '+r.reference+' → '+(r.target||r.status))
