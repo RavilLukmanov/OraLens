@@ -1,4 +1,4 @@
-# Building OraLens 0.1.0
+# Building OraLens
 
 Start in a clean source checkout with Python 3.13 in a fresh virtual environment. Use the same architecture as the desired target.
 
@@ -18,3 +18,6 @@ The build extracts the generated ZIP into a temporary directory, starts the pack
 Compare the downloaded file with the published SHA256SUMS.txt using `shasum -a 256 <archive>` on macOS or `Get-FileHash <archive> -Algorithm SHA256` in PowerShell.
 
 To regenerate screenshots, install Chrome and `playwright==1.51.0` in a separate environment and run `python -m tools.screenshots`. Only the synthetic sample catalog is used.
+
+
+Archive names include VERSION. Push builds never publish. To publish, review the changelog, set VERSION to a stable X.Y.Z and update the heading in RELEASE.md to `# OraLens X.Y.Z` with matching notes. After checks pass, run Package OraLens manually on main with the same version. Both packaged self-tests must pass. Development versions are rejected by the publish step.

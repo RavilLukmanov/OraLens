@@ -1,8 +1,14 @@
-name: Package OraLens 0.1.0
+name: Package OraLens
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version matching VERSION (without v)
+        required: true
+        type: string
   push:
-    branches: [main, 'release/0.1.*']
-    paths: ['.github/workflows/package.yml', 'packaging/**', 'RELEASE.md']
+    branches: [main, 'release/**']
+    paths: ['VERSION', '.github/workflows/package.yml', 'packaging/**', 'RELEASE.md']
 permissions:
   contents: read
 jobs:
@@ -35,7 +41,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release OraLens 0.1.0 ')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -49,10 +55,16 @@ jobs:
           merge-multiple: true
       - name: Publish both verified archives together
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test -s OraLens-0.1.0-macOS-arm64.zip
-          test -s OraLens-0.1.0-Windows-x64.zip
-          sha256sum OraLens-*.zip > SHA256SUMS.txt
-          gh release create v0.1.0 --target "$GITHUB_SHA" --title "OraLens 0.1.0" --notes-file RELEASE.md OraLens-*.zip SHA256SUMS.txt
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$RELEASE_VERSION" = "$(cat VERSION)"
+          grep -Fxq "# OraLens $RELEASE_VERSION" RELEASE.md
+          mac="OraLens-$RELEASE_VERSION-macOS-arm64.zip"
+          win="OraLens-$RELEASE_VERSION-Windows-x64.zip"
+          test -s "$mac"
+          test -s "$win"
+          sha256sum "$mac" "$win" > SHA256SUMS.txt
+          gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OraLens $RELEASE_VERSION" --notes-file RELEASE.md "$mac" "$win" SHA256SUMS.txt

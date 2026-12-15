@@ -1,10 +1,15 @@
 """Run from the root of a clean checkout on the target OS."""
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+
+version = Path('VERSION').read_text(encoding='ascii').strip()
+if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-dev)?', version):
+    sys.exit('Invalid VERSION')
 
 target = sys.argv[1]
 supported = {'macOS-arm64': ('Darwin', 'arm64'), 'Windows-x64': ('Windows', 'amd64')}
@@ -19,7 +24,7 @@ run([sys.executable, '-m', 'PyInstaller', '--clean', '--noconfirm',
 folder = Path('dist/OraLens')
 for name in ['LICENSE', 'DESKTOP.md', 'RELEASE.md']:
     shutil.copy(name, folder)
-archive = Path('OraLens-0.1.0-' + target + '.zip').resolve()
+archive = Path(f'OraLens-{version}-' + target + '.zip').resolve()
 with tempfile.TemporaryDirectory() as tmp:
     if sys.platform == 'darwin':
         run(['ditto', '-c', '-k', '--keepParent', folder, archive])

@@ -149,3 +149,10 @@ Oracle alternative quotes and PL/SQL are unsupported. Lexical errors or
 alternative quotes anywhere in the tab can block range detection. No partial
 edits are applied on failure. Token verification is not syntax validation.
 Maximum input size is 250,000 characters per tab.
+
+
+## File handling and large reviews
+
+Open SQL accepts UTF-8 with or without a BOM. Convert legacy files to UTF-8 first. Invalid UTF-8 and NUL bytes are rejected. Save copy preserves the original bytes for untouched files. Edited files retain the BOM setting and use the first detected line ending. Reviews display up to 100 findings per page. Export JSON includes every page.
+
+XLSX import rejects archives declaring more than 64 MiB of expanded content across entries. This limit does not bound total memory use.

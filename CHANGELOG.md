@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed OL005 identifier boundaries, missing dependencies after JOIN conditions and misleading previews of interrupted plan tables.
+- Added UTF-8 file checks, paginated findings, an expanded XLSX size limit and versioned preview archives. Publishing requires a manual workflow run.
+
 - Added a local DBMS_XPLAN viewer with two synthetic examples, collapsible operation trees, per-start row comparisons and changes in operation counts.
 
 - Added a Desktop dependency map with SQL operations, CTE links, possible calls, search and source navigation.

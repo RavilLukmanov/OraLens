@@ -8,7 +8,7 @@ No Oracle client or database connection required.
 
 [Desktop guide](DESKTOP.md) · [Rule reference](core/README.md) · [Sample SQL](core/demo.sql)
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Development checks](PREFLIGHT.md)
 
 ## Review SQL in pull requests
 
