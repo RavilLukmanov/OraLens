@@ -12,7 +12,7 @@ def capture():
         page = browser.new_page(viewport={'width': 1440, 'height': 920})
 
         def save(name):
-            page.screenshot(path=ROOT / 'assets' / (name + '.jpg'), quality=88)
+            page.screenshot(path=ROOT / 'assets' / (name + '.jpg'), type='jpeg', quality=88)
 
         page.goto('http://' + server.address + '/' + TOKEN)
         page.wait_for_selector('#items .issue')
@@ -29,7 +29,7 @@ def capture():
         page.fill('#sql', (ROOT / 'core/lineage.sql').read_text())
         page.click('#run')
         page.get_by_text('Column sources', exact=False).click()
-        page.get_by_text('V.CAPTION', exact=False).last.wait_for()
+        page.locator('details button').filter(has_text='V.CAPTION').wait_for()
         save('lineage')
         browser.close()
         server.shutdown()
