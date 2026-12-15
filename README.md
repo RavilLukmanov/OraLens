@@ -14,6 +14,10 @@ No Oracle client or database connection required.
 
 Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. The action is available on main after the first Desktop release.
 
+## PL/SQL review on main
+
+Open [plsql_review.sql](core/plsql_review.sql) in Desktop or run `python3 core/oralens.py core/plsql_review.sql`. The example demonstrates a local variable with no references, a commit inside a loop and a silent exception handler. No schema is needed. The v0.1.0 packages predate these rules.
+
 ## Performance review on main
 
 Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization. Use the source checkout for these rules. The 0.1.0 packages contain the original eight rules.
@@ -106,6 +110,9 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL011 | Leading LIKE wildcard | [Performance review](core/performance.sql) |
 | OL012 | Cartesian product | [Performance review](core/performance.sql) |
 | OL013 | DISTINCT on an ungrouped aggregate | [Performance review](core/performance.sql) |
+| OL014 | Is the local variable referenced? | [PL/SQL](core/plsql_review.sql) |
+| OL015 | Does WHEN OTHERS silently discard errors? | [PL/SQL](core/plsql_review.sql) |
+| OL016 | Is a commit inside a loop intentional? | [PL/SQL](core/plsql_review.sql) |
 
 ## Use the command line
 
@@ -116,7 +123,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Eight rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Eleven rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 

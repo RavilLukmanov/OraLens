@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added PL/SQL checks for unreferenced scalar locals (OL014), silent catch-all handlers (OL015) and explicit commits inside loops (OL016). The Action now includes common PL/SQL file extensions.
+
 - Added five plan-review hints (OL009–OL013) to Core, Desktop and the GitHub Action. Only OL010 needs a schema.
 
 - Added the [OraLens GitHub Action](ACTION.md) for changed SQL files, optional CSV metadata, annotations and strict mode.

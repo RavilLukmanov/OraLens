@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL013 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL016 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -164,3 +164,19 @@ These checks apply to flat SELECT statements. Nested SELECTs, CTEs and set opera
 | OL013 | SELECT DISTINCT with one COUNT, SUM, AVG, MIN or MAX and no GROUP BY | Check the outer DISTINCT. DISTINCT inside COUNT is a different operation. |
 
 All five are review suggestions. OraLens has no execution statistics, index inventory or Oracle session. Compare results and actual plans in your own environment. Strict CI counts these hints as findings.
+
+## OL014–OL016 · PL/SQL review
+
+Run `python3 core/oralens.py core/plsql_review.sql`. The demo is synthetic. OraLens reads the source without executing it or connecting to Oracle.
+
+| Position | Rule | Review question |
+| --- | --- | --- |
+| 2:5 | OL014 | Is the scalar local needed? Inspect initializer side effects before removing its declaration. |
+| 7:9 | OL016 | Should each iteration commit independently? Check partial completion and restart requirements before changing transaction boundaries. |
+| 10:5 | OL015 | Should this catch-all handler discard every exception? Check how failures reach the caller. |
+
+The scanner tracks completed DECLARE and BEGIN blocks, local routines, CASE and LOOP boundaries. A local routine starts with its own loop depth. A nested anonymous block inherits the surrounding loop. Comments and string contents do not trigger rules.
+
+OL014 checks unquoted locals declared with common built-in scalar types. An assignment counts as a reference. A nested declaration or routine parameter can hide an outer name. Matching identifiers in SQL can hide an unused variable. Parameters themselves, package globals, constants, custom types, %TYPE and %ROWTYPE declarations are outside this rule.
+
+OL015 requires exactly WHEN OTHERS THEN NULL followed by the end of the block. OL016 reports explicit commits in a loop, including those in conditional branches. It does not infer commits inside called routines or suggest moving a commit automatically. These are lexical checks. Dynamic SQL, conditional compilation and full control flow are outside their scope.

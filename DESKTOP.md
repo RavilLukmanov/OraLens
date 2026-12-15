@@ -31,9 +31,13 @@ understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
 Export JSON includes findings, locations, counts and rule codes. It omits
 SQL source but may contain schema and column names. Review before sharing.
 
+## PL/SQL on main
+
+Choose **Open SQL**, open [plsql_review.sql](core/plsql_review.sql), then click **Analyze SQL**. The report should show three findings in an anonymous block. Click OL016 to jump to the commit on line 7. A schema is optional. All three checks also run in the CLI and GitHub Action.
+
 ## Performance checks on main
 
-Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 13 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect eight active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
+Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 16 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect eleven active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
 
 ## Column sources
 
