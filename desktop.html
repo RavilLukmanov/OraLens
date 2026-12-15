@@ -742,7 +742,7 @@ function planResult(data){
   const p=data[key];if(!p)continue
   const root=p.rows[0],card=el('button','','planCard')
   card.append(el('b','Plan '+key.toUpperCase()+(p.hash?' · '+p.hash:'')),
-    el('span',p.rows.length+' operations · '+p.scans+' full scans · '+p.joins+' joins'),
+    el('span','Operations '+p.rows.length+' · Full scans '+p.scans+' · Joins '+p.joins),
     el('small','Root buffers '+(root.buffers||'—')+' · A-Time '+(root.elapsed||'—')+' · Cost '+(root.cost||'—')))
   card.onclick=()=>{
    for(const option of cards.children)option.setAttribute('aria-pressed',String(card===option))

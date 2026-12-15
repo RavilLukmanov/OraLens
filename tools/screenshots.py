@@ -50,6 +50,8 @@ def capture():
         page.click('#planOpen')
         page.click('#planDemo')
         page.wait_for_selector('#planReport .gap')
+        assert '00:00:00.12' in page.locator('.planCard').first.inner_text()
+        assert '180 (1)' in page.locator('.planGrid').first.inner_text()
         save('plans')
         page.click('#planReport [data-step="1"]')
         assert page.locator('#planReport .planGrid').first.locator('tbody tr').count() == 2

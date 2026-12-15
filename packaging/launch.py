@@ -10,7 +10,8 @@ if __name__ == '__main__':
         assert [x['code'] for x in result['findings']] == ['OL002']
         assert len(result['rules']) == 19
         examples = review(dict(action='plans', sample=True))
-        assert review(dict(action='plans', **examples))['changes']
+        plans = review(dict(action='plans', **examples))
+        assert plans['changes'] and plans['a']['rows'][1]['ratio'] == 20
         print('OraLens smoke test passed')
     else:
         serve()
