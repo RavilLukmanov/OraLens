@@ -1,0 +1,173 @@
+"""Conservative checks on individual conjunctions of the boolean tree."""
+from dataclasses import dataclass, field
+from decimal import Decimal
+import re
+
+MESSAGES = {
+    'OL022': 'Conflicting conditions. For a stable value and exact numeric comparisons, this branch cannot be TRUE. Check the bounds and NULL requirements.',
+    'OL023': 'Repeated or redundant condition. A constraint in the same AND branch already implies another. Check the intended filter before simplifying.',
+    'OL024': 'A scalar NOT IN list contains NULL. The predicate cannot be TRUE. Check whether NULL should be excluded from the list or handled separately.',
+}
+NAME = re.compile(r'[A-Z][A-Z0-9_$#]*')
+NUMBER = re.compile(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)')
+REVERSE = {'=': '=', '<>': '<>', '!=': '<>', '>': '<', '<': '>', '>=': '<=', '<=': '>='}
+
+
+def unwrap(node):
+    while node.kind == 'GROUP' and node.children:
+        node = node.children[0]
+    return node
+
+
+def parts(node):
+    node = unwrap(node)
+    return node.children if node.kind == 'VALUE' and node.children else (node,)
+
+
+def column(node):
+    tokens = parts(node)
+    if len(tokens) not in (1, 3) or (len(tokens) == 3 and tokens[1].kind != '.'):
+        return None
+    if any(t.children or not NAME.fullmatch(t.kind) for t in tokens[::2]):
+        return None
+    if tokens[-1].kind in ('NULL', 'NEXTVAL', 'CURRVAL', 'SYSDATE', 'SYSTIMESTAMP', 'CASE', 'QUERY', 'GROUP'):
+        return None
+    return ''.join(t.kind for t in tokens)
+
+
+def number(node):
+    tokens = parts(node)
+    if len(tokens) > 4 or any(t.children or len(t.kind) > 38 for t in tokens):
+        return None
+    value = ''.join(t.kind for t in tokens)
+    if len(value) <= 38 and NUMBER.fullmatch(value):
+        return Decimal(value)
+    return None
+
+
+def null_member(node):
+    """Only direct scalar members count. A NULL inside a function is opaque."""
+    if node.kind != 'GROUP' or not node.children:
+        return None
+    body = node.children[0]
+    seq = body.children if body.kind == 'VALUE' else (body,)
+    for i, item in enumerate(seq):
+        if (unwrap(item).kind == 'NULL' and (not i or seq[i-1].kind == ',')
+                and (i+1 == len(seq) or seq[i+1].kind == ',')):
+            return unwrap(item).offset
+    return None
+
+
+@dataclass
+class Limits:
+    null: bool = False
+    present: bool = False
+    low: tuple = ()
+    high: tuple = ()
+    excluded: set = field(default_factory=set)
+    failed: bool = False
+    reported: bool = False
+    simple_low: bool = False
+    simple_high: bool = False
+
+    def add(self, op, value, paired):
+        if self.failed:
+            return None
+        redundant = False
+        if op == 'IS':
+            redundant = self.null
+            self.null = True
+        elif op == 'IS NOT':
+            redundant = self.present
+            self.present = True
+        else:
+            self.present = True
+            if op == '<>':
+                redundant = value in self.excluded
+                self.excluded.add(value)
+            if op in ('=', '>', '>='):
+                bound = (value, op == '>')
+                redundant = self.simple_low or (self.low >= bound and op != '=')
+                self.low = max(self.low, bound)
+                self.simple_low |= not paired
+            if op in ('=', '<', '<='):
+                bound = (value.copy_negate(), op == '<')
+                redundant |= self.simple_high or (self.high >= bound and op != '=')
+                self.high = max(self.high, bound)
+                self.simple_high |= not paired
+        self.failed = self.null and self.present
+        if self.low and self.high:
+            lo, left_open = self.low
+            neg_hi, right_open = self.high
+            hi = neg_hi.copy_negate()
+            if lo > hi or (lo == hi and (left_open or right_open or lo in self.excluded)):
+                self.failed = True
+        if self.failed:
+            return 'OL022'
+        return 'OL023' if redundant else None
+
+
+def check(node, states):
+    op = node.kind
+    if op == 'NOT' and node.children:
+        member = unwrap(node.children[0])
+        if member.kind != 'IN' or len(member.children) != 2:
+            return
+        left, right = member.children
+        if column(left):
+            offset = null_member(right)
+            if offset is not None:
+                yield 'OL024', offset
+        return
+    if not node.children or (op not in REVERSE and op not in ('IS', 'IS NOT', 'BETWEEN')):
+        return
+    left, right = node.children[:2]
+    name = column(left)
+    if op in ('IS', 'IS NOT'):
+        if unwrap(right).kind != 'NULL':
+            return
+        tests = [(op, None)]
+    elif op == 'BETWEEN':
+        tests = [('>=', number(right)), ('<=', number(node.children[2]))]
+        if any(value is None for _, value in tests):
+            return
+    else:
+        if not name:
+            name, left, right = column(right), right, left
+            op = REVERSE[op]
+        value = number(right)
+        if value is None:
+            return
+        tests = [('<>' if op == '!=' else op, value)]
+    if not name:
+        return
+    if name not in states:
+        states[name] = Limits()
+    # A tighter endpoint alone does not make an entire BETWEEN redundant.
+    state = states[name]
+    implied = False
+    if op == 'BETWEEN':
+        implied = (state.low and state.high and state.low[0] >= tests[0][1]
+                   and state.high[0].copy_negate() <= tests[1][1])
+    codes = [state.add(operator, value, op == 'BETWEEN') for operator, value in tests]
+    if 'OL022' in codes:
+        yield 'OL022', node.offset
+    elif not state.reported and (implied or (op != 'BETWEEN' and 'OL023' in codes)):
+        state.reported = True
+        yield 'OL023', node.offset
+
+
+def issues(root):
+    """Visit each branch independently. Do not distribute AND across OR."""
+    root = unwrap(root)
+    if root.kind not in ('AND', 'OR', 'NOT', 'BETWEEN'):
+        return
+    pending = [(root, {})]
+    while pending:
+        node, states = pending.pop()
+        node = unwrap(node)
+        if node.kind in ('AND', 'OR'):
+            for child in reversed(node.children):
+                pending.append((child, states if node.kind == 'AND' else {}))
+        else:
+            yield from check(node, states)

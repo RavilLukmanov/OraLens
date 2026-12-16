@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'core'))
+from constraints import MESSAGES as CONSTRAINT_MESSAGES
 from metadata import parse_rows
 from oralens import analyze
 from plsql import MESSAGES as PLSQL_MESSAGES
@@ -18,6 +19,7 @@ LIMIT = 2 * 1024 * 1024
 MESSAGES = {
     **PERFORMANCE_MESSAGES,
     **PLSQL_MESSAGES,
+    **CONSTRAINT_MESSAGES,
     'OL001': 'Check grouping of AND and OR.',
     'OL002': 'A nullable NOT IN subquery can discard rows.',
     'OL003': 'Check the inclusive midnight cutoff.',

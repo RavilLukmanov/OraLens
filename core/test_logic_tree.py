@@ -70,4 +70,6 @@ class LogicTree(unittest.TestCase):
     def test_deep_and_wide(self):
         sql = 'select 1 from t where ' + '(' * 2000 + 'a or b and c' + ')' * 2000
         self.assertEqual([x.code for x in analyze(sql)], ['OL001'])
-        self.assertFalse(analyze('select 1 from t where ' + ' and '.join(['x=1'] * 3000)))
+        repeated = analyze('select 1 from t where ' + ' and '.join(['x=1'] * 3000))
+        self.assertEqual([x.code for x in repeated], ['OL023'])
+        self.assertFalse(analyze('select 1 from t where ' + ' and '.join(f'x{i}=1' for i in range(3000))))

@@ -11,9 +11,9 @@ from datetime import date
 import csv
 import re
 if __package__:
-    from . import logic_tree, oracle_lexer
+    from . import constraints, logic_tree, oracle_lexer
 else:
-    import logic_tree, oracle_lexer
+    import constraints, logic_tree, oracle_lexer
 from pathlib import Path
 from typing import NamedTuple
 
@@ -243,7 +243,7 @@ def analyze(sql: str, catalog=None):
     return analyze_source(Source(sql), catalog)
 
 
-RULES = ('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES) + tuple(plsql.MESSAGES)
+RULES = ('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES) + tuple(plsql.MESSAGES) + tuple(constraints.MESSAGES)
 BASIC_RULES = tuple(code for code in RULES if code not in ('OL002', 'OL006', 'OL007', 'OL008', 'OL010'))
 COLUMN_MESSAGES = {
     'OL006': '{} was not found in the loaded columns for this source. Verify the spelling and catalog coverage.',
@@ -255,7 +255,9 @@ COLUMN_MESSAGES = {
 def analyze_source(source, catalog=None, references=None):
     findings = []
     for code, offset, test in logic_tree.issues(source.masked):
-        if code == 'OL001':
+        if code in constraints.MESSAGES:
+            message = constraints.MESSAGES[code]
+        elif code == 'OL001':
             message = ('AND binds more tightly than OR. Check which filters '
                        'apply to each branch and group them explicitly.')
         else:

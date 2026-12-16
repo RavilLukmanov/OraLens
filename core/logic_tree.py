@@ -2,8 +2,10 @@
 from typing import NamedTuple
 
 if __package__:
+    from . import constraints
     from .oracle_lexer import MASKED
 else:
+    import constraints
     from oracle_lexer import MASKED
 
 
@@ -161,6 +163,8 @@ def direct_null(node):
 def issues(masked):
     """Report one mixed-operator site per explicit group and direct NULL comparisons."""
     for condition in conditions(masked):
+        for code, offset in constraints.issues(condition.root):
+            yield code, offset, None
         groups = [condition.root]
         while groups:
             pending = [groups.pop()]

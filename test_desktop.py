@@ -219,16 +219,22 @@ class ColumnSourceTests(unittest.TestCase):
         report = review(dict(sql=sql))
         self.assertEqual([f['code'] for f in report['findings']], ['OL020', 'OL021'])
 
+    def test_constraints(self):
+        from desktop import review
+        sql = "select 1 from t where x=1 and x=2 and y>2 and y>1 and z not in (1,null)"
+        report = review(dict(sql=sql))
+        self.assertEqual([x['code'] for x in report['findings']], ['OL022', 'OL023', 'OL024'])
+
     def test_validation_beyond_panel_limit(self):
         from desktop import review
         sql = 'select title from books;\n' * 500 + 'select b.typo from books b'
         report = review(dict(sql=sql, sample=True))
-        self.assertEqual(len(report['rules']), 21)
+        self.assertEqual(len(report['rules']), 24)
         self.assertEqual(report['findings'][0]['line'], 501)
         self.assertEqual(report['findings'][0]['code'], 'OL006')
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
-        self.assertEqual(len(review(dict(sql=sql))['rules']), 16)
+        self.assertEqual(len(review(dict(sql=sql))['rules']), 19)
 
     def test_lineage_example(self):
         from desktop import review

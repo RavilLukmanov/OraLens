@@ -2,7 +2,7 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. The current source includes 21 SQL and PL/SQL checks. Sixteen run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
+Review Oracle SQL locally before running it. The current source includes 24 SQL and PL/SQL checks. Nineteen run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
 
 No Oracle client or database connection required.
 
@@ -58,7 +58,7 @@ On Windows, use `py -3` in place of `python3`. If the browser does not open, cop
 
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
 
-The screenshot below shows the 0.1.0 interface. Current source runs 16 of 21 rules without a schema.
+The screenshot below shows the 0.1.0 interface. Current source runs 19 of 24 rules without a schema.
 
 ![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
 
@@ -136,6 +136,9 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL019 | Is an input parameter referenced? | [Routine](core/plsql_loop.sql) |
 | OL020 | Could a grouped or combined SELECT INTO return multiple rows? | [Procedure](core/plsql_dynamic.sql) |
 | OL021 | Does EXECUTE IMMEDIATE concatenate SQL text? | [Procedure](core/plsql_dynamic.sql) |
+| OL022 | Can the constraints on one column hold together? | [Conditions](core/constraints.sql) |
+| OL023 | Is a condition repeated or implied by another? | [Conditions](core/constraints.sql) |
+| OL024 | Does a scalar NOT IN list contain NULL? | [Conditions](core/constraints.sql) |
 
 ## Use the command line
 
@@ -148,7 +151,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Sixteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Nineteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 
@@ -159,9 +162,9 @@ Sixteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column de
 
 ## Run the tests
 
-Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 200 pairs covering all 21 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 230 pairs covering all 24 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
 
-There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
+There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases and 60 constraint cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 
 The **OraLens tests** workflow runs on pushes and pull requests. For pushes to `main` and `release/**`, **Package OraLens** calls the same tests before building archives. It checks Python 3.13 with XLSX support on Linux, macOS and Windows, plus Python 3.9 without optional packages on Linux. See **Actions** for individual results.
 

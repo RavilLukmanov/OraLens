@@ -292,7 +292,8 @@ const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cuto
  OL012:'Cartesian product',OL013:'DISTINCT on single aggregate',
  OL014:'Unreferenced local variable',OL015:'Silent WHEN OTHERS handler',OL016:'COMMIT inside loop',
  OL017:'SQL inside loop',OL018:'Literal zero divisor',OL019:'Unreferenced input parameter',
- OL020:'Potential multi-row SELECT INTO',OL021:'Concatenated dynamic SQL'}
+ OL020:'Potential multi-row SELECT INTO',OL021:'Concatenated dynamic SQL',
+ OL022:'Conflicting conditions',OL023:'Redundant condition',OL024:'NULL in NOT IN list'}
 let version=0,catalog=null,active,docs=[],size=14,serial=0
 function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
 function tabs(){
@@ -344,7 +345,7 @@ function reset(){
  $('findingPages').hidden=true
  clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
- $('status').textContent=catalog?'Schema loaded · 21 rules available':'16 rules available · Import Data enables OL002, OL006–OL008 and OL010'
+ $('status').textContent=catalog?'Schema loaded · 24 rules available':'19 rules available · Import Data enables OL002, OL006–OL008 and OL010'
 }
 function layout(){
  paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'
@@ -977,7 +978,7 @@ function showFindings(start){
  $('findingForward').disabled=start+pageSize>=data.findings.length
  items.textContent=data.findings.length?'':'No matches for the active rules.'
  for(const f of data.findings.slice(start,start+pageSize)){
-  const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013','OL014','OL016','OL017','OL019','OL020','OL021'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
+  const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013','OL014','OL016','OL017','OL019','OL020','OL021','OL023'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
   btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
   btn.onclick=()=>jump(f.line,f.column);items.append(btn)
  }

@@ -106,8 +106,31 @@ def procedural():
             yield rule, wrap.format(hit), wrap.format(clean)
 
 
+def constraints():
+    pairs = (
+        (22, 'x=1 and x=2', 'x=1 or x=2'),
+        (22, 'x=1 and x<>1', 'x=1 and x<>2'),
+        (22, 'x>5 and x<=5', 'x>=5 and x<=5'),
+        (22, 'x<0 and 0<=x', 'x<0 and -1<=x'),
+        (22, 'x is null and x=0', 'x is null or x=0'),
+        (22, 'x is not null and x is null', 'x is not null or x is null'),
+        (22, 'x between 8 and 2', 'x between 2 and 8'),
+        (22, 'x between 1 and 5 and x>6', 'x between 1 and 5 and y>6'),
+        (22, 'x>=3 and x<=3 and x!=3', 'x>=3 and x<=4 and x!=3'),
+        (23, 'x=1 and x=1', 'x=1 and y=1'),
+        (23, 'x>10 and x>=5', 'x>10 and x<=20'),
+        (23, 'x<1 and x<=2', 'x<1 and y<=2'),
+        (23, 'x is null and x is null', 'x is null and y is null'),
+        (24, 'x not in (1,null,3)', 'x not in (1,2,3)'),
+        (24, 'x not in (null)', 'x in (null)'),
+    )
+    for base in ('select 1 from t where {}', 'select case when {} then 1 end from t'):
+        for code, hit, clean in pairs:
+            yield code, base.format(hit), base.format(clean)
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

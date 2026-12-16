@@ -44,6 +44,8 @@ Run `python3 core/test_corpus.py` and `python3 -m unittest discover -s core` aft
 
 [logic_tree.py](core/logic_tree.py) consumes the shared masked token stream and yields a separate tree per supported condition. Predicate nodes keep source offsets. Comparison, BETWEEN, IN and EXISTS bind before NOT, then AND, then OR. Parentheses are explicit nodes. CASE arms and inner queries yield independent conditions. The parser and rule traversal use explicit stacks so deeply nested filters do not require recursive Python calls.
 
-OL001 walks each group in source order. OL005 checks direct NULL operands of equality and inequality predicates. Scalar calculations, function semantics and list contents are opaque. The tree does not evaluate conditions, rewrite SQL or prove contradictions. OL004 still uses its own conservative outer join check.
+OL001 walks each group in source order. OL005 checks direct NULL operands of equality and inequality predicates. Scalar calculations, function semantics and list contents are opaque. The tree preserves predicate boundaries and does not execute or rewrite SQL. OL004 still uses its own conservative outer join check.
 
 Run `python3 -m unittest discover -s core -p test_logic_tree.py` for precedence, clause isolation, positions and depth tests.
+
+[Constraint checks](core/constraints.py) traverse the boolean tree iteratively. AND shares limits by qualified name. OR starts independent branches without expansion. Decimal endpoints record strictness. NULL requirements and excluded values are tracked separately. OL022–OL024 use fixed messages so CI annotations omit SQL text. See the [limits and examples](core/README.md).

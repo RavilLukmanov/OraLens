@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL022 for conflicting predicates, OL023 for redundant filters and OL024 for scalar NOT IN lists containing NULL. Added 60 synthetic cases and 324 numeric comparison pairs.
+
 - Moved OL001 and OL005 to a boolean expression tree. Mixed AND and OR checks now include JOIN ON, HAVING and PL/SQL IF or ELSIF. Direct NULL comparisons in searched CASE conditions are also reviewed.
 
 - Shared Oracle lexical handling across review, dependencies and formatting. OL006–OL008 and column lineage now use a partial SELECT tree with separate syntax and scope links.

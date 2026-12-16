@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL021 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL024 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -208,3 +208,17 @@ Review [the example procedure](plsql_dynamic.sql) without executing it. Expect O
 - OL021 marks concatenation in the SQL expression of EXECUTE IMMEDIATE. Use binds for values and check dynamic identifiers against an allowlist. Concatenation inside a string literal or a USING argument is ignored. The check does not trace previously assembled strings or prove that input is unsafe.
 
 Both checks require a completed PL/SQL block. They are review prompts and do not compile or run the input.
+
+## OL022–OL024 · Conflicting and redundant conditions
+
+Run `python3 core/oralens.py core/constraints.sql` without a schema. The three statements produce one finding each.
+
+| Rule | Location | Reason |
+| --- | --- | --- |
+| OL022 | 3:33 | No value can be both greater than 100 and at most 100. |
+| OL023 | 7:33 | A value greater than 100 already exceeds 50. |
+| OL024 | 11:29 | A scalar NOT IN comparison against a list containing NULL returns FALSE or UNKNOWN. |
+
+OL022 and OL023 compare stable unquoted names within one AND branch. They handle direct decimal literals up to 38 characters, reversed comparisons, BETWEEN and explicit NULL tests. They assume exact numeric comparison. Check implicit conversions, floating-point rounding and the actual type before editing. A warning on a branch does not mean the entire query returns no rows. The reported position marks where the relationship became apparent. Either predicate could be the one to change.
+
+The checks keep OR alternatives, nested query conditions and CASE arms separate. They skip general negations, functions, bind values and string comparisons. Redundancy is reported at most once per name per branch. Overlapping ranges may require both predicates. OL024 covers explicit scalar NULL list members. OL002 separately reviews nullable columns in subqueries using metadata. Neither check rewrites SQL.

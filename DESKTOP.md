@@ -160,3 +160,7 @@ XLSX import rejects archives declaring more than 64 MiB of expanded content acro
 The first worksheet can contain up to 200,001 rows including the header, 128 columns and 2,000,000 cells. Export a smaller range as CSV if a formatted sheet exceeds these limits.
 
 Open the full launch link from the terminal. The editor clears the fragment and keeps the key in tab session storage for reloads. If storage is blocked, reopen the terminal link after a reload.
+
+## Review conflicting conditions
+
+Use **Open SQL** to load [constraints.sql](core/constraints.sql) and click **Analyze SQL**. No schema is needed. Click OL022, OL023 and OL024 to inspect lines 3, 7 and 11. Change the first upper bound to 150, remove the weaker second filter and remove NULL from the last list. Analyze again to clear all three findings.

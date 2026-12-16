@@ -89,6 +89,15 @@ class ReviewCI(unittest.TestCase):
         log = self.check_run(0)
         self.assertEqual(log.count('OL014'), 6)
 
+    def test_constraint_annotations(self):
+        sql = 'select 1 from t where private_id=1 and private_id=2 and y>2 and y>1 and z not in (1,null)'
+        (self.root / 'sample.sql').write_text(sql)
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        for code in ('OL022', 'OL023', 'OL024'):
+            self.assertIn(code, log)
+        self.assertNotIn('private_id', log)
+
     def test_procedure_annotations(self):
         source = (SCRIPT.parents[1] / 'core' / 'plsql_loop.sql').read_text()
         (self.root / 'a,%.SQL').write_text(source)
