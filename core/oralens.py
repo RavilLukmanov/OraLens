@@ -182,6 +182,8 @@ def calendar_day(expr):
 def midnight_ranges(source):
     """Flag simple inclusive ranges ending at midnight."""
     masked = source.dates
+    if "'" not in masked:
+        return
     for match in DATE_RANGE.finditer(masked):
         if match[0].split()[0].upper() == 'NOT':
             continue
