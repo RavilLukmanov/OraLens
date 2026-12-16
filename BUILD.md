@@ -8,6 +8,14 @@ python -m unittest discover -s core
 python -m unittest test_desktop
 ```
 
+## Automated checks
+
+Package OraLens runs the shared test matrix on pushes to main and `release/**` and on manual dispatch. Every Excel-enabled job runs the launcher self-test from source. Both builds wait for the full matrix to pass. Each extracted archive then runs the self-test again. A failure at either stage blocks publication.
+
+For existing branches, pushes that leave the application, bundled files, packaging scripts and workflow definitions unchanged skip both builds. A new release branch or unavailable comparison base triggers a build after tests pass. Other branches run the test workflow directly.
+
+## Local builds
+
 Run one of these commands on the corresponding host.
 
 - Apple silicon macOS — `python packaging/build.py macOS-arm64`

@@ -8,11 +8,36 @@ on:
         type: string
   push:
     branches: [main, 'release/**']
-    paths: ['desktop.py', 'desktop.html', 'core/**', 'VERSION', '.github/workflows/package.yml', 'packaging/**', 'RELEASE.md']
 permissions:
   contents: read
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.scope.outputs.package }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Build on manual dispatch, a new branch or missing base history.
+          package=true
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- desktop.py desktop.html core packaging VERSION LICENSE DESKTOP.md RELEASE.md .github/workflows/{tests,package}.yml; then
+              package=false
+            fi
+          fi
+          echo "package=$package" >> "$GITHUB_OUTPUT"
   build:
+    needs: [tests, changes]
+    if: needs.changes.outputs.package == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -31,8 +56,6 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install pyinstaller==6.16.0 openpyxl==3.1.5 et-xmlfile==2.0.0
-      - run: python -m unittest discover -s core
-      - run: python -m unittest test_desktop
       - run: python packaging/build.py ${{ matrix.target }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
