@@ -11,7 +11,7 @@ The shared [lexer](core/oracle_lexer.py) identifies comments, quoted identifiers
 ## Evidence and limits
 
 - OL002 streams masked tokens up to each simple NOT IN candidate. A stack tracks WITH names by parenthesis depth. Unknown headers suppress unqualified lookup within their scope. Schema-qualified references remain eligible.
-- OL005 recognizes a parenthesized NULL on the right and skips direct concatenations. OL004 defers to OL005 for the same direct NULL comparison. More complex expressions need scope-aware parsing.
+- OL005 recognizes a parenthesized NULL on either side and skips direct concatenations. OL004 defers to OL005 for the same direct NULL comparison. More complex expressions need scope-aware parsing.
 - The local page uses a fresh script nonce per response. Tests check the response headers and markup. The Chromium suite exercises editor actions, file handling and review navigation using synthetic examples. Oracle execution is outside the static analyzer.
 - Desktop processes requests serially. Large imports can delay other actions. The 12 MB request limit, 64 MiB declared ZIP expansion limit and worksheet dimensions bound different inputs. They do not cap Python memory. Measure import memory separately before raising limits.
 
@@ -39,3 +39,11 @@ Structural containment and name lookup use separate links. A scalar subquery can
 [aliases.py](core/aliases.py) uses the tree for OL006–OL008 and Desktop lineage. It publishes derived outputs only when each projected item resolves to one physical column with a unique output label. OL002 still uses physical catalog nullability. Other checks retain their own predicate and procedural logic.
 
 Run `python3 core/test_corpus.py` and `python3 -m unittest discover -s core` after parser changes. The corpus compares rule codes. The tree tests also check positions, scope isolation and malformed input.
+
+## Boolean expressions
+
+[logic_tree.py](core/logic_tree.py) consumes the shared masked token stream and yields a separate tree per supported condition. Predicate nodes keep source offsets. Comparison, BETWEEN, IN and EXISTS bind before NOT, then AND, then OR. Parentheses are explicit nodes. CASE arms and inner queries yield independent conditions. The parser and rule traversal use explicit stacks so deeply nested filters do not require recursive Python calls.
+
+OL001 walks each group in source order. OL005 checks direct NULL operands of equality and inequality predicates. Scalar calculations, function semantics and list contents are opaque. The tree does not evaluate conditions, rewrite SQL or prove contradictions. OL004 still uses its own conservative outer join check.
+
+Run `python3 -m unittest discover -s core -p test_logic_tree.py` for precedence, clause isolation, positions and depth tests.

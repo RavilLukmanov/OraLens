@@ -10,7 +10,7 @@ python3 core/oralens.py core/demo.sql
 python3 -m unittest discover -s core -v
 ```
 
-## OL001 · Mixed AND and OR in WHERE
+## OL001 · Mixed AND and OR in conditions
 
 Expect one warning at line 6, column 3. Imagine an unavailable History
 book. The first query includes it because AND binds more tightly than OR.
@@ -21,7 +21,9 @@ and rerun the analyzer. Expect no warnings.
 Import `analyze(sql)` from oralens.py to get a list of findings with a
 code, one-based line and column, and an English message.
 
-OL001 checks simple WHERE groups and individual CASE WHEN conditions. It tracks parentheses and separates the AND in BETWEEN from logical AND. Complex Oracle syntax can produce missed or incorrect warnings.
+OL001 checks WHERE, JOIN ON, HAVING, searched CASE WHEN and PL/SQL IF or ELSIF conditions. Each parenthesized group and nested query has its own operator scope. The AND inside BETWEEN separates its bounds. A warning identifies the first switch between logical AND and OR in a group.
+
+For example, `a = 1 OR b = 2 AND c = 3` means `a = 1 OR (b = 2 AND c = 3)`. The explicit grouping suppresses OL001. Moving the parentheses to `(a = 1 OR b = 2) AND c = 3` changes the condition. Complex Oracle syntax can produce missed or incorrect warnings.
 
 Use synthetic examples only in public reports. Include expected and actual
 warnings and your Python version. Never attach production SQL or data.
@@ -124,7 +126,7 @@ Expect one OL005 warning at 3:17. The first predicate never evaluates to TRUE,
 even when author_id is NULL. The second selects books without an author.
 
 The scanner checks =, <> and != with a literal NULL on either side in simple
-WHERE, ON, HAVING, IF and ELSIF conditions. It ignores UPDATE assignments. It does not
+WHERE, ON, HAVING, CASE WHEN, IF and ELSIF conditions. It ignores UPDATE assignments. It does not
 evaluate expressions, infer bind values or parse PL/SQL control flow.
 
 ## OL006–OL008 · Direct SELECT column checks

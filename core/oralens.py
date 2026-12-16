@@ -11,9 +11,9 @@ from datetime import date
 import csv
 import re
 if __package__:
-    from . import oracle_lexer
+    from . import logic_tree, oracle_lexer
 else:
-    import oracle_lexer
+    import logic_tree, oracle_lexer
 from pathlib import Path
 from typing import NamedTuple
 
@@ -25,7 +25,6 @@ class Finding(NamedTuple):
     message: str
 
 
-STOP = set("GROUP ORDER HAVING UNION INTERSECT MINUS FETCH OFFSET CONNECT START MODEL QUALIFY FOR RETURNING".split())
 
 
 IDENT = r'[A-Z][A-Z0-9_$#]*'
@@ -239,43 +238,6 @@ def left_join_filters(source):
 DIRECT_NULL = re.compile(r'\s*(?:NULL(?![\w$#])|\(\s*NULL\s*\))(?!\s*(?:\|\||[+*/-]))', re.I)
 
 
-def null_comparisons(source):
-    """Check direct NULL operands in SQL predicates, keeping SET out of scope."""
-    masked = source.masked
-    stack = []
-    active = False
-    previous = ''
-    before_previous = ''
-    matches = iter(oracle_lexer.MASKED.finditer(masked))
-    current = next(matches, None)
-    while current:
-        following = next(matches, None)
-        word = current[0].upper()
-        if word == ';':
-            stack.clear()
-            active = False
-        elif word == '(':
-            stack.append(active)
-        elif word == ')':
-            active = stack.pop() if stack else False
-        elif word in ('WHERE', 'ON', 'HAVING', 'ELSIF') or (word == 'IF' and previous != 'END'):
-            active = True
-        elif word in ('THEN', 'SET', 'SELECT', 'FROM', 'RETURNING', 'ORDER', 'GROUP', 'VALUES'):
-            active = False
-        elif active and word in ('=', '<>', '!='):
-            right = DIRECT_NULL.match(masked, current.end())
-            left = previous == 'NULL' and before_previous not in ('||', '+', '-', '*', '/')
-            if left or right:
-                offset = current.start()
-                test = 'IS NULL' if word == '=' else 'IS NOT NULL'
-                yield Finding('OL005', *source.location(offset),
-                              f'Comparison with NULL evaluates to UNKNOWN. '
-                              f'For a null check, use {test}.')
-        before_previous = previous
-        previous = word
-        current = following
-
-
 def analyze(sql: str, catalog=None):
     """Return one-based findings, optionally using an Oracle column catalog."""
     return analyze_source(Source(sql), catalog)
@@ -292,50 +254,20 @@ COLUMN_MESSAGES = {
 
 def analyze_source(source, catalog=None, references=None):
     findings = []
-    # Each parenthesis level tracks WHERE scope, first operator and BETWEEN.
-    stack = []
-    active, first, between = False, None, False
-    cases = []
-    for token in oracle_lexer.STRUCTURE.finditer(source.masked):
-        word, offset = token[0].upper(), token.start()
-        if word == ';':
-            stack.clear()
-            active, first, between = False, None, False
-            cases.clear()
-        elif word == 'CASE':
-            cases.append((active, first, between, len(stack)))
-            active, first, between = False, None, False
-        elif cases and word == 'END':
-            active, first, between, _ = cases.pop()
-        elif cases and word in ('WHEN', 'THEN', 'ELSE') and len(stack) == cases[-1][3]:
-            active, first, between = word == 'WHEN', None, False
-        elif word == '(':
-            stack.append((active, first, between))
-            first, between = None, False
-        elif word == ')' and stack:
-            active, first, between = stack.pop()
-        elif word == 'WHERE' or word == 'SELECT' or word in STOP:
-            active, first, between = word == 'WHERE', None, False
-        elif active and word == 'BETWEEN':
-            between = True
-        elif active and word == 'AND' and between:
-            between = False
-        elif active and word in ('AND', 'OR'):
-            if first is None:
-                first = word
-            elif first != word and first != 'reported':
-                findings.append(Finding(
-                    'OL001', *source.location(offset),
-                    'AND binds more tightly than OR. Check which filters '
-                    'apply to each branch and group them explicitly.'))
-                first = 'reported'
+    for code, offset, test in logic_tree.issues(source.masked):
+        if code == 'OL001':
+            message = ('AND binds more tightly than OR. Check which filters '
+                       'apply to each branch and group them explicitly.')
+        else:
+            message = ('Comparison with NULL evaluates to UNKNOWN. '
+                       f'For a null check, use {test}.')
+        findings.append(Finding(code, *source.location(offset), message))
     for code, position in plsql.hints(source):
         findings.append(Finding(code, *source.location(position), plsql.MESSAGES[code]))
     for code, position in hints(source, catalog):
         findings.append(Finding(code, *source.location(position), MESSAGES[code]))
     findings.extend(midnight_ranges(source))
     findings.extend(left_join_filters(source))
-    findings.extend(null_comparisons(source))
     if catalog:
         findings.extend(nullable_not_in(source, catalog))
         if __package__:

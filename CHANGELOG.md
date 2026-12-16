@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Moved OL001 and OL005 to a boolean expression tree. Mixed AND and OR checks now include JOIN ON, HAVING and PL/SQL IF or ELSIF. Direct NULL comparisons in searched CASE conditions are also reviewed.
+
 - Shared Oracle lexical handling across review, dependencies and formatting. OL006–OL008 and column lineage now use a partial SELECT tree with separate syntax and scope links.
 
 - Added 400 paired synthetic regression cases and enabled OL006–OL008 on fully resolved CTEs and inline views.
