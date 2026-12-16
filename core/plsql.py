@@ -9,8 +9,10 @@ MESSAGES = {
     'OL017': 'SQL statement inside a loop. Check the iteration count and whether a set-based or bulk operation preserves the required behavior.',
     'OL018': 'Literal zero divisor. Check the expression and define how a zero denominator should be handled.',
     'OL019': 'Input parameter has no visible references. Verify the routine contract and callers before changing its signature.',
+    'OL020': 'Grouped or combined SELECT INTO may return multiple rows. Check for TOO_MANY_ROWS and verify the intended cardinality.',
+    'OL021': 'EXECUTE IMMEDIATE builds SQL by concatenation. Prefer binds for values and validate any dynamic identifiers.',
 }
-TOKEN = re.compile(r':[\w$#]+|[\w$#]+|:=|\?+|\S')
+TOKEN = re.compile(r':[\w$#]+|[\w$#]+|:=|\|\||\?+|\S')
 NAME = re.compile(r'[A-Z][A-Z0-9_$#]*')
 SCALARS = set('NUMBER INTEGER PLS_INTEGER BINARY_INTEGER VARCHAR2 NVARCHAR2 CHAR NCHAR '
               'BOOLEAN DATE TIMESTAMP CLOB BLOB RAW FLOAT BINARY_FLOAT BINARY_DOUBLE'.split())
@@ -66,15 +68,57 @@ SQL_START = {'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE'}
 BOUNDARY = {'BEGIN', ';', 'LOOP', 'THEN', 'ELSE'}
 
 
+def statement_hint(words, start):
+    """Inspect one statement without consuming references from the block scanner."""
+    dynamic = words[start] == 'EXECUTE'
+    depth = 0
+    into = grouped = False
+    for i in range(start + 1, len(words) - 1):
+        word = words[i]
+        if word == ';':
+            if not depth and grouped:
+                return 'OL020'
+            return None
+        if word == '(':
+            depth += 1
+        elif word == ')':
+            depth -= 1
+            if depth < 0:
+                return None
+        elif dynamic:
+            if not depth and word in ('INTO', 'BULK', 'USING', 'RETURNING', 'RETURN'):
+                return None
+            if word == '||':
+                return 'OL021'
+        elif not depth:
+            if word == 'INTO':
+                if words[i-1] == 'COLLECT':
+                    return None
+                into = True
+            elif into and (word == 'UNION' or (word == 'GROUP' and words[i+1] == 'BY')):
+                grouped = True
+            elif word in ('FETCH', 'ROWNUM'):
+                return None
+
+
 def review_unit(text, base, original):
     tokens = [(m[0].upper(), base + m.start()) for m in TOKEN.finditer(text)]
     words = [w for w, _ in tokens] + [''] * 6
+    scanned = False
     stack = []
     i = 0
     while i < len(tokens):
         word, pos = tokens[i]
         nxt = words[i+1]
         parent = stack[-1] if stack else None
+        if word == ';':
+            scanned = False
+        hint = None
+        if (not scanned and parent and parent.phase != 'declare' and not parent.in_sql
+                and words[i-1] in BOUNDARY
+                and (word == 'SELECT' or (word == 'EXECUTE' and nxt == 'IMMEDIATE'))):
+            scanned = True
+            hint = statement_hint(words, i)
         if parent and word.startswith('?') and original[pos] == '"':
             # A quoted uppercase identifier can refer to an unquoted local.
             parent.references.add(original[pos+1:pos+len(word)-1])
@@ -147,6 +191,8 @@ def review_unit(text, base, original):
             parent.pending.append(('OL016', pos))
         elif NAME.fullmatch(word):
             parent.references.add(word)
+        if hint:
+            parent.pending.append((hint, pos))
         i += 1
 
 

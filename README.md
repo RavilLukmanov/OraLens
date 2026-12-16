@@ -134,6 +134,8 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL017 | Does a SQL statement need to run in every iteration? | [Routine](core/plsql_loop.sql) |
 | OL018 | Is the divisor a literal zero? | [Routine](core/plsql_loop.sql) |
 | OL019 | Is an input parameter referenced? | [Routine](core/plsql_loop.sql) |
+| OL020 | Could a grouped or combined SELECT INTO return multiple rows? | [Procedure](core/plsql_dynamic.sql) |
+| OL021 | Does EXECUTE IMMEDIATE concatenate SQL text? | [Procedure](core/plsql_dynamic.sql) |
 
 ## Use the command line
 

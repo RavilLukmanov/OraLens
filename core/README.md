@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL019 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL021 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -196,3 +196,12 @@ OL017 looks for direct SELECT, INSERT, UPDATE, DELETE and MERGE statements at co
 OL018 also runs on standalone SQL. It recognizes decimal zero literals, optionally signed or wrapped in one pair of parentheses. It does not evaluate variables, binds, arithmetic or path reachability. A slash on its own line is treated as a script separator. Verify the execution path before changing the expression.
 
 OL019 reviews unquoted formal parameters with implicit or explicit IN mode in completed routines. OUT and IN OUT are excluded. Name matching is lexical. Shadowing by local declarations or routine parameters is tracked, but same-named SQL columns can hide a missing reference. Forward declarations and package specifications alone do not trigger this rule.
+
+## OL020–OL021 · Single-row fetches and dynamic SQL
+
+Review [the example procedure](plsql_dynamic.sql) without executing it. Expect OL020 on line 4 and OL021 on line 5.
+
+- OL020 marks a direct SELECT INTO with top-level GROUP BY or UNION. Check whether more than one group or row can reach the target. BULK COLLECT, top-level ROWNUM or FETCH, and grouping inside subqueries are skipped. This check does not infer uniqueness, inspect handlers or cover every source of TOO_MANY_ROWS.
+- OL021 marks concatenation in the SQL expression of EXECUTE IMMEDIATE. Use binds for values and check dynamic identifiers against an allowlist. Concatenation inside a string literal or a USING argument is ignored. The check does not trace previously assembled strings or prove that input is unsafe.
+
+Both checks require a completed PL/SQL block. They are review prompts and do not compile or run the input.

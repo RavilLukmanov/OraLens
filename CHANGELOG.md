@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL020 for grouped or combined SELECT INTO and OL021 for concatenated EXECUTE IMMEDIATE expressions.
+
 - Fixed OL005 identifier boundaries, missing dependencies after JOIN conditions and misleading previews of interrupted plan tables.
 - Added UTF-8 file checks, paginated findings, an expanded XLSX size limit and versioned preview archives. Publishing requires a manual workflow run.
 

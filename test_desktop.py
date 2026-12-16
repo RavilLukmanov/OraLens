@@ -209,16 +209,22 @@ class ColumnSourceTests(unittest.TestCase):
         refs = self.refs('with x as (select b.title from authors a) select b.title from books b')
         self.assertEqual([r['target'] for r in refs], [None, 'DEMO.BOOKS.TITLE'])
 
+    def test_plsql_cardinality_and_dynamic_sql(self):
+        from desktop import review
+        sql = "begin select count(*) into n from t group by k; execute immediate 'drop table ' || t; end;"
+        report = review(dict(sql=sql))
+        self.assertEqual([f['code'] for f in report['findings']], ['OL020', 'OL021'])
+
     def test_validation_beyond_panel_limit(self):
         from desktop import review
         sql = 'select title from books;\n' * 500 + 'select b.typo from books b'
         report = review(dict(sql=sql, sample=True))
-        self.assertEqual(len(report['rules']), 19)
+        self.assertEqual(len(report['rules']), 21)
         self.assertEqual(report['findings'][0]['line'], 501)
         self.assertEqual(report['findings'][0]['code'], 'OL006')
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
-        self.assertEqual(len(review(dict(sql=sql))['rules']), 14)
+        self.assertEqual(len(review(dict(sql=sql))['rules']), 16)
 
     def test_lineage_example(self):
         from desktop import review
