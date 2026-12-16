@@ -1,5 +1,9 @@
 """Lexical checks for completed PL/SQL blocks, without executing code."""
 import re
+if __package__:
+    from . import oracle_lexer
+else:
+    import oracle_lexer
 from dataclasses import dataclass, field
 
 MESSAGES = {
@@ -12,7 +16,6 @@ MESSAGES = {
     'OL020': 'Grouped or combined SELECT INTO may return multiple rows. Check for TOO_MANY_ROWS and verify the intended cardinality.',
     'OL021': 'EXECUTE IMMEDIATE builds SQL by concatenation. Prefer binds for values and validate any dynamic identifiers.',
 }
-TOKEN = re.compile(r':[\w$#]+|[\w$#]+|:=|\|\||\?+|\S')
 NAME = re.compile(r'[A-Z][A-Z0-9_$#]*')
 SCALARS = set('NUMBER INTEGER PLS_INTEGER BINARY_INTEGER VARCHAR2 NVARCHAR2 CHAR NCHAR '
               'BOOLEAN DATE TIMESTAMP CLOB BLOB RAW FLOAT BINARY_FLOAT BINARY_DOUBLE'.split())
@@ -102,7 +105,7 @@ def statement_hint(words, start):
 
 
 def review_unit(text, base, original):
-    tokens = [(m[0].upper(), base + m.start()) for m in TOKEN.finditer(text)]
+    tokens = [(m[0].upper(), base + m.start()) for m in oracle_lexer.MASKED.finditer(text)]
     words = [w for w, _ in tokens] + [''] * 6
     scanned = False
     stack = []

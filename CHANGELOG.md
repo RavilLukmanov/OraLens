@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shared Oracle lexical handling across review, dependencies and formatting. OL006–OL008 and column lineage now use a partial SELECT tree with separate syntax and scope links.
+
 - Added 400 paired synthetic regression cases and enabled OL006–OL008 on fully resolved CTEs and inline views.
 
 - Extended OL001 and OL003–OL005 for CASE conditions, explicit date cutoffs, Oracle (+) joins and PL/SQL IF checks. Added `--encoding cp1251` for the CLI.

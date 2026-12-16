@@ -1,11 +1,14 @@
 """Static references for Desktop. Names are lexical, not dictionary identities."""
 import re
 if __package__:
+    from . import oracle_lexer
+else:
+    import oracle_lexer
+if __package__:
     from .oralens import CTE_HEADER, Source
 else:
     from oralens import CTE_HEADER, Source
 
-TOKEN = re.compile(r':[\w$#]+|[\w$#]+|\?+|\S')
 IDENT = re.compile(r'[A-Z][A-Z0-9_$#]*')
 BOUNDARY = {';', 'BEGIN', 'THEN', 'ELSE', 'LOOP', 'CALL', 'EXEC', 'EXECUTE'}
 STOP = {'WHERE', 'GROUP', 'ORDER', 'CONNECT', 'START', 'HAVING', 'UNION',
@@ -32,7 +35,7 @@ def references(source):
     # Slash-delimited units may contain many statements. CTEs never leak
     # across statement boundaries, while routine context survives semicolons.
     for stmt in re.finditer(r'[^;]+', text):
-        stream = [(m[0].upper(), m.start()) for m in TOKEN.finditer(text, stmt.start(), stmt.end())]
+        stream = [(m[0].upper(), m.start()) for m in oracle_lexer.MASKED.finditer(text, stmt.start(), stmt.end())]
         words = [w for w, _ in stream] + [''] * 4
         if not stream:
             continue

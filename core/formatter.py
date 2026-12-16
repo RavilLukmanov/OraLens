@@ -1,5 +1,8 @@
 """Conservative layout for flat Oracle SELECTs. Expressions remain opaque."""
-import re
+if __package__:
+    from . import oracle_lexer
+else:
+    import oracle_lexer
 from typing import NamedTuple
 
 
@@ -14,10 +17,6 @@ class Select(NamedTuple):
     terminated: bool
 
 
-LEX = re.compile(
-    r"""(?P<space>\s+)|(?P<comment>--[^\r\n]*|/\*.*?\*/)"""
-    r"""|(?P<quoted>[nN]?'(?:''|[^'])*'|"(?:""|[^"])*")"""
-    r"""|(?P<bind>:[\w$#]+)|(?P<word>[\w$#]+)|(?P<symbol>.)""", re.S)
 KEYS = set('SELECT DISTINCT ALL FROM WHERE GROUP BY HAVING ORDER ASC DESC NULLS '
            'FIRST LAST INNER OUTER LEFT RIGHT FULL CROSS JOIN ON AS AND OR NOT '
            'IS NULL BETWEEN LIKE IN DATE TIMESTAMP'.split())
@@ -32,18 +31,7 @@ UNSUPPORTED = set('UNION INTERSECT MINUS MODEL CONNECT START PIVOT UNPIVOT '
 
 
 def lex(sql):
-    result = []
-    for m in LEX.finditer(sql):
-        text = m[0]
-        if m.lastgroup == 'space':
-            continue
-        if m.lastgroup == 'symbol' and (text in "'\"" or sql.startswith('/*', m.start())):
-            raise ValueError('Unclosed quote or comment.')
-        if m.lastgroup == 'word' and text.upper() in ('Q', 'NQ') and sql[m.end():m.end()+1] == "'":
-            raise ValueError('Alternative quoting is not supported in this preview.')
-        key = text.upper() if m.lastgroup == 'word' else text
-        result.append((key, m.start(), m.end(), m.lastgroup))
-    return result
+    return list(oracle_lexer.layout_tokens(sql))
 
 
 def signature(sql):

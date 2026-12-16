@@ -2,8 +2,10 @@
 import re
 if __package__:
     from .oralens import IDENT, catalog_references
+    from .query_tree import NAME, parse_statement
 else:
     from oralens import IDENT, catalog_references
+    from query_tree import NAME, parse_statement
 
 SPECIAL = set("""
     ROWNUM ROWID LEVEL CURRVAL NEXTVAL SYSDATE SYSTIMESTAMP USER UID
@@ -13,43 +15,9 @@ SPECIAL = set("""
     VERSIONS_OPERATION XMLDATA OBJECT_ID OBJECT_VALUE COLUMN_VALUE
 """.split())
 
-TOKEN = re.compile(r':[\w$#]+|[\w$#]+|\S')
 TABLE = re.compile(rf'\b(?:FROM|JOIN)\s+(?:(?P<owner>{IDENT})\s*\.\s*)?(?P<table>{IDENT})(?![\w$#])', re.I | re.ASCII)
-NAME = re.compile(IDENT, re.ASCII)
 END = set('WHERE GROUP HAVING ORDER FETCH OFFSET CONNECT START FOR'.split())
 JOIN = set('JOIN INNER OUTER LEFT RIGHT FULL CROSS NATURAL'.split())
-SET_OP = {'UNION', 'MINUS', 'INTERSECT'}
-
-
-def blocks(query, children, closed):
-    """Keep nested expressions opaque to their parent and isolate set branches."""
-    # Record parents in opening order so outer FROM clauses are complete
-    # before resolving a scalar subquery in the projection.
-    groups = [([], None)]
-    stack = [0]
-    openings = []
-    for m in TOKEN.finditer(query):
-        word = m[0].upper()
-        block, parent = groups[stack[-1]]
-        if word == '(':
-            outer = stack[-1] if block and block[-1][0] not in ('AS', 'FROM', 'JOIN') else None
-            block.append(('()', m.start()))
-            stack.append(len(groups))
-            groups.append(([], outer))
-            openings.append(m.start())
-            children[m.start()] = groups[-1][0]
-        elif word == ')':
-            if len(stack) == 1:
-                return
-            stack.pop()
-            closed.append(openings.pop())
-        elif word in SET_OP:
-            stack[-1] = len(groups)
-            groups.append(([], parent))
-        else:
-            block.append((word, m.start()))
-    if len(stack) == 1:
-        yield from groups
 
 
 def lookup(scopes, index, alias):
@@ -94,29 +62,6 @@ def bindings(block, start, tables):
     return result
 
 
-def projections(block, start, stop):
-    item = []
-    for i in range(start, stop + 1):
-        word, pos = block[i]
-        if i == start and word in ('ALL', 'DISTINCT', 'UNIQUE'):
-            continue
-        if i != stop and word != ',':
-            if not item:
-                offset = pos
-            item.append(word)
-            continue
-        label = item[-1] if item else None
-        if len(item) >= 2 and item[-2] == 'AS':
-            item = item[:-2]
-        if len(item) in (2, 4) and NAME.fullmatch(item[-1]):
-            item.pop()
-        if len(item) == 1 and NAME.fullmatch(item[0]) and item[0] not in ('NULL', 'SYSDATE', 'USER'):
-            yield offset, None, item[0], label
-        elif len(item) == 3 and item[1] == '.' and all(NAME.fullmatch(x) for x in item[::2]):
-            yield offset, item[0], item[2], label
-        item = []
-
-
 def origins(targets, col, catalog):
     if not targets or not all(targets):
         return []
@@ -159,40 +104,43 @@ def declarations(root, children):
     return {}
 
 
-def trace_sources(groups, children, closed, tables, catalog):
+def trace_sources(tree, tables, catalog):
     """Resolve children before consumers, without recursive traversal."""
-    root = groups[0][0]
+    root = tree.groups[0].tokens
+    children = {offset: tree.groups[index].tokens for offset, index in tree.openings.items()}
     headers = declarations(root, children) if root and root[0][0] == 'WITH' else {}
     labels = dict(headers.values())
+    offsets = {index: pos for pos, index in tree.openings.items()}
     outputs = {}
-    for key in closed + [None]:
-        block = root if key is None else children[key]
-        words = [w for w, _ in block]
-        if 'SELECT' not in words or 'FROM' not in words:
+    for index in tree.postorder:
+        key = offsets.get(index)
+        node = tree.groups[index]
+        if node.select is None:
             continue
-        start, end = words.index('SELECT'), words.index('FROM')
+        block = node.tokens
+        end = node.select.from_index
         for i in range(end, len(block)-1):
             word, pos = block[i]
             if word not in ('FROM', 'JOIN') or pos in tables:
                 continue
             table, opening = block[i+1]
-            if table in headers and words[i+2:i+3] != ['.']:
+            if table in headers and (i+2 == len(block) or block[i+2][0] != '.'):
                 opening = headers[table][0]
             elif table != '()':
                 continue
             if opening in outputs:
                 tables[pos] = outputs[opening]
-        if key is None or start or 'NATURAL' in words or 'USING' in words:
+        if key is None or node.select.start or node.select.implicit_join:
             continue
         scope = bindings(block, end, tables)
-        count = words[:end].count(',') + 1
-        items = list(projections(block, 1, end))
+        count = node.select.width
+        items = node.select.columns
         names = labels.get(key, [])
         if len(items) != count or (names and len(names) != count):
             continue
         result = {}
-        for index, (_, alias, col, label) in enumerate(items):
-            name = names[index] if names else label
+        for ordinal, (_, alias, col, label) in enumerate(items):
+            name = names[ordinal] if names else label
             targets = [scope.get(alias)] if alias else scope.values()
             hits = origins(targets, col, catalog)
             if col in SPECIAL or len(hits) != 1 or name in result:
@@ -216,23 +164,23 @@ def column_sources(source, catalog):
             if owner in candidates or (not owner and len(candidates) == 1):
                 tables[match.start()] = (owner or next(iter(candidates)), table)
         scopes = []
-        children, closed = {}, []
-        groups = list(blocks(query, children, closed))
-        if (groups and children and not re.search(r'\b(?:UNION|MINUS|INTERSECT)\b', query, re.I)
+        tree = parse_statement(query)
+        if tree is None:
+            continue
+        if (tree.openings and not any(node.operator for node in tree.groups)
                 and len(re.findall(r'\bWITH\b', query, re.I)) <= 1):
-            trace_sources(groups, children, closed, tables, catalog)
-        for block, parent in groups:
+            trace_sources(tree, tables, catalog)
+        for node in tree.groups:
+            parent = node.scope_parent
             scopes.append(({}, parent))
-            words = [w for w, _ in block]
-            if 'SELECT' not in words or 'FROM' not in words:
+            if node.select is None:
                 continue
-            start, end = words.index('SELECT'), words.index('FROM')
-            scope = bindings(block, end, tables)
+            scope = bindings(node.tokens, node.select.from_index, tables)
             scopes[-1] = (scope, parent)
             # trace_sources publishes a map only after resolving every output.
             # Missing or ambiguous bindings must still suppress validation.
-            complete = bool(scope) and all(scope.values()) and not {'NATURAL', 'USING'}.intersection(words)
-            for offset, alias, col, _ in projections(block, start + 1, end):
+            complete = bool(scope) and all(scope.values()) and not node.select.implicit_join
+            for offset, alias, col, _ in node.select.columns:
                 if col in SPECIAL or not col.isascii():
                     continue
                 targets = [lookup(scopes, len(scopes) - 1, alias)] if alias else scope.values()

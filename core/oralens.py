@@ -10,6 +10,10 @@ from bisect import bisect_right
 from datetime import date
 import csv
 import re
+if __package__:
+    from . import oracle_lexer
+else:
+    import oracle_lexer
 from pathlib import Path
 from typing import NamedTuple
 
@@ -21,25 +25,7 @@ class Finding(NamedTuple):
     message: str
 
 
-TOKEN = re.compile(
-    r"""--[^\r\n]*|/\*.*?(?:\*/|\Z)|n?q'(?P<delimiter>\S)|"""
-    r"""'(?:''|[^'])*(?:'|\Z)|"(?:""|[^"])*(?:"|\Z)|"""
-    r""":[\w$#]+|[\w$#]+|[();,]""", re.I | re.S)
 STOP = set("GROUP ORDER HAVING UNION INTERSECT MINUS FETCH OFFSET CONNECT START MODEL QUALIFY FOR RETURNING".split())
-
-
-def tokens(sql):
-    pos = 0
-    while True:
-        m = TOKEN.search(sql, pos)
-        if not m:
-            return
-        pos = m.end()
-        d = m['delimiter']
-        if d:
-            end = sql.find(dict(zip('[({<', '])}>')).get(d, d) + "'", pos)
-            pos = len(sql) if end < 0 else end + 2
-        yield sql[m.start():pos], m.start()
 
 
 IDENT = r'[A-Z][A-Z0-9_$#]*'
@@ -58,10 +44,9 @@ class Source:
         self.starts = [0] + [m.end() for m in re.finditer(r'\n', sql)]
         masked, dates = [], []
         pos = 0
-        for word, start in tokens(sql):
-            comment = word.startswith(('--', '/*'))
-            if not (comment or word.startswith(("'", '"')) or word[:2].upper() == "Q'" or word[:3].upper() == "NQ'"):
-                continue
+        for kind, start, end in oracle_lexer.protected(sql):
+            comment = kind == 'comment'
+            word = sql[start:end]
             gap = sql[pos:start]
             blank = (' ' if comment else '?') * len(word)
             masked.extend((gap, blank))
@@ -82,7 +67,6 @@ def mask_literals(sql, keep_days=False):
     return source.dates if keep_days else source.masked
 
 
-SCOPE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|[()]')
 CTE_HEADER = re.compile(
     rf'\s*({IDENT})\s*(?:\(\s*{IDENT}(?:\s*,\s*{IDENT})*\s*\)\s*)?AS\s*\(',
     re.I | re.ASCII)
@@ -101,7 +85,7 @@ def catalog_references(query, pattern=NOT_IN):
     frames = [([], False)]
     visible = {}
     body_start = None
-    stream = iter(SCOPE_TOKEN.finditer(query))
+    stream = iter(oracle_lexer.SCOPE.finditer(query))
     token = next(stream, None)
     for match in matches:
         while token and token.start() < match.start():
@@ -250,7 +234,6 @@ def left_join_filters(source):
                           'filter into ON.')
 
 
-PREDICATE_TOKEN = re.compile(r':[\w$#]+|[\w$#]+|<>|!=|<=|>=|:=|=>|\|\||\S')
 
 
 DIRECT_NULL = re.compile(r'\s*(?:NULL(?![\w$#])|\(\s*NULL\s*\))(?!\s*(?:\|\||[+*/-]))', re.I)
@@ -263,7 +246,7 @@ def null_comparisons(source):
     active = False
     previous = ''
     before_previous = ''
-    matches = iter(PREDICATE_TOKEN.finditer(masked))
+    matches = iter(oracle_lexer.MASKED.finditer(masked))
     current = next(matches, None)
     while current:
         following = next(matches, None)
@@ -308,14 +291,13 @@ COLUMN_MESSAGES = {
 
 
 def analyze_source(source, catalog=None, references=None):
-    sql = source.text
     findings = []
     # Each parenthesis level tracks WHERE scope, first operator and BETWEEN.
     stack = []
     active, first, between = False, None, False
     cases = []
-    for word, offset in tokens(sql):
-        word = word.upper()
+    for token in oracle_lexer.STRUCTURE.finditer(source.masked):
+        word, offset = token[0].upper(), token.start()
         if word == ';':
             stack.clear()
             active, first, between = False, None, False

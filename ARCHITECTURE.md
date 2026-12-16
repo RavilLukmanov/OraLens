@@ -6,7 +6,7 @@ Desktop serves a local page on loopback. A review request carries SQL and option
 
 The CLI and Desktop share the same review engine. A Source holds the original SQL, masked text, date information and a line index. Desktop reuses the masked text for overview counts. Rules map offsets back to the original text. The engine does not execute SQL or validate it against Oracle.
 
-Formatting has its own lexer and compares token signatures before returning a preview. This check cannot prove semantic equivalence. Compare SQL works on lines and includes whitespace.
+The shared [lexer](core/oracle_lexer.py) identifies comments, quoted identifiers and string literals before structural analysis. Review uses length-preserving masks and scans only the token classes needed by each pass. The formatter uses the same protected spans, keeps comments, rejects unsupported quoting and compares token signatures before returning a preview. This check cannot prove semantic equivalence. Compare SQL works on lines and includes whitespace.
 
 ## Evidence and limits
 
@@ -30,6 +30,12 @@ For a baseline comparison, run the same benchmark module with the previous engin
 
 The dependencies request is separate from review and uses only the active SQL text. It reuses the length-preserving mask and line index. The scanner records the current routine and parenthesis context, resets CTE visibility at each statement and assigns a declaration position to each CTE. Responses are capped at 2,000 references. Desktop discards stale responses when the editor changes. Map filters and pagination run locally in the page.
 
-## Next change
+## SELECT trees and scope
 
-Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. The lineage pass visits groups in closing order. Derived outputs are mapped only when every item resolves to one physical column. OL006–OL008 accept complete output maps alongside physical sources. OL002 still uses physical catalog nullability only. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.
+[query_tree.py](core/query_tree.py) builds a partial abstract syntax tree for each balanced, masked statement during catalog-backed column review. The tree stores groups and set branches by index. Each SELECT records its projection width, direct column references, labels and FROM position. Source offsets are relative to the statement. Expressions stay opaque. Unbalanced statements produce no tree.
+
+Structural containment and name lookup use separate links. A scalar subquery can refer to an outer alias. Ordinary inline views and CTE bodies start independent scopes. The iterative postorder pass resolves child outputs before consumers. Lineage through set operations, complex expressions and nested WITH clauses remains outside this pass.
+
+[aliases.py](core/aliases.py) uses the tree for OL006–OL008 and Desktop lineage. It publishes derived outputs only when each projected item resolves to one physical column with a unique output label. OL002 still uses physical catalog nullability. Other checks retain their own predicate and procedural logic.
+
+Run `python3 core/test_corpus.py` and `python3 -m unittest discover -s core` after parser changes. The corpus compares rule codes. The tree tests also check positions, scope isolation and malformed input.
