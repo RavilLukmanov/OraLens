@@ -11,9 +11,9 @@ from datetime import date
 import csv
 import re
 if __package__:
-    from . import constraints, logic_tree, oracle_lexer
+    from . import constraints, logic_tree, oracle_lexer, outer_join
 else:
-    import constraints, logic_tree, oracle_lexer
+    import constraints, logic_tree, oracle_lexer, outer_join
 from pathlib import Path
 from typing import NamedTuple
 
@@ -184,60 +184,6 @@ def midnight_ranges(source):
                       'the start and < the following midnight.')
 
 
-LEFT_JOIN = re.compile(
-    rf'\bLEFT\s+(?:OUTER\s+)?JOIN\s+(?:{IDENT}\s*\.\s*)?'
-    rf'(?P<table>{IDENT})(?:\s+(?P<alias>(?!ON\b){IDENT}))?\s+ON\b',
-    re.I | re.ASCII)
-REQUIRED_RIGHT = re.compile(
-    rf'(?:^|\bAND\s+)(?P<alias>{IDENT})\s*\.\s*{IDENT}\s*'
-    r'(?P<op><>|!=|<=|>=|[=<>]|(?:NOT\s+)?(?:LIKE|IN|BETWEEN)\b|IS\s+NOT\s+NULL\b)',
-    re.I | re.ASCII)
-MARKED_OPERAND = re.compile(rf'\s*{IDENT}\s*\.\s*{IDENT}\s*\(\s*\+\s*\)', re.I)
-CLAUSE_END = re.compile(r'\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|FETCH|OFFSET|FOR\s+UPDATE)\b', re.I)
-
-
-def left_join_filters(source):
-    """Review flat SELECT statements with conjunctive WHERE filters."""
-    for statement in re.finditer(r'[^;]+', source.masked):
-        query = statement[0]
-        if len(re.findall(r'\bSELECT\b', query, re.I)) != 1:
-            continue
-        where = re.search(r'\bWHERE\s*', query, re.I)
-        if not where:
-            continue
-        joins = { (m['alias'] or m['table']).upper()
-                  for m in LEFT_JOIN.finditer(query[:where.start()]) }
-        filters = CLAUSE_END.split(query[where.end():], 1)[0]
-        legacy = {m[1].upper() for m in re.finditer(
-            rf'(?<![\w$#.:])({IDENT})\s*\.\s*{IDENT}\s*\(\s*\+\s*\)', filters, re.I)}
-        if not joins and not legacy:
-            continue
-        if re.search(r'\b(?:OR|CASE)\b', filters, re.I):
-            continue
-        for match in REQUIRED_RIGHT.finditer(filters):
-            alias = match['alias'].upper()
-            if alias not in joins and alias not in legacy:
-                continue
-            if MARKED_OPERAND.match(filters, match.end()):
-                continue
-            if match['op'] in ('=', '<>', '!=') and DIRECT_NULL.match(filters, match.end()):
-                continue  # OL005 is the actionable finding here.
-            offset = statement.start() + where.end() + match.start('alias')
-            if alias in legacy:
-                yield Finding('OL004', *source.location(offset),
-                              f'Filter on {alias} can discard unmatched (+) rows. Review the join and filter together.')
-                continue
-            yield Finding('OL004', *source.location(offset),
-                          f'WHERE rejects unmatched rows from LEFT JOIN {alias}. '
-                          'If all left rows must survive, consider moving this '
-                          'filter into ON.')
-
-
-
-
-DIRECT_NULL = re.compile(r'\s*(?:NULL(?![\w$#])|\(\s*NULL\s*\))(?!\s*(?:\|\||[+*/-]))', re.I)
-
-
 def analyze(sql: str, catalog=None):
     """Return one-based findings, optionally using an Oracle column catalog."""
     return analyze_source(Source(sql), catalog)
@@ -254,22 +200,33 @@ COLUMN_MESSAGES = {
 
 def analyze_source(source, catalog=None, references=None):
     findings = []
-    for code, offset, test in logic_tree.issues(source.masked):
-        if code in constraints.MESSAGES:
-            message = constraints.MESSAGES[code]
-        elif code == 'OL001':
-            message = ('AND binds more tightly than OR. Check which filters '
-                       'apply to each branch and group them explicitly.')
-        else:
-            message = ('Comparison with NULL evaluates to UNKNOWN. '
-                       f'For a null check, use {test}.')
-        findings.append(Finding(code, *source.location(offset), message))
+    statement_end = -1
+    for condition in logic_tree.conditions(source.masked):
+        for code, offset, test in logic_tree.issues(condition):
+            if code in constraints.MESSAGES:
+                message = constraints.MESSAGES[code]
+            elif code == 'OL001':
+                message = ('AND binds more tightly than OR. Check which filters '
+                           'apply to each branch and group them explicitly.')
+            else:
+                message = ('Comparison with NULL evaluates to UNKNOWN. '
+                           f'For a null check, use {test}.')
+            findings.append(Finding(code, *source.location(offset), message))
+        if condition.clause == 'WHERE' and condition.root.offset >= statement_end:
+            # One WHERE per flat SELECT. Nested and compound statements are skipped.
+            pos = condition.root.offset
+            start = source.masked.rfind(';', 0, pos) + 1
+            statement_end = source.masked.find(';', pos)
+            if statement_end < 0:
+                statement_end = len(source.masked)
+            statement = source.masked[start:statement_end]
+            for offset, message in outer_join.filters(statement, condition.root):
+                findings.append(Finding('OL004', *source.location(offset), message))
     for code, position in plsql.hints(source):
         findings.append(Finding(code, *source.location(position), plsql.MESSAGES[code]))
     for code, position in hints(source, catalog):
         findings.append(Finding(code, *source.location(position), MESSAGES[code]))
     findings.extend(midnight_ranges(source))
-    findings.extend(left_join_filters(source))
     if catalog:
         findings.extend(nullable_not_in(source, catalog))
         if __package__:

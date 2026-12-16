@@ -118,7 +118,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL001 | Do AND and OR group the filters as intended? | [Grouping](core/demo.sql) |
 | OL002 | Can a NOT IN subquery return NULL? | [Subquery](core/not_in.sql) and [column definitions](core/columns.csv) |
 | OL003 | Does the date range exclude part of the final day? | [Date range](core/date_range.sql) |
-| OL004 | Does a WHERE filter discard unmatched LEFT JOIN or (+) rows? | [Join](core/left_join.sql) |
+| OL004 | Does a WHERE filter discard unmatched LEFT JOIN or (+) rows? | [Join](core/left_join.sql) · [Groups](core/grouped_joins.sql) |
 | OL005 | Should a comparison with NULL use IS NULL or IS NOT NULL? | [NULL comparison](core/null_comparison.sql) |
 | OL006 | Is the column missing from the catalog? | [Column checks](core/column_validation.sql) |
 | OL007 | Does the column occur in multiple sources? | [Column checks](core/column_validation.sql) |
@@ -162,9 +162,9 @@ Nineteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column d
 
 ## Run the tests
 
-Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 230 pairs covering all 24 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 250 pairs covering all 24 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
 
-There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases and 60 constraint cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
+There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases, 60 constraint cases and 40 grouped outer join cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 
 The **OraLens tests** workflow runs on pushes and pull requests. For pushes to `main` and `release/**`, **Package OraLens** calls the same tests before building archives. It checks Python 3.13 with XLSX support on Linux, macOS and Windows, plus Python 3.9 without optional packages on Linux. See **Actions** for individual results.
 

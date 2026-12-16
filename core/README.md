@@ -114,10 +114,11 @@ Expect one warning at 5:7. An author without an available book disappears
 from the first result and remains in the second with a NULL title.
 Moving a predicate changes the result. Check the intended behavior first.
 
-The preview targets flat SELECT statements with direct, qualified right-side
-columns at the start of WHERE or after AND. It skips WHERE clauses containing
-OR or CASE, nested queries and set operations. It does not infer function
-behavior, resolve quoted names or guarantee coverage of grouped predicates.
+Try [grouped_joins.sql](grouped_joins.sql). Expect OL004 on lines 4 and 9. The last query explicitly retains unmatched rows.
+
+The check reports one finding per affected alias in a flat SELECT. For AND, a single required comparison can reject unmatched rows. For OR, every alternative must reject unmatched rows for the same alias. Explicit groups, NOT and reversed comparisons are supported. Predicates carrying (+) are treated as part of the join. The location points to the first relevant column. Inspect the complete condition before changing it.
+
+The analysis skips nested SELECTs and set operations. It does not infer arbitrary function behavior, CASE results or quoted names. Absence of OL004 does not prove that all unmatched rows survive.
 
 ## OL005 · Direct comparisons with NULL
 

@@ -160,29 +160,28 @@ def direct_null(node):
     return node.kind == 'NULL'
 
 
-def issues(masked):
+def issues(condition):
     """Report one mixed-operator site per explicit group and direct NULL comparisons."""
-    for condition in conditions(masked):
-        for code, offset in constraints.issues(condition.root):
-            yield code, offset, None
-        groups = [condition.root]
-        while groups:
-            pending = [groups.pop()]
-            first = None
-            mixed = False
-            while pending:
-                node = pending.pop()
-                if node.kind == 'GROUP':
-                    groups.extend(node.children)
-                elif node.kind in LOGICAL:
-                    # In-order traversal reports the first change in operator.
-                    pending.extend((node.children[1], Expr('@' + node.kind, node.offset), node.children[0]))
-                elif node.kind in ('@AND', '@OR'):
-                    if first and first != node.kind and not mixed:
-                        yield 'OL001', node.offset, None
-                        mixed = True
-                    first = node.kind
-                elif node.kind == 'NOT':
-                    pending.extend(node.children)
-                elif node.kind in ('=', '<>', '!=') and any(map(direct_null, node.children)):
-                    yield 'OL005', node.offset, 'IS NULL' if node.kind == '=' else 'IS NOT NULL'
+    for code, offset in constraints.issues(condition.root):
+        yield code, offset, None
+    groups = [condition.root]
+    while groups:
+        pending = [groups.pop()]
+        first = None
+        mixed = False
+        while pending:
+            node = pending.pop()
+            if node.kind == 'GROUP':
+                groups.extend(node.children)
+            elif node.kind in LOGICAL:
+                # In-order traversal reports the first change in operator.
+                pending.extend((node.children[1], Expr('@' + node.kind, node.offset), node.children[0]))
+            elif node.kind in ('@AND', '@OR'):
+                if first and first != node.kind and not mixed:
+                    yield 'OL001', node.offset, None
+                    mixed = True
+                first = node.kind
+            elif node.kind == 'NOT':
+                pending.extend(node.children)
+            elif node.kind in ('=', '<>', '!=') and any(map(direct_null, node.children)):
+                yield 'OL005', node.offset, 'IS NULL' if node.kind == '=' else 'IS NOT NULL'

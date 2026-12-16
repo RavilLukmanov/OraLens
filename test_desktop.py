@@ -219,6 +219,14 @@ class ColumnSourceTests(unittest.TestCase):
         report = review(dict(sql=sql))
         self.assertEqual([f['code'] for f in report['findings']], ['OL020', 'OL021'])
 
+    def test_grouped_join_locations(self):
+        from desktop import review
+        sql = (ROOT / 'core/grouped_joins.sql').read_text(encoding='utf-8')
+        for sample in (False, True):
+            rows = review(dict(sql=sql, sample=sample))['findings']
+            self.assertEqual([(r['code'], r['line'], r['column']) for r in rows],
+                             [('OL004', 4, 8), ('OL004', 9, 7)])
+
     def test_constraints(self):
         from desktop import review
         sql = "select 1 from t where x=1 and x=2 and y>2 and y>1 and z not in (1,null)"

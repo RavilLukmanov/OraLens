@@ -14,6 +14,17 @@ def joins():
         yield 4, base + 'a.author_id>0 and ' + clause, base + clause + ' or b.book_id is null'
 
 
+def grouped_joins():
+    base = 'select a.name from authors a left join books b on b.author_id=a.author_id where '
+    for pred in ('b.book_id=2', 'b.title like :prefix', 'b.author_id is not null',
+                 'b.book_id in (1,2)', 'b.book_id between 1 and 5'):
+        yield 4, base + f'({pred})', base + '(b.book_id is null) and (' + pred + ' or a.name is null)'
+        yield 4, base + f'{pred} and (a.name is null or a.author_id=4)', base + f'{pred} or a.name is null'
+        yield 4, base + f'({pred} or b.title is not null)', base + f'({pred} or b.title is null)'
+        legacy = 'select a.name from authors a, books b where a.author_id=b.author_id(+) and '
+        yield 4, legacy + f'(({pred}))', base + f'((a.author_id=4 or {pred}))'
+
+
 def nulls():
     for value in ('x', 't.y', 'coalesce(x,y)', 'x+1', 'length(title)'):
         base = 'select 1 from t where '
@@ -130,7 +141,7 @@ def constraints():
 
 
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']
