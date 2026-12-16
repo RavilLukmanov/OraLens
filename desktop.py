@@ -139,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def valid(self):
-        return self.path == '/' + TOKEN and self.headers.get('Host') == self.server.address
+        return self.path == '/' and self.headers.get('Host') == self.server.address
 
     def do_GET(self):
         if not self.valid():
@@ -150,7 +150,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(page, 'text/html', nonce=nonce)
 
     def do_POST(self):
-        if not self.valid() or self.headers.get('Origin') != 'http://' + self.server.address:
+        if (not self.valid() or self.headers.get('Origin') != 'http://' + self.server.address
+                or not secrets.compare_digest(self.headers.get('X-OraLens', '').encode(), TOKEN.encode())):
             return self.send_error(403)
         try:
             size = int(self.headers.get('Content-Length', 0))
@@ -165,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
 def serve():
     with HTTPServer(('127.0.0.1', 0), Handler) as server:
         server.address = '127.0.0.1:' + str(server.server_port)
-        url = 'http://' + server.address + '/' + TOKEN
+        url = 'http://' + server.address + '/#' + TOKEN
         print('Open', url, flush=True)
         print('Press Ctrl+C to stop.')
         webbrowser.open(url)

@@ -12,8 +12,8 @@ Formatting has its own lexer and compares token signatures before returning a pr
 
 - OL002 streams masked tokens up to each simple NOT IN candidate. A stack tracks WITH names by parenthesis depth. Unknown headers suppress unqualified lookup within their scope. Schema-qualified references remain eligible.
 - OL005 recognizes a parenthesized NULL on the right and skips direct concatenations. OL004 defers to OL005 for the same direct NULL comparison. More complex expressions need scope-aware parsing.
-- The local page uses a fresh script nonce per response. Tests check the response headers and markup. Browser interaction and real Oracle execution were outside this check.
-- Desktop processes requests serially. Large imports can delay other actions. The request size limit does not bound expanded workbook memory. Measure import memory separately before raising limits.
+- The local page uses a fresh script nonce per response. Tests check the response headers and markup. The Chromium suite exercises editor actions, file handling and review navigation using synthetic examples. Oracle execution is outside the static analyzer.
+- Desktop processes requests serially. Large imports can delay other actions. The 12 MB request limit, 64 MiB declared ZIP expansion limit and worksheet dimensions bound different inputs. They do not cap Python memory. Measure import memory separately before raising limits.
 
 ## Reproducing the review benchmark
 

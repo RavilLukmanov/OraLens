@@ -65,7 +65,7 @@ class Source:
             gap = sql[pos:start]
             blank = (' ' if comment else '?') * len(word)
             masked.extend((gap, blank))
-            dates.extend((gap, word if re.fullmatch(r"'\d{4}-\d{2}-\d{2}'", word) else blank))
+            dates.extend((gap, word if re.fullmatch(r"'(?:\d{4}-\d{2}-\d{2}|\d{2}[./-]\d{2}[./-]\d{4}|YYYY-MM-DD|DD[./-]MM[./-](?:YYYY|RRRR))'", word, re.I) else blank))
             pos = start + len(word)
         masked.append(sql[pos:])
         dates.append(sql[pos:])
@@ -157,12 +157,26 @@ def nullable_not_in(source, catalog):
                               'out NULLs or use NOT EXISTS after reviewing outer NULLs.')
 
 
-DAY = r"DATE\s*'(\d{4}-\d{2}-\d{2})'"
+DAY = (r"(?:DATE\s*'\d{4}-\d{2}-\d{2}'|"
+       r"TO_DATE\s*\(\s*'[\d./-]{10}'\s*,\s*'[DMYR./-]{10}'\s*\))")
 DATE_RANGE = re.compile(
-    rf'(?<![\w$#.:])(?:{IDENT}\s*\.\s*)*{IDENT}\s+'
-    rf'(?P<op>BETWEEN)\s+{DAY}\s+AND\s+{DAY}'
+    rf'(?<![\w$#.:])(?:{IDENT}\s*\.\s*)*{IDENT}'
+    rf'(?:(?:\s+(?P<op>BETWEEN)\s+(?P<start>{DAY})\s+AND\s+)|\s*(?P<le><=)\s*)'
+    rf'(?P<end>{DAY})'
     r'(?=\s*(?:$|[);,]|(?:AND|OR|ORDER|GROUP|HAVING|UNION|FETCH|THEN|ELSE|END)\b))',
     re.I | re.ASCII)
+
+
+def calendar_day(expr):
+    parts = expr.upper().split("'")
+    value = parts[1]
+    if len(parts) == 3 or parts[3] == 'YYYY-MM-DD':
+        return date.fromisoformat(value)
+    sep = value[2]
+    if sep not in './-' or value[5] != sep or parts[3] not in (
+            f'DD{sep}MM{sep}YYYY', f'DD{sep}MM{sep}RRRR'):
+        raise ValueError('Unsupported date format')
+    return date(int(value[6:]), int(value[3:5]), int(value[:2]))
 
 
 def midnight_ranges(source):
@@ -172,14 +186,15 @@ def midnight_ranges(source):
         if match[0].split()[0].upper() == 'NOT':
             continue
         try:
-            start, end = map(date.fromisoformat, match.group(2, 3))
+            end = calendar_day(match['end'])
+            start = calendar_day(match['start']) if match['start'] else end
         except ValueError:
             continue
         if start > end:
             continue
-        offset = match.start('op')
+        offset = match.start('op' if match['op'] else 'le')
         yield Finding('OL003', *source.location(offset),
-                      f'BETWEEN ends at {end} 00:00:00. If the column stores time, '
+                      f'Inclusive upper bound is {end} 00:00:00. If the column stores time, '
                       'later rows that day are excluded. For whole days, use >= '
                       'the start and < the following midnight.')
 
@@ -192,6 +207,7 @@ REQUIRED_RIGHT = re.compile(
     rf'(?:^|\bAND\s+)(?P<alias>{IDENT})\s*\.\s*{IDENT}\s*'
     r'(?P<op><>|!=|<=|>=|[=<>]|(?:NOT\s+)?(?:LIKE|IN|BETWEEN)\b|IS\s+NOT\s+NULL\b)',
     re.I | re.ASCII)
+MARKED_OPERAND = re.compile(rf'\s*{IDENT}\s*\.\s*{IDENT}\s*\(\s*\+\s*\)', re.I)
 CLAUSE_END = re.compile(r'\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|FETCH|OFFSET|FOR\s+UPDATE)\b', re.I)
 
 
@@ -206,18 +222,26 @@ def left_join_filters(source):
             continue
         joins = { (m['alias'] or m['table']).upper()
                   for m in LEFT_JOIN.finditer(query[:where.start()]) }
-        if not joins:
-            continue
         filters = CLAUSE_END.split(query[where.end():], 1)[0]
+        legacy = {m[1].upper() for m in re.finditer(
+            rf'(?<![\w$#.:])({IDENT})\s*\.\s*{IDENT}\s*\(\s*\+\s*\)', filters, re.I)}
+        if not joins and not legacy:
+            continue
         if re.search(r'\b(?:OR|CASE)\b', filters, re.I):
             continue
         for match in REQUIRED_RIGHT.finditer(filters):
             alias = match['alias'].upper()
-            if alias not in joins:
+            if alias not in joins and alias not in legacy:
+                continue
+            if MARKED_OPERAND.match(filters, match.end()):
                 continue
             if match['op'] in ('=', '<>', '!=') and DIRECT_NULL.match(filters, match.end()):
                 continue  # OL005 is the actionable finding here.
             offset = statement.start() + where.end() + match.start('alias')
+            if alias in legacy:
+                yield Finding('OL004', *source.location(offset),
+                              f'Filter on {alias} can discard unmatched (+) rows. Review the join and filter together.')
+                continue
             yield Finding('OL004', *source.location(offset),
                           f'WHERE rejects unmatched rows from LEFT JOIN {alias}. '
                           'If all left rows must survive, consider moving this '
@@ -249,9 +273,9 @@ def null_comparisons(source):
             stack.append(active)
         elif word == ')':
             active = stack.pop() if stack else False
-        elif word in ('WHERE', 'ON', 'HAVING'):
+        elif word in ('WHERE', 'ON', 'HAVING', 'ELSIF') or (word == 'IF' and previous != 'END'):
             active = True
-        elif word in ('SET', 'SELECT', 'FROM', 'RETURNING', 'ORDER', 'GROUP', 'VALUES'):
+        elif word in ('THEN', 'SET', 'SELECT', 'FROM', 'RETURNING', 'ORDER', 'GROUP', 'VALUES'):
             active = False
         elif active and word in ('=', '<>', '!='):
             right = DIRECT_NULL.match(masked, current.end())
@@ -287,16 +311,20 @@ def analyze_source(source, catalog=None, references=None):
     # Each parenthesis level tracks WHERE scope, first operator and BETWEEN.
     stack = []
     active, first, between = False, None, False
-    case_depth = 0
+    cases = []
     for word, offset in tokens(sql):
         word = word.upper()
         if word == ';':
             stack.clear()
-            active, first, between, case_depth = False, None, False, 0
+            active, first, between = False, None, False
+            cases.clear()
         elif word == 'CASE':
-            case_depth += 1
-        elif case_depth:
-            case_depth -= int(word == 'END')
+            cases.append((active, first, between, len(stack)))
+            active, first, between = False, None, False
+        elif cases and word == 'END':
+            active, first, between, _ = cases.pop()
+        elif cases and word in ('WHEN', 'THEN', 'ELSE') and len(stack) == cases[-1][3]:
+            active, first, between = word == 'WHEN', None, False
         elif word == '(':
             stack.append((active, first, between))
             first, between = None, False
@@ -343,6 +371,8 @@ def analyze_source(source, catalog=None, references=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('file', type=Path)
+    parser.add_argument('--encoding', choices=('utf-8-sig', 'utf-8', 'cp1251'), default='utf-8-sig',
+                        help='SQL file encoding (default UTF-8 with optional BOM)')
     parser.add_argument('--metadata', type=Path, help='Oracle column export (.csv or .xlsx)')
     args = parser.parse_args()
     try:
@@ -353,7 +383,7 @@ if __name__ == '__main__':
             else:
                 from metadata import load_metadata
             catalog = load_metadata(args.metadata)
-        results = analyze(args.file.read_text(encoding='utf-8-sig'), catalog)
+        results = analyze(args.file.read_text(encoding=args.encoding), catalog)
     except (OSError, ValueError, csv.Error) as error:
         parser.error(str(error))
     for item in results:

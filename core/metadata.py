@@ -46,6 +46,19 @@ def parse_rows(rows):
     return catalog
 
 
+def bounded_rows(sheet):
+    max_rows, max_columns, max_cells = 200001, 128, 2000000
+    rows, columns = sheet.max_row or 0, sheet.max_column or 0
+    if rows > max_rows or columns > max_columns or rows * columns > max_cells:
+        raise ValueError('Worksheet dimensions exceed import limits. Export only the required fields as CSV.')
+    cells = 0
+    for number, row in enumerate(sheet.iter_rows(values_only=True), 1):
+        cells += len(row)
+        if number > max_rows or len(row) > max_columns or cells > max_cells:
+            raise ValueError('Worksheet exceeds import limits. Export a smaller schema as CSV.')
+        yield row
+
+
 def load_metadata(path):
     path = Path(path)
     if path.suffix.lower() == '.csv':
@@ -72,7 +85,7 @@ def load_metadata(path):
             if not book.worksheets:
                 raise ValueError('No worksheet found')
             sheet = book.worksheets[0]
-            return parse_rows(sheet.iter_rows(values_only=True))
+            return parse_rows(bounded_rows(sheet))
         finally:
             book.close()
     except (ValueError, OSError):

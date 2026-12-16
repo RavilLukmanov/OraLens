@@ -276,8 +276,18 @@ WHERE author_id = NULL;</textarea></div>
 <small>Apply edits the current tab only. Copy and New tab use the preview. Save copy downloads a file.</small>
 </div></dialog>
 <script>
+const launchKey=location.hash.slice(1)
+if(location.hash) history.replaceState(null,'','/')
+let sessionKey=launchKey
+try {
+ if(launchKey) sessionStorage.setItem('oralens-session',launchKey)
+ else sessionKey=sessionStorage.getItem('oralens-session')||''
+} catch {}
+function localPost(body){
+ return fetch('/',{method:'POST',headers:{'Content-Type':'application/json','X-OraLens':sessionKey},body})
+}
 const $=id=>document.getElementById(id), q=$('sql'), paint=$('paint'), nums=$('nums'), items=$('items')
-const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered LEFT JOIN',OL005:'Comparison with NULL',OL006:'Column missing from catalog',OL007:'Ambiguous column',OL008:'Unknown table alias',
+const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cutoff',OL004:'Filtered outer join',OL005:'Comparison with NULL',OL006:'Column missing from catalog',OL007:'Ambiguous column',OL008:'Unknown table alias',
  OL009:'Function on filtered column',OL010:'Possible implicit conversion',OL011:'Leading LIKE wildcard',
  OL012:'Cartesian product',OL013:'DISTINCT on single aggregate',
  OL014:'Unreferenced local variable',OL015:'Silent WHEN OTHERS handler',OL016:'COMMIT inside loop',
@@ -457,7 +467,7 @@ async function inspect(file){
     reader.readAsDataURL(file)
    })
   }
-  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action:'inspect'})})
+  const res=await localPost(JSON.stringify({...payload,action:'inspect'}))
   const data=await res.json()
   if(id!==pending)return
   if(data.error)throw Error(data.error)
@@ -550,7 +560,7 @@ async function compareNow(){
  try{
   const payload=JSON.stringify({action:'compare',before:a.text,after:b.text})
   if(new Blob([payload]).size>12000000)throw Error('Choose smaller files. Combined request limit is 12 MB.')
-  const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:payload})
+  const response=await localPost(payload)
   const data=await response.json()
   if(id!==requestId)return
   if(data.error)throw Error(data.error)
@@ -600,7 +610,7 @@ async function previewFormat(){
   const start=scope==='current'?session.cursor:session.start
   const data={action:'format',sql:session.text,scope,start,end:scope==='current'?start:session.end,
     case:$('fmtCase').value,comma:$('fmtComma').value,indent:Number($('fmtIndent').value),align:$('fmtAlign').checked}
-  const response=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const response=await localPost(JSON.stringify(data))
   const result=await response.json()
   if(id!==formatId)return
   if(result.error)throw Error(result.error)
@@ -793,7 +803,7 @@ async function loadPlans(sample){
  const id=planVersion
  try{
   const request=async payload=>{
-   const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'plans',...payload})})
+   const res=await localPost(JSON.stringify({action:'plans',...payload}))
    const data=await res.json();if(data.error)throw Error(data.error);return data
   }
   if(sample){
@@ -899,7 +909,7 @@ $('depTab').onclick=async()=>{
  $('depMap').hidden=true;$('depStatus').textContent='Reading references…'
  $('depPrev').disabled=$('depNext').disabled=true;$('depPage').textContent=''
  try{
-  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'dependencies',sql:q.value})})
+  const res=await localPost(JSON.stringify({action:'dependencies',sql:q.value}))
   const data=await res.json()
   if(id!==depRequest)return
   if(data.error)throw Error(data.error)
@@ -985,7 +995,7 @@ async function run(){
  try{
   if(!payload.sql.trim())throw Error('Enter SQL first.')
   if(catalog)Object.assign(payload,catalog.payload)
-  const res=await fetch(location.href,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+  const res=await localPost(JSON.stringify(payload))
   const data=await res.json()
   if(id!==version)return
   if(data.error)throw Error(data.error)

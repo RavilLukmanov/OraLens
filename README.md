@@ -2,7 +2,7 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. OraLens flags five query patterns that can change which rows appear in a report. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
+Review Oracle SQL locally before running it. The current source includes 21 SQL and PL/SQL checks. Sixteen run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
 
 No Oracle client or database connection required.
 
@@ -44,21 +44,21 @@ Open [performance.sql](core/performance.sql) with the sample schema. Expect one 
 
 Open **Releases** on the repository page. Download the Windows x64 or macOS Apple silicon ZIP and extract the whole folder. Launch `OraLens.exe` on Windows or `OraLens` on macOS. Leave the console open while reviewing SQL. Press Ctrl+C to stop.
 
-The packages are unsigned. For Intel Macs, Linux or systems that restrict unsigned programs, use the Python instructions below. See [build instructions](BUILD.md) and [release notes](RELEASE.md).
+The packages are unsigned. For Intel Macs, Linux or systems that restrict unsigned programs, use the Python instructions below. See [build instructions](BUILD.md) and [release history](CHANGELOG.md).
 
 ## Run from source
 
-Copy the HTTPS URL from **Code** on GitHub. Replace `user` below with the owner of the repository or your fork.
+Choose **Code → Download ZIP**, extract the archive and open a terminal in the folder containing `desktop.py`. If you prefer Git, copy the HTTPS address from **Code → Local** and pass it to `git clone`.
 
 ```sh
-git clone https://github.com/user/OraLens.git
-cd OraLens
 python3 desktop.py
 ```
 
 On Windows, use `py -3` in place of `python3`. If the browser does not open, copy the local URL printed by the terminal. Keep the terminal open while using the editor. Press Ctrl+C in the terminal to stop the server.
 
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
+
+The screenshot below shows the 0.1.0 interface. Current source runs 16 of 21 rules without a schema.
 
 ![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
 
@@ -118,7 +118,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL001 | Do AND and OR group the filters as intended? | [Grouping](core/demo.sql) |
 | OL002 | Can a NOT IN subquery return NULL? | [Subquery](core/not_in.sql) and [column definitions](core/columns.csv) |
 | OL003 | Does the date range exclude part of the final day? | [Date range](core/date_range.sql) |
-| OL004 | Does a WHERE filter discard unmatched LEFT JOIN rows? | [Join](core/left_join.sql) |
+| OL004 | Does a WHERE filter discard unmatched LEFT JOIN or (+) rows? | [Join](core/left_join.sql) |
 | OL005 | Should a comparison with NULL use IS NULL or IS NOT NULL? | [NULL comparison](core/null_comparison.sql) |
 | OL006 | Is the column missing from the catalog? | [Column checks](core/column_validation.sql) |
 | OL007 | Does the column occur in multiple sources? | [Column checks](core/column_validation.sql) |
@@ -139,6 +139,8 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 
 ## Use the command line
 
+For Windows-1251 SQL files use `python3 core/oralens.py report.sql --encoding cp1251`. The default is UTF-8 with an optional BOM. Desktop and CSV imports still require UTF-8.
+
 Run these commands from the repository root. The first example flags OL001 at line 6, column 3. The second flags OL002 at line 3, column 19.
 
 ```sh
@@ -146,7 +148,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Fourteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Sixteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 

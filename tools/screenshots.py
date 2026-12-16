@@ -15,7 +15,10 @@ def capture():
         def save(name):
             page.screenshot(path=ROOT / 'assets' / (name + '.jpg'), type='jpeg', quality=88)
 
-        page.goto('http://' + server.address + '/' + TOKEN)
+        page.goto('http://' + server.address + '/#' + TOKEN)
+        page.wait_for_selector('#items .issue')
+        assert page.url == 'http://' + server.address + '/'
+        page.reload()
         page.wait_for_selector('#items .issue')
         save('review')
         page.click('#format')

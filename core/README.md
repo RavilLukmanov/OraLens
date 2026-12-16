@@ -21,9 +21,7 @@ and rerun the analyzer. Expect no warnings.
 Import `analyze(sql)` from oralens.py to get a list of findings with a
 code, one-based line and column, and an English message.
 
-This token-based prototype checks simple WHERE groups only. It skips CASE
-expressions and does not validate syntax, JOIN conditions, PL/SQL or dynamic
-SQL. Complex Oracle syntax can produce missed or incorrect warnings.
+OL001 checks simple WHERE groups and individual CASE WHEN conditions. It tracks parentheses and separates the AND in BETWEEN from logical AND. Complex Oracle syntax can produce missed or incorrect warnings.
 
 Use synthetic examples only in public reports. Include expected and actual
 warnings and your Python version. Never attach production SQL or data.
@@ -103,10 +101,11 @@ the whole month and excludes January 1.
 
 This advisory assumes the goal is full calendar days. Ignore it for
 midnight-only data or an intentional midnight cutoff. This preview targets
-simple unquoted columns with two ANSI DATE literals. It does not inspect
-stored values, infer types, or evaluate binds, TO_DATE or date arithmetic.
+simple unquoted columns with BETWEEN or <= and explicit ANSI DATE literals or TO_DATE constants. Supported masks include YYYY-MM-DD and DD.MM.YYYY or DD.MM.RRRR with matching dot, slash or dash separators. Binds, implicit formats and arithmetic are outside this check.
 
-## OL004 · LEFT JOIN filtered in WHERE
+## OL004 · Outer joins filtered in WHERE
+
+The check also recognizes direct Oracle (+) markers. For `a.id=b.id(+) and b.flag=1`, review whether the flag predicate should exclude unmatched rows.
 
 Run python3 core/oralens.py core/left_join.sql from the repository root.
 Expect one warning at 5:7. An author without an available book disappears
@@ -125,7 +124,7 @@ Expect one OL005 warning at 3:17. The first predicate never evaluates to TRUE,
 even when author_id is NULL. The second selects books without an author.
 
 The scanner checks =, <> and != with a literal NULL on either side in simple
-WHERE, ON and HAVING predicates. It ignores UPDATE assignments. It does not
+WHERE, ON, HAVING, IF and ELSIF conditions. It ignores UPDATE assignments. It does not
 evaluate expressions, infer bind values or parse PL/SQL control flow.
 
 ## OL006–OL008 · Direct SELECT column checks

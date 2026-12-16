@@ -156,3 +156,7 @@ Maximum input size is 250,000 characters per tab.
 Open SQL accepts UTF-8 with or without a BOM. Convert legacy files to UTF-8 first. Invalid UTF-8 and NUL bytes are rejected. Save copy preserves the original bytes for untouched files. Edited files retain the BOM setting and use the first detected line ending. Reviews display up to 100 findings per page. Export JSON includes every page.
 
 XLSX import rejects archives declaring more than 64 MiB of expanded content across entries. This limit does not bound total memory use.
+
+The first worksheet can contain up to 200,001 rows including the header, 128 columns and 2,000,000 cells. Export a smaller range as CSV if a formatted sheet exceeds these limits.
+
+Open the full launch link from the terminal. The editor clears the fragment and keeps the key in tab session storage for reloads. If storage is blocked, reopen the terminal link after a reload.

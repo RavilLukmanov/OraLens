@@ -22,7 +22,7 @@ class DesktopTests(unittest.TestCase):
     def test_page_policy(self):
         nonces = set()
         for _ in range(2):
-            self.client.request('GET', '/' + TOKEN)
+            self.client.request('GET', '/')
             response = self.client.getresponse()
             page = response.read().decode()
             nonce = re.search(r'<script nonce="([a-f0-9]{32})">', page)[1]
@@ -33,23 +33,27 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(len(nonces), 2)
 
     def test_examples(self):
-        self.client.request('GET', '/' + TOKEN)
+        self.client.request('GET', '/')
         page = self.client.getresponse().read().decode()
         sql = re.search('<textarea[^>]*>(.*?)</textarea>', page, re.S)[1]
-        headers = {'Origin': self.origin}
-        self.client.request('POST', '/' + TOKEN, json.dumps(dict(sql=sql)), headers)
+        headers = {'Origin': self.origin, 'X-OraLens': TOKEN}
+        self.client.request('POST', '/', json.dumps(dict(sql=sql)), headers)
         result = json.load(self.client.getresponse())
         self.assertEqual([x['code'] for x in result['findings']], ['OL004', 'OL005'])
         core = ROOT / 'core'
         body = base64.b64encode((core / 'columns.csv').read_bytes()).decode()
         payload = dict(sql=(core / 'not_in.sql').read_text(), file='columns.csv', body=body)
-        self.client.request('POST', '/' + TOKEN, json.dumps(payload), headers)
+        self.client.request('POST', '/', json.dumps(payload), headers)
         result = json.load(self.client.getresponse())
         self.assertEqual(result['columns'], 5)
         self.assertEqual(result['findings'][0]['code'], 'OL002')
 
+    def test_session_header_required(self):
+        self.client.request('POST', '/', '{}', {'Origin': self.origin})
+        self.assertEqual(self.client.getresponse().status, 403)
+
     def test_foreign_origin(self):
-        self.client.request('POST', '/' + TOKEN, '{}', {'Origin': 'https://example.org'})
+        self.client.request('POST', '/', '{}', {'Origin': 'https://example.org', 'X-OraLens': TOKEN})
         self.assertEqual(self.client.getresponse().status, 403)
 
 

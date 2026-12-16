@@ -14,7 +14,7 @@ Coordinate disclosure with the maintainer. If credentials have already been expo
 
 ## Local data handling
 
-- Desktop sends SQL and selected imports to a local Python server. Keep the server on loopback. Treat the full session URL as private.
+- Desktop sends SQL and selected imports to a local Python server. Keep the server on loopback. Keep the terminal launch link private. Its fragment is cleared on page load. The key is sent to the loopback server in a request header. Close the tab and stop the process after use.
 - Only open trusted metadata files. Import uses temporary storage. A workbook can contain unrelated data in other sheets. Export only the five required fields into a new file.
 - Review JSON reports, browser screenshots and saved SQL before sharing. They can identify database objects or include private source text.
 - Keep production exports outside the working tree. Ignore patterns do not protect files Git already tracks.

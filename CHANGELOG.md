@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Extended OL001 and OL003–OL005 for CASE conditions, explicit date cutoffs, Oracle (+) joins and PL/SQL IF checks. Added `--encoding cp1251` for the CLI.
+- Added worksheet limits, moved Desktop POST authentication to a header and pinned artifact actions by commit.
+
 - Added OL020 for grouped or combined SELECT INTO and OL021 for concatenated EXECUTE IMMEDIATE expressions.
 
 - Fixed OL005 identifier boundaries, missing dependencies after JOIN conditions and misleading previews of interrupted plan tables.
