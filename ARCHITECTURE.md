@@ -32,4 +32,4 @@ The dependencies request is separate from review and uses only the active SQL te
 
 ## Next change
 
-Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. The lineage pass visits groups in closing order. Derived outputs are mapped only when every item resolves to one physical column. Keep nullability and missing-column checks separate from these mappings. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.
+Desktop now reuses the CTE visibility check for a separate, read-only SELECT alias map. The lineage pass visits groups in closing order. Derived outputs are mapped only when every item resolves to one physical column. OL006–OL008 accept complete output maps alongside physical sources. OL002 still uses physical catalog nullability only. Compare rule codes and source positions against existing fixtures before migrating another rule. Keep formatting independent until token preservation is covered for the new lexer.

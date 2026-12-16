@@ -141,7 +141,9 @@ python3 core/oralens.py core/column_validation.sql --metadata core/columns.csv
 | OL007 | 2:8 | Both tables expose AUTHOR_ID. | b.author_id |
 | OL008 | 3:8 | X is not a declared table alias. | a.name |
 
-The analyzer checks direct SELECT items in simple query blocks. It skips these rules
+The analyzer checks direct SELECT items in simple query blocks. This includes
+CTEs and inline views when all projected columns have distinct labels and
+resolve to individual catalog columns. It skips these rules
 without a catalog or when a local table cannot be resolved. Nested blocks can refer
 to outer names, so missing bare columns and unknown qualifiers are suppressed there.
 Natural joins, USING joins, wildcards, quoted identifiers and expressions are outside

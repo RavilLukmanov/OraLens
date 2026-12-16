@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added 400 paired synthetic regression cases and enabled OL006–OL008 on fully resolved CTEs and inline views.
+
 - Extended OL001 and OL003–OL005 for CASE conditions, explicit date cutoffs, Oracle (+) joins and PL/SQL IF checks. Added `--encoding cp1251` for the CLI.
 - Added worksheet limits, moved Desktop POST authentication to a header and pinned artifact actions by commit.
 

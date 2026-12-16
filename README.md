@@ -159,6 +159,10 @@ Sixteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column de
 
 ## Run the tests
 
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 200 pairs covering all 21 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+
+There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
+
 The **OraLens tests** workflow runs on pushes and pull requests. It checks Python 3.13 with XLSX support on Linux, macOS and Windows, plus Python 3.9 without optional packages on Linux. See **Actions** for individual results.
 
 ```sh

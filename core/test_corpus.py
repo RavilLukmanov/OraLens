@@ -1,0 +1,53 @@
+"""Run with python3 core/test_corpus.py for a per-category report."""
+from collections import Counter
+from pathlib import Path
+import unittest
+
+from corpus import cases
+from metadata import load_metadata
+from oralens import RULES, analyze
+
+
+def results():
+    catalog = load_metadata(Path(__file__).with_name('columns.csv'))
+    for key, sql, expected in cases():
+        actual = [f.code for f in analyze(sql, catalog)]
+        yield key, sql, expected, actual
+
+
+class Corpus(unittest.TestCase):
+    def test_inventory(self):
+        rows = list(cases())
+        self.assertEqual({code for _, _, expected in rows for code in expected}, set(RULES))
+        self.assertEqual(len(set(key for key, _, _ in rows)), 400)
+        self.assertEqual(len(set(sql for _, sql, _ in rows)), 400)
+        self.assertEqual(Counter(key.split('-')[0] for key, _, _ in rows),
+                         dict(joins=50, nulls=50, dates=50, logic=50,
+                              subqueries=50, analytics=50, procedural=100))
+
+    def test_incomplete_derived_sources(self):
+        catalog = load_metadata(Path(__file__).with_name('columns.csv'))
+        for body in ('select * from books', 'select upper(title) label from books',
+                     'select title t, book_id t from books', 'select title from missing',
+                     'select title from books union all select name from authors'):
+            self.assertFalse(analyze(f'select q.bad from ({body}) q', catalog))
+
+    def test_expectations(self):
+        for key, sql, expected, actual in results():
+            with self.subTest(case=key, sql=sql):
+                self.assertEqual(actual, expected)
+
+
+if __name__ == '__main__':
+    totals = {}
+    for key, sql, expected, actual in results():
+        row = totals.setdefault(key.split('-')[0], Counter())
+        row['cases'] += 1
+        row['exact'] += expected == actual
+        row['extra'] += sum((Counter(actual) - Counter(expected)).values())
+        row['missed'] += sum((Counter(expected) - Counter(actual)).values())
+        if actual != expected:
+            print(key, expected, actual, sql)
+    for name, row in totals.items():
+        print(name, dict(row))
+    unittest.main()

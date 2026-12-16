@@ -91,7 +91,7 @@ Open core/lineage.sql with the sample schema. All three references trace to DEMO
 Simple top-level CTE chains, explicit CTE column lists and inline views preserve direct aliases.
 If any output is computed, duplicated or unknown, the entire derived mapping is skipped.
 Set operations and nested WITH declarations are excluded from this tracing pass.
-OL006–OL008 remain limited to blocks with physical sources. Expressions,
+OL006–OL008 also check fully resolved CTEs and inline views. Expressions,
 wildcards and quoted names are outside this first version. A partial catalog can affect
 the mapping. The separate [validation example](core/column_validation.sql) produces OL006, OL007 and OL008 with the sample schema. Column source rows are informational and excluded from Export JSON.
 The panel displays up to 500 references.

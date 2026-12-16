@@ -1,0 +1,114 @@
+"""Synthetic counterexamples. Each pair changes a review-relevant property."""
+
+
+def joins():
+    for clause in ('b.book_id > 0', 'b.title like :prefix', 'b.author_id is not null',
+                   'b.book_id between 1 and 9', 'b.title <> :name'):
+        for join in ('left join', 'left outer join'):
+            base = f'select a.name from authors a {join} books b on b.author_id=a.author_id'
+            yield 4, base + ' where ' + clause, base + ' and ' + clause
+        base = 'select a.name from authors a, books b where '
+        yield 4, base + 'a.author_id=b.author_id(+) and ' + clause, base + 'a.author_id=b.author_id and ' + clause
+        yield 4, base + clause + ' and b.author_id(+)=a.author_id', base + clause + ' and b.author_id=a.author_id'
+        base = 'select a.name from authors a left join books b on a.author_id=b.author_id where '
+        yield 4, base + 'a.author_id>0 and ' + clause, base + clause + ' or b.book_id is null'
+
+
+def nulls():
+    for value in ('x', 't.y', 'coalesce(x,y)', 'x+1', 'length(title)'):
+        base = 'select 1 from t where '
+        for op in ('=', '<>', '!='):
+            yield 5, base + value + op + 'null', base + value + op + ':null'
+        yield 5, base + 'null = ' + value, base + value + ' is null'
+        yield 5, base + value + ' = /* missing */ (null)', base + value + " = q'[null]'"
+
+
+def dates():
+    for end in ("date '2024-02-29'", "to_date('01.01.2025','DD.MM.RRRR')",
+                "to_date('2024-12-31','YYYY-MM-DD')", "to_date('30/04/2025','dd/mm/yyyy')",
+                "to_date('31-03-2025','dd-mm-yyyy')"):
+        base = 'select id from events e where '
+        for field in ('d', 'e.created_at', 'e . posted_at'):
+            yield 3, base + field + '<=' + end, base + field + '<' + end
+        for start in ("date '2024-01-01'", "to_date('01.02.2024','dd.mm.yyyy')"):
+            sql = base + f'e.d between {start} and {end}'
+            yield 3, sql, sql + ' + 1'
+
+
+def logic():
+    for expr in ('x=1', 'a between 2 and 4', 'b is null', 'exists (select 1 from u)',
+                 "note=q'[or and]'"):
+        for context in ('select x from t where {}',
+                        'select case when {} then 1 else 0 end from t',
+                        'select x from t where case when {} then 1 end=1',
+                        'select case when ok=1 then 1 when {} then 2 end from t',
+                        'select case when ok=1 then case when {} then 1 end end from t'):
+            yield 1, context.format(expr + ' or y=2 and z=3'), context.format('(' + expr + ' or y=2) and z=3')
+
+
+def subqueries():
+    for tail in ('', ' where b.book_id>0', ' where b.title is not null',
+                 ' where b.author_id=:id', ' where b.book_id in (select book_id from books)'):
+        body = 'select b.book_id, b.title from books b' + tail
+        for context in ('with q as (' + body + ') select q.{} from q',
+                        'select q.{} from (' + body + ') q'):
+            yield 6, context.format('typo'), context.format('title')
+        base = 'with q as (' + body + ') select '
+        join = ' from q join books b on q.book_id=b.book_id'
+        yield 7, base + 'book_id' + join, base + 'q.book_id' + join
+        yield 8, base + 'z.book_id from q', base + 'q.book_id from q'
+        base += 'q.book_id from q where q.book_id not in (select {} from demo.books)'
+        yield 2, base.format('author_id'), base.format('book_id')
+
+
+def analytics():
+    # Check interactions with surrounding predicates, not window semantics.
+    for agg, window in zip(('count', 'max', 'min', 'avg', 'sum'), (
+                   'row_number() over(order by book_id)',
+                   'rank() over(partition by author_id order by book_id)',
+                   'lag(book_id) over(order by book_id)',
+                   'sum(book_id) over(order by book_id rows unbounded preceding)',
+                   'max(book_id) over(partition by author_id)')):
+        base = f'select {window} as metric from t where '
+        for rule, hit, clean in (
+                (9, 'upper(name)=:n', 'name=:n'),
+                (11, "name like '%abc'", "name like 'abc%'"),
+                ):
+            yield rule, base + hit, base + clean
+        scalar = f'select distinct {agg}(book_id)'
+        yield 13, scalar + ' from books', scalar + ' over(partition by author_id) from books'
+        join = f'select {window} from t '
+        yield 12, join + 'cross join u', join + 'join u on u.key_id=t.book_id'
+        title = f'select {window} from books where title='
+        yield 10, title + '42', title + "'42'"
+
+
+def procedural():
+    for wrap in ('begin {} end;', 'begin begin {} end; end;',
+                 'create or replace procedure p is begin {} end p;',
+                 'create or replace package body pkg is procedure p is begin {} end p; end pkg;',
+                 'declare procedure p is begin {} end; begin p; end;'):
+        for rule, hit, clean in (
+                (14, 'declare n number; begin null; end;', 'declare n number; begin n:=1; end;'),
+                (15, 'null; exception when others then null;', 'null; exception when others then raise;'),
+                (16, 'loop commit; exit; end loop;', 'loop exit; end loop; commit;'),
+                (17, 'for i in 1..5 loop delete from t; end loop;', 'delete from t;'),
+                (18, 'dbms_output.put_line(1 / (0));', 'dbms_output.put_line(1 / 10);'),
+                (19, 'declare procedure f(x number) is begin null; end; begin f(1); end;',
+                 'declare procedure f(x number) is begin dbms_output.put_line(x); end; begin f(1); end;'),
+                (20, 'declare n number; begin select count(*) into n from t group by k; end;',
+                 'declare n number; begin select count(*) into n from t; end;'),
+                (21, "execute immediate 'delete from t where id=' || 1;",
+                 "execute immediate 'delete from t where id=:1' using 1;"),
+                (5, 'if 1=null then null; end if;', 'if 1 is null then null; end if;'),
+                (16, 'while true loop begin commit work; end; exit; end loop;',
+                 'while true loop begin null; end; exit; end loop;')):
+            yield rule, wrap.format(hit), wrap.format(clean)
+
+
+def cases():
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural):
+        for i, (rule, hit, clean) in enumerate(group(), 1):
+            key = f'{group.__name__}-{i:02}'
+            yield key + '-hit', hit, [f'OL{rule:03}']
+            yield key + '-clean', clean, []

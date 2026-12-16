@@ -229,7 +229,9 @@ def column_sources(source, catalog):
             start, end = words.index('SELECT'), words.index('FROM')
             scope = bindings(block, end, tables)
             scopes[-1] = (scope, parent)
-            complete = bool(scope) and all(isinstance(t, tuple) for t in scope.values()) and not {'NATURAL', 'USING'}.intersection(words)
+            # trace_sources publishes a map only after resolving every output.
+            # Missing or ambiguous bindings must still suppress validation.
+            complete = bool(scope) and all(scope.values()) and not {'NATURAL', 'USING'}.intersection(words)
             for offset, alias, col, _ in projections(block, start + 1, end):
                 if col in SPECIAL or not col.isascii():
                     continue
