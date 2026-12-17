@@ -150,8 +150,14 @@ def disconnected():
         yield 25, base, base + ' and c.author_id=a.author_id'
 
 
+def dml_scope():
+    for table in ('books', 'demo.books b', 'authors', 'demo.authors a', 'items'):
+        for stmt in (f'delete from {table}', f'update {table} set flag=1'):
+            yield 26, stmt, stmt + ' where id=:id'
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

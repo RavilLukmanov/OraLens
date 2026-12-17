@@ -53,3 +53,7 @@ Run `python3 -m unittest discover -s core -p test_logic_tree.py` for precedence,
 ## Source connectivity
 
 [OL025](core/performance.py) builds an undirected graph for a flat comma-separated FROM list with simple WHERE filters. Each alias is a vertex. Direct comparisons between qualified columns add edges. An iterative traversal from the first source identifies the first unreachable source in SQL order. Unsupported terms abandon the check for that statement. The graph uses linear space in the number of sources and links. The [example](core/disconnected.sql) is checked in Core and Desktop.
+
+## DML scope
+
+[OL026](core/dml.py) uses the masked token stream and parenthesis depth to locate the outer WHERE. Standalone statements use semicolon boundaries. Procedural units are skipped until a script separator. Fixed messages omit target names and values.

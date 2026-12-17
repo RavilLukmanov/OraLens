@@ -27,4 +27,4 @@ class NullComparisonTests(unittest.TestCase):
                'select * from a join b on b.id != null '
                'where exists (select 1 from t where id=null) '
                'group by a.id having max(a.id) <> null')
-        self.assertEqual([x.code for x in analyze(sql)], ['OL005'] * 4)
+        self.assertEqual([x.code for x in analyze(sql)], ['OL005', 'OL026', 'OL005', 'OL005', 'OL005'])

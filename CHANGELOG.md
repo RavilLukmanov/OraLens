@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL026 for standalone UPDATE and DELETE without an outer WHERE. See [DML scope](core/dml_scope.sql).
+
 - Added OL025 for disconnected comma-separated sources with simple WHERE filters. Added ten paired cases and a [runnable example](core/disconnected.sql).
 
 - Added bounded OL022 checks for nested AND/OR groups, with a [pair of examples](core/grouped_conflicts.sql).

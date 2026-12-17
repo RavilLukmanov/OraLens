@@ -41,6 +41,7 @@ class ReviewCI(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.assertNotIn('private_name', result.stdout.lower())
+        self.assertNotIn('Traceback', result.stderr)
         return result.stdout
 
     def test_diff(self):
@@ -95,6 +96,13 @@ class ReviewCI(unittest.TestCase):
         log = self.check_run(1, ORALENS_STRICT='true')
         self.assertIn('OL025', log)
         self.assertNotIn('private_a', log)
+
+    def test_dml_annotation(self):
+        (self.root / 'sample.sql').write_text('delete from private_table')
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        self.assertIn('OL026', log)
+        self.assertNotIn('private_table', log)
 
     def test_constraint_annotations(self):
         sql = 'select 1 from t where private_id=1 and private_id=2 and y>2 and y>1 and z not in (1,null)'

@@ -293,7 +293,7 @@ const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cuto
  OL014:'Unreferenced local variable',OL015:'Silent WHEN OTHERS handler',OL016:'COMMIT inside loop',
  OL017:'SQL inside loop',OL018:'Literal zero divisor',OL019:'Unreferenced input parameter',
  OL020:'Potential multi-row SELECT INTO',OL021:'Concatenated dynamic SQL',
- OL022:'Conflicting conditions',OL023:'Redundant condition',OL024:'NULL in NOT IN list',OL025:'Disconnected FROM sources'}
+ OL022:'Conflicting conditions',OL023:'Redundant condition',OL024:'NULL in NOT IN list',OL025:'Disconnected FROM sources',OL026:'Unrestricted data change'}
 let version=0,catalog=null,active,docs=[],size=14,serial=0
 function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
 function tabs(){
@@ -345,7 +345,7 @@ function reset(){
  $('findingPages').hidden=true
  clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
- $('status').textContent=catalog?'Schema loaded · 25 rules available':'20 rules available · Import Data enables OL002, OL006–OL008 and OL010'
+ $('status').textContent=catalog?'Schema loaded · 26 rules available':'21 rules available · Import Data enables OL002, OL006–OL008 and OL010'
 }
 function layout(){
  paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'

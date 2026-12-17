@@ -170,3 +170,7 @@ Open [grouped_conflicts.sql](core/grouped_conflicts.sql) and click **Analyze SQL
 ## Check for missing joins
 
 Open [disconnected.sql](core/disconnected.sql) and choose **Analyze SQL**. Click **OL025 · Disconnected FROM sources** to go to line 3, column 20. Compare the two WHERE clauses. Add `AND b.author_id = a.author_id` before the first semicolon and analyze again. Both statements should now be quiet with or without the sample schema.
+
+## Check data changes
+
+Open [dml_scope.sql](core/dml_scope.sql) in OraLens only. Choose **Analyze SQL**. OL026 highlights the unrestricted UPDATE and DELETE on lines 2 and 3. Compare them with the filtered statements below. Never run this sample against a database.

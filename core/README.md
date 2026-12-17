@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL025 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL026 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -251,3 +251,9 @@ Run `python3 core/oralens.py core/disconnected.sql`. The [first query](disconnec
 For flat SELECTs with comma-separated tables and a WHERE clause, each direct comparison between qualified columns links two aliases. Indirect connections count. Two separate groups still trigger one finding even if each group has internal joins. Check the intended relationship before editing. A connected graph cannot establish that the join keys are correct.
 
 The check accepts simple AND-separated comparisons, literal and bind filters, and qualified IS NULL or IS NOT NULL tests. It skips ambiguous or unsupported syntax such as OR, functions, unqualified columns, nested queries, (+), grouped predicates and mixed JOIN syntax. OL012 handles explicit CROSS JOIN and a simple comma-separated pair without WHERE.
+
+## OL026 · Unrestricted data change
+
+Review [dml_scope.sql](dml_scope.sql) using `python3 core/oralens.py core/dml_scope.sql`. Never execute the sample against a database. Lines 2 and 3 lack a WHERE clause. A filter inside a scalar subquery does not restrict the outer target. Verify which rows should change before running DML.
+
+Supported targets are standalone UPDATE and DELETE statements on ordinary unquoted tables with optional schema and alias. The rule skips MERGE, procedural units, dynamic SQL and inline view targets. Separate PL/SQL units with a slash on its own line. No warning does not guarantee a safe row count.

@@ -11,9 +11,9 @@ from datetime import date
 import csv
 import re
 if __package__:
-    from . import constraints, logic_tree, oracle_lexer, outer_join
+    from . import constraints, dml, logic_tree, oracle_lexer, outer_join
 else:
-    import constraints, logic_tree, oracle_lexer, outer_join
+    import constraints, dml, logic_tree, oracle_lexer, outer_join
 from pathlib import Path
 from typing import NamedTuple
 
@@ -189,7 +189,7 @@ def analyze(sql: str, catalog=None):
     return analyze_source(Source(sql), catalog)
 
 
-RULES = tuple(sorted(('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES) + tuple(plsql.MESSAGES) + tuple(constraints.MESSAGES)))
+RULES = tuple(sorted(('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES) + tuple(plsql.MESSAGES) + tuple(constraints.MESSAGES) + tuple(dml.MESSAGES)))
 BASIC_RULES = tuple(code for code in RULES if code not in ('OL002', 'OL006', 'OL007', 'OL008', 'OL010'))
 COLUMN_MESSAGES = {
     'OL006': '{} was not found in the loaded columns for this source. Verify the spelling and catalog coverage.',
@@ -222,6 +222,8 @@ def analyze_source(source, catalog=None, references=None):
             statement = source.masked[start:statement_end]
             for offset, message in outer_join.filters(statement, condition.root):
                 findings.append(Finding('OL004', *source.location(offset), message))
+    for code, position in dml.hints(source):
+        findings.append(Finding(code, *source.location(position), dml.MESSAGES[code]))
     for code, position in plsql.hints(source):
         findings.append(Finding(code, *source.location(position), plsql.MESSAGES[code]))
     for code, position in hints(source, catalog):
