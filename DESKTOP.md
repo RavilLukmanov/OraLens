@@ -137,6 +137,16 @@ Replacement text is literal, including $1. Search includes comments and strings.
 JavaScript regex runs in a worker with a 1.2 second timeout. Empty matches
 are rejected. Search and output are limited to 250,000 UTF-16 units.
 
+## Snippets
+
+Choose an example, edit its SQL, then insert at the cursor, replace a selection
+or open a new tab. Save as new creates a separate copy. Switching templates
+discards unsaved edits. Export before reloading the browser. The JSON file
+contains personal SQL in plain text. Keep it private.
+Import accepts a JSON array of objects with name and sql strings, up to 4 MB,
+50 personal templates total, 60 characters per name and 10,000 per body.
+A duplicate name or invalid entry rejects the whole import.
+
 ## Format SQL
 
 Open Example.sql and choose Format SQL. Both statements should appear in the

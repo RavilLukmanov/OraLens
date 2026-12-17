@@ -128,7 +128,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #plans details{margin:0;font-size:14px;color:var(--fg)}
 #plans summary{font-size:14px}
 .planPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-#plans textarea{display:block;position:static;inset:auto;width:100%;height:160px;resize:vertical;white-space:pre;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;color:var(--fg);-webkit-text-fill-color:currentColor;padding:12px;font:12px/1.6 Menlo,monospace}
+#snippets textarea,#plans textarea{display:block;position:static;inset:auto;width:100%;height:160px;resize:vertical;white-space:pre;overflow:auto;background:var(--soft);border:1px solid var(--line);border-radius:8px;color:var(--fg);-webkit-text-fill-color:currentColor;padding:12px;font:12px/1.6 Menlo,monospace}
 #plans textarea:focus{outline:2px solid var(--blue)}
 .planActions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #plans button{border:1px solid var(--line)}
@@ -157,12 +157,13 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #levels button{border:1px solid var(--line);font-size:12px;padding:6px 9px;background:var(--paper)}
 #levels button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--wash)}
 #searchPanel:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--soft);max-height:30vh;overflow:auto}
+#snippets{width:min(680px,95vw);padding:18px}#snippets .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}#snippetMessage{color:var(--amber)}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -271,6 +272,15 @@ WHERE author_id = NULL;</textarea></div>
 </div>
 <div id="patch"></div>
 <div class="controls"><small>Line comparison · Includes spaces and comments · Click a live line to open it</small><button class="push" id="swapDiff">Swap sides</button></div>
+</dialog>
+<dialog id="snippets" aria-label="SQL snippets">
+<div class="actions"><strong>SQL snippets</strong><select id="snippetPick" aria-label="Choose snippet"></select><button id="snippetClose">Close</button></div>
+<textarea id="snippetSQL" aria-label="Snippet SQL" maxlength="10000" spellcheck="false"></textarea>
+<div class="actions"><button id="insertSnippet" title="Replace selected text or insert at cursor">Insert at selection</button><button id="tabSnippet">Open in new tab</button></div>
+<div class="actions"><input id="snippetName" placeholder="New snippet name" aria-label="New snippet name" maxlength="60"><button id="saveSnippet">Save as new</button><button id="removeSnippet">Remove</button></div>
+<p>Personal snippets last until reload. Export saved snippets to keep them. JSON includes SQL text.</p>
+<div class="actions"><button id="exportSnippets">Export JSON</button><label>Import JSON <input type="file" id="importSnippets" accept=".json"></label></div>
+<div id="snippetMessage" role="status"></div>
 </dialog>
 <dialog id="formatter" aria-labelledby="formatTitle">
 <div class="row"><h2 id="formatTitle">SQL Formatter</h2><button class="push" id="fmtClose" aria-label="Close formatter">✕</button></div>
@@ -1213,6 +1223,72 @@ window.addEventListener('keydown',e=>{
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){e.preventDefault();$('findOpen').click()}
  if(e.key==='Escape'&&!searchPanel.hidden)$('hideFind').click()
 })
+const templates=[
+ {name:'Select rows',sql:'SELECT id, title\nFROM demo.books\nWHERE author_id = :author_id;'},
+ {name:'Common table expression',sql:'WITH totals AS (\n  SELECT author_id, COUNT(*) AS books\n  FROM demo.books\n  GROUP BY author_id\n)\nSELECT * FROM totals;'},
+ {name:'Conditional expression',sql:"CASE WHEN available = 1 THEN 'Yes' ELSE 'No' END"},
+ {name:'PL/SQL cursor loop',sql:'BEGIN\n  FOR rec IN (SELECT title FROM demo.books) LOOP\n    DBMS_OUTPUT.PUT_LINE(rec.title);\n  END LOOP;\nEND;\n/'}
+]
+const personal=[],picker=$('snippetPick'),bodySQL=$('snippetSQL'),snippetMessage=$('snippetMessage')
+function pickSnippet(index){
+ picker.replaceChildren()
+ templates.concat(personal).forEach(({name},i)=>picker.add(new Option((i<templates.length?'Example · ':'Personal · ')+name,String(i))))
+ picker.selectedIndex=index
+ bodySQL.value=templates.concat(personal)[index].sql
+ $('snippetName').value=''
+ $('removeSnippet').disabled=index<templates.length
+ snippetMessage.textContent=''
+}
+picker.onchange=()=>pickSnippet(picker.selectedIndex)
+$('snippetsOpen').onclick=()=>{
+ if(!picker.options.length)pickSnippet(0)
+ $('snippets').showModal()
+}
+$('snippetClose').onclick=()=>$('snippets').close()
+function appendTemplates(items){
+ const names=new Set(templates.concat(personal).map(t=>t.name.toLowerCase()))
+ if(!Array.isArray(items)||!items.length||personal.length+items.length>50)throw Error()
+ const clean=items.map(item=>{
+  if(typeof item?.name!=='string'||typeof item.sql!=='string')throw Error()
+  const name=item.name.trim(),sql=item.sql.replace(/\r\n?/g,'\n')
+  if(!name||name.length>60||names.has(name.toLowerCase())||!sql.trim()||sql.length>10000)throw Error()
+  names.add(name.toLowerCase())
+  return {name,sql}
+ })
+ personal.push(...clean);pickSnippet(templates.length+personal.length-1)
+}
+$('saveSnippet').onclick=()=>{
+ try{appendTemplates([{name:$('snippetName').value,sql:bodySQL.value}])}
+ catch{snippetMessage.textContent='Use a unique name and nonempty SQL. Limit 50 personal snippets.'}
+}
+$('removeSnippet').onclick=()=>{
+ const i=picker.selectedIndex-templates.length
+ if(i>=0&&confirm('Remove this personal snippet?')){personal.splice(i,1);pickSnippet(0)}
+}
+$('exportSnippets').onclick=()=>{
+ if(!personal.length){snippetMessage.textContent='Save a personal snippet first.';return}
+ download('snippets.json',JSON.stringify(personal,null,2),'application/json')
+}
+$('importSnippets').onchange=async e=>{
+ const file=e.target.files[0];e.target.value=''
+ if(!file)return
+ try{
+  if(file.size>4000000)throw Error()
+  appendTemplates(JSON.parse(await file.text()))
+ }catch{snippetMessage.textContent='Import rejected. Check JSON, duplicate names and limits.'}
+}
+function useSnippet(newTab){
+ const text=bodySQL.value
+ if(!text.trim()||text.length>10000){snippetMessage.textContent='Enter 1–10,000 characters.';return}
+ if(!newTab&&q.value.length+text.length+q.selectionStart-q.selectionEnd>250000){
+  snippetMessage.textContent='Result too large. Open in a new tab.';return
+ }
+ $('snippets').close()
+ if(newTab)return openGenerated('Snippet.sql',text)
+ q.setRangeText(text,q.selectionStart,q.selectionEnd,'end');q.oninput();q.focus()
+}
+$('insertSnippet').onclick=()=>useSnippet(false)
+$('tabSnippet').onclick=()=>useSnippet(true)
 $('run').onclick=run
 q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
 addDoc('Example.sql',q.value);run()

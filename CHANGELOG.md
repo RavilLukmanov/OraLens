@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Snippets inserts Oracle examples or personal templates and supports local JSON import and export.
+
 - Find and replace supports literal text and regular expressions in the active tab.
 
 - Extended Format SQL to nested SELECT statements, simple CTE lists and CASE expressions with token verification and a depth limit.
