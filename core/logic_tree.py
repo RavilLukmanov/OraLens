@@ -160,9 +160,9 @@ def direct_null(node):
     return node.kind == 'NULL'
 
 
-def issues(condition):
+def issues(condition, dates=""):
     """Report one mixed-operator site per explicit group and direct NULL comparisons."""
-    for code, offset in constraints.issues(condition.root):
+    for code, offset in constraints.issues(condition.root, dates):
         yield code, offset, None
     groups = [condition.root]
     while groups:

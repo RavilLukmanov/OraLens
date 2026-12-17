@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added DATE literal comparisons to OL022 and OL023, including reversed comparisons and BETWEEN. Tested 324 comparison pairs around leap day.
+
 - Extended OL022 to detect disjoint numeric IN lists and conflicts with bounds, exclusions and NULL tests within one AND branch.
 
 - Moved OL004 to the WHERE tree for flat outer joins. Grouped filters, OR alternatives, negation and reversed comparisons now produce at most one finding per affected alias. Added 40 regression cases.

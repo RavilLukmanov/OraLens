@@ -202,7 +202,7 @@ def analyze_source(source, catalog=None, references=None):
     findings = []
     statement_end = -1
     for condition in logic_tree.conditions(source.masked):
-        for code, offset, test in logic_tree.issues(condition):
+        for code, offset, test in logic_tree.issues(condition, source.dates):
             if code in constraints.MESSAGES:
                 message = constraints.MESSAGES[code]
             elif code == 'OL001':

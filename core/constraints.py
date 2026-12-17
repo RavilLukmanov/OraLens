@@ -1,10 +1,11 @@
 """Conservative checks on individual conjunctions of the boolean tree."""
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 import re
 
 MESSAGES = {
-    'OL022': 'Conflicting conditions. For a stable value and exact numeric comparisons, this branch cannot be TRUE. Check the bounds and NULL requirements.',
+    'OL022': 'Conflicting conditions. For a stable value and exact numeric or DATE comparisons, this branch cannot be TRUE. Check the bounds and NULL requirements.',
     'OL023': 'Repeated or redundant condition. A constraint in the same AND branch already implies another. Check the intended filter before simplifying.',
     'OL024': 'A scalar NOT IN list contains NULL. The predicate cannot be TRUE. Check whether NULL should be excluded from the list or handled separately.',
 }
@@ -44,8 +45,19 @@ def numeric_tokens(tokens):
     return None
 
 
-def number(node):
-    return numeric_tokens(parts(node))
+def literal(node, dates):
+    tokens = parts(node)
+    if len(tokens) == 2 and tokens[0].kind == 'DATE' and tokens[1].kind == '?' * 12:
+        start = tokens[1].offset
+        text = dates[start:start + 12]
+        if re.fullmatch(r"'[0-9]{4}-[0-9]{2}-[0-9]{2}'", text):
+            try:
+                # Ordinals preserve endpoint order. Never round a column to a day.
+                return 'date', Decimal(date.fromisoformat(text[1:-1]).toordinal())
+            except ValueError:
+                pass
+        return 'date', None
+    return 'number', numeric_tokens(tokens)
 
 
 def numeric_list(node):
@@ -84,6 +96,7 @@ def null_member(node):
 
 @dataclass
 class Limits:
+    domain: str = ''
     null: bool = False
     present: bool = False
     low: tuple = ()
@@ -145,7 +158,7 @@ class Limits:
         return 'OL023' if redundant else None
 
 
-def check(node, states):
+def check(node, states, dates):
     op = node.kind
     if op == 'NOT' and node.children:
         member = unwrap(node.children[0])
@@ -161,7 +174,9 @@ def check(node, states):
         return
     left, right = node.children[:2]
     name = column(left)
+    domain = ''
     if op == 'IN':
+        domain = 'number'
         values = numeric_list(right)
         if values is None:
             return
@@ -171,14 +186,18 @@ def check(node, states):
             return
         tests = [(op, None)]
     elif op == 'BETWEEN':
-        tests = [('>=', number(right)), ('<=', number(node.children[2]))]
+        domain, low = literal(right, dates)
+        other, high = literal(node.children[2], dates)
+        if domain != other:
+            return
+        tests = [('>=', low), ('<=', high)]
         if any(value is None for _, value in tests):
             return
     else:
         if not name:
             name, left, right = column(right), right, left
             op = REVERSE[op]
-        value = number(right)
+        domain, value = literal(right, dates)
         if value is None:
             return
         tests = [('<>' if op == '!=' else op, value)]
@@ -188,6 +207,9 @@ def check(node, states):
         states[name] = Limits()
     # A tighter endpoint alone does not make an entire BETWEEN redundant.
     state = states[name]
+    if domain and state.domain and state.domain != domain:
+        return
+    state.domain = domain or state.domain
     implied = False
     if op == 'BETWEEN':
         implied = (state.low and state.high and state.low[0] >= tests[0][1]
@@ -200,7 +222,7 @@ def check(node, states):
         yield 'OL023', node.offset
 
 
-def issues(root):
+def issues(root, dates=''):
     """Visit each branch independently. Do not distribute AND across OR."""
     root = unwrap(root)
     if root.kind not in ('AND', 'OR', 'NOT', 'BETWEEN'):
@@ -213,4 +235,4 @@ def issues(root):
             for child in reversed(node.children):
                 pending.append((child, states if node.kind == 'AND' else {}))
         else:
-            yield from check(node, states)
+            yield from check(node, states, dates)
