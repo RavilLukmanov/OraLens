@@ -178,7 +178,7 @@ FROM demo.books
 WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
 <aside>
-<div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled>Export JSON</button></div>
+<div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled aria-label="Export JSON">Export JSON</button><button id="exportHtml" aria-label="Export HTML" disabled>HTML</button></div>
 <div id="reviewPanel"><div id="summary"></div><div id="levels" role="group" aria-label="Filter by severity" hidden>
 <button data-level="all" title="Show every finding">All</button>
 <button data-level="warning" title="Check possible correctness or data risks first">Warnings</button>
@@ -338,8 +338,8 @@ $('close').onclick=()=>{
  else $('add').click()
 }
 window.onbeforeunload=e=>{if(docs.some(d=>d.dirty)){e.preventDefault();e.returnValue=''}}
-function download(name,text){
- const a=el('a','');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}))
+function download(name,text,type='application/octet-stream'){
+ const a=el('a','');a.href=URL.createObjectURL(new Blob([text],{type}))
  a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 $('save').onclick=()=>{
@@ -351,6 +351,70 @@ $('export').onclick=()=>{if(active.report){
  const {sources,sources_truncated,...report}=active.report
  download('oralens-report.json',JSON.stringify(report,null,2))
 }}
+// Only static labels, rule IDs and numeric positions enter the offline document.
+function offlineReport(data){
+ const rows=data.findings.map(f=>[f.code,f.line,f.column,f.severity==='warning'?1:0])
+ const labels=Object.fromEntries(data.rules.map(code=>[code,names[code]]))
+ const payload=JSON.stringify({rows,labels}).replace(/</g,'\\u003c')
+ const total=rows.length,warnings=rows.reduce((n,r)=>n+r[3],0)
+ const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OraLens · SQL review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#142743;font:15px/1.5 system-ui}
+header{background:#102039;color:white;padding:20px 5%;font-weight:700;font-size:21px}
+header span{color:#7ee1cf}main{max-width:970px;margin:auto;padding:28px 5%}
+h1{font-size:26px;margin:0}p,small{color:#50627a}small{font-size:13px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}
+.metrics div,article{background:white;border:1px solid #dbe3ee;border-radius:10px;padding:14px}
+.metrics b{display:block;font-size:24px}nav,footer{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:15px 0}
+select,button{font:inherit;background:white;color:#174eae;border:1px solid #b8c6dc;border-radius:6px;padding:7px;max-width:100%}
+button:disabled{opacity:.5}button{cursor:pointer}label{max-width:100%;display:grid;gap:4px;font-size:13px}
+article{margin:9px 0;border-left:4px solid #235cc3}article.warn{border-left-color:#a95200}
+article b{color:#1950ad}article.warn b{color:#964400}article strong{display:block;margin-top:4px}
+footer{justify-content:space-between}@media(max-width:600px){.metrics{grid-template-columns:1fr 1fr}}
+</style></head><body><header>Ora<span>Lens</span> · Offline report</header><main>
+<h1>SQL review</h1><small>Generated ${new Date().toISOString().slice(0,16).replace('T',' ')} UTC</small>
+<div class="metrics"><div><b>${total}</b>Findings</div><div><b>${warnings}</b>Warnings</div><div><b>${total-warnings}</b>For review</div><div><b>${data.rules.length}</b>Rules run</div></div>
+<p>Static analysis only. SQL text, file names and object names are omitted. Positions refer to the original editor tab.</p>
+<nav><label>Severity<select id="level"><option value="">All levels</option><option value="1">Warnings</option><option value="0">Review</option></select></label>
+<label>Rule<select id="rule"><option value="">All rules</option></select></label></nav>
+<noscript>Enable JavaScript to filter and read individual findings.</noscript>
+<div id="range" aria-live="polite"></div><div id="rows"></div>
+<footer><button id="back">Previous</button><button id="next">Next</button></footer>
+</main><script nonce="${nonce}">(${reportViewer.toString()})(${payload})<\/script></body></html>`
+}
+function reportViewer({rows,labels}){
+ const get=id=>document.getElementById(id),level=get('level'),rule=get('rule'),list=get('rows')
+ const counts=new Map()
+ for(const [code] of rows)counts.set(code,(counts.get(code)||0)+1)
+ for(const code of [...counts.keys()].sort())rule.add(new Option(code+' · '+labels[code]+' ('+counts.get(code)+')',code))
+ let start=0
+ function render(){
+  const found=rows.filter(([c,l,p,w])=>(!rule.value||rule.value===c)&&(!level.value||level.value===String(w)))
+  get('range').textContent=found.length?(start+1)+'–'+Math.min(start+100,found.length)+' of '+found.length:'No matching findings.'
+  get('back').disabled=!start;get('next').disabled=start+100>=found.length
+  list.replaceChildren()
+  for(const [code,line,column,warning] of found.slice(start,start+100)){
+   const card=document.createElement('article'),tag=document.createElement('b'),title=document.createElement('strong')
+   if(warning)card.className='warn'
+   tag.textContent=code+' · '+(warning?'Warning':'Review')
+   title.textContent=labels[code]
+   card.append(tag,' · Line '+line+', column '+column,title);list.append(card)
+  }
+ }
+ level.onchange=rule.onchange=()=>{start=0;render()}
+ for(const [id,delta] of [['back',-100],['next',100]])get(id).onclick=()=>{
+  start+=delta;render();get('range').scrollIntoView()
+ }
+ render()
+}
+$('exportHtml').onclick=()=>{
+ if(active.report)download('oralens-report.html',offlineReport(active.report),'text/html;charset=utf-8')
+}
+
 function position(){
  const before=q.value.slice(0,q.selectionStart).split('\n')
  $('pos').textContent='Ln '+before.length+'   Col '+(Array.from(before[before.length-1]).length+1)
@@ -361,7 +425,7 @@ function reset(){
  $('levels').hidden=true;$('ruleRow').hidden=true;$('ruleFilter').replaceChildren()
  $('findingPages').hidden=true
  clearDependencies()
- version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
+ version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('exportHtml').disabled=$('export').disabled=true
  $('status').textContent=catalog?'Schema loaded · 34 rules available':'29 rules available · Import Data enables OL002, OL006–OL008 and OL010'
 }
 function layout(){
@@ -705,6 +769,7 @@ const tips={
  importMeta:'Import a database schema from CSV or Excel, not table records. Enables the nullable NOT IN check.',
  save:'Download a copy of the active editor without changing the original file.',
  run:'Review the current tab locally. Press Command or Ctrl + Enter.',
+ exportHtml:'Download all findings as an offline HTML report. SQL and object names are omitted.',
  export:'Download findings as JSON. Names of database objects may appear in the report.',
  theme:'Switch between light and dark themes.',wrap:'Wrap long lines without editing SQL.',
  pick:'Choose a UTF-8 CSV or XLSX file with Oracle column definitions.',
@@ -842,7 +907,7 @@ let depData=null,depFocus='',depPage=0,depRequest=0
 const depSize=40
 for(const op of ['SELECT','INSERT','UPDATE','DELETE','MERGE','CALL'])$('depOp').add(new Option(op,op))
 function panel(deps){
- $('reviewPanel').hidden=deps;$('depPanel').hidden=!deps;$('export').hidden=deps
+ $('reviewPanel').hidden=deps;$('depPanel').hidden=!deps;$('exportHtml').hidden=$('export').hidden=deps
  $('reviewTab').setAttribute('aria-pressed',String(!deps))
  $('depTab').setAttribute('aria-pressed',String(deps))
  $('sideHead').parentElement.scrollTop=0
@@ -979,7 +1044,7 @@ function health(data,summary){
  $('ruleRow').hidden=false
 }
 function show(data){
- active.report=data;$('export').disabled=false
+ active.report=data;$('exportHtml').disabled=$('export').disabled=false
  const o=data.overview,summary=$('summary'),stats=el('div','','stats'),details=el('details','')
  health(data,summary);summary.append(stats)
  for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/'+Object.keys(names).length})){

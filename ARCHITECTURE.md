@@ -81,3 +81,7 @@ OL032 inspects a single fixed-result statement in the final WHEN OTHERS handler.
 OL033 tracks explicit local declarations and unmatched OPEN locations per lexical block. Anonymous child blocks resolve names outward until a declaration boundary. Same-name inner cursors remain independent. CLOSE consumes the matching pending OPEN without path analysis.
 
 OL034 defers simple SELECT INTO findings until block closure. It subtracts the exceptions covered by each handler and forwards remaining requirements through enclosing executable blocks. A separately declared routine is a boundary. This does not model runtime control flow or prove that a handler recovers correctly.
+
+## Desktop presentation and reports
+
+Desktop adds severity to review results. The dashboard uses the complete active report and applies severity and rule filters before slicing pages of 100. CLI findings and GitHub Action enforcement are unchanged. The HTML export serializes only static rule labels, rule IDs, severity flags and positions into a standalone document. A nonce allows its inline viewer script. It does not load external resources or use the Desktop session.

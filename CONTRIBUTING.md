@@ -71,3 +71,13 @@ OraLens uses the [Apache License 2.0](LICENSE). Submit only code and examples yo
 ## Keep examples reproducible
 
 For each rule, link a synthetic SQL file from its README table row. Update the rule reference, Desktop labels and counts, paired corpus and Action guide. Pin the Action to a commit containing the implementation. Run `python3 -m unittest discover -s core -p test_documentation.py` from the repository root. CI includes these checks in the core suite. The tests review SQL text without a database connection.
+
+## Optional review panel test
+
+From a trusted checkout, use Node.js 24 and Python 3. This test runs the local page in jsdom with a Python review adapter, then checks the exported HTML in a second DOM. It does not test native browser downloads. The Desktop app does not require Node.
+
+```sh
+deps=$(mktemp -d)
+npm install --prefix "$deps" --ignore-scripts jsdom@31.3.0
+NODE_PATH="$deps/node_modules" node tools/test_review_panel.cjs
+```

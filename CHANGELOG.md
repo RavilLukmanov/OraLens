@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added self-contained HTML reports with local filtering and pagination. The export excludes SQL, source file names and free-form diagnostic messages.
+
 - Added a per-tab SQL Health dashboard and a rule filter that works with severity and pagination.
 
 - Added Desktop severity filters, filtered pagination and severity in Desktop JSON exports.

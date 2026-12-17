@@ -56,6 +56,8 @@ python3 desktop.py
 
 On Windows, use `py -3` in place of `python3`. If the browser does not open, copy the local URL printed by the terminal. Keep the terminal open while using the editor. Press Ctrl+C in the terminal to stop the server.
 
+The [SQL Health dashboard](DESKTOP.md#sql-health) summarizes warnings and review items. Filter by severity and rule, then choose **HTML** for an offline report with every finding or **Export JSON** for the full diagnostic messages.
+
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
 
 The screenshot below shows the 0.1.0 interface. Current source runs 29 of 34 rules without a schema.

@@ -214,3 +214,9 @@ After **Analyze SQL**, select **Warnings** for possible correctness or data risk
 ## SQL Health
 
 The dashboard counts warnings, review items and distinct rules matched across the active tab. The bar shows the distribution of findings. It is not a quality score. Select a severity and a rule to narrow the list. Rules are ordered by match count. The visible count changes with the filters. The totals above remain unchanged. Choose **All** and **All rules** to clear both filters. Zero findings does not validate SQL.
+
+## Export an offline report
+
+Choose **HTML** next to **Export JSON** in Review after running analysis. Open `oralens-report.html` in a browser with JavaScript enabled. The report works without OraLens, an internet connection or an Oracle client. It always includes every page and starts with its own filters. Editing SQL disables both exports until analysis runs again.
+
+The HTML contains a UTC generation time, rule names, codes, levels, counts and original line and column numbers. It excludes SQL, source file names, schema contents and diagnostic messages. JSON retains full messages that may name database objects. Inspect either file before sharing.
