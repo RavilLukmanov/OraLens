@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OL009 covers seven additional single-argument functions and more WHERE operators.
+
 - OL015 recognizes silent RETURN and ROLLBACK exits. OL032 detects fixed results after ROLLBACK.
 
 - OL025 follows legacy (+) edges. OL012 covers longer unfiltered comma lists.

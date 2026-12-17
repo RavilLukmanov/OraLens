@@ -87,6 +87,10 @@ A plain ROLLBACK before a fixed status triggers OL032. Verify the transaction
 and caller contract before changing a handler. With the sample schema, the
 full oracle_review.sql example should yield OL010 twice, OL025, OL012 and OL015.
 
+Open [plan_review.sql](core/plan_review.sql). OL009 highlights TRIM on a
+filtered column. Applying TRIM to a bind variable is outside this check.
+Review the actual execution plan and any function-based index before editing SQL.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.

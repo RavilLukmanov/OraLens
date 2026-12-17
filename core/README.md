@@ -161,10 +161,10 @@ These checks apply to flat SELECT statements. Nested SELECTs, CTEs and set opera
 
 | Rule | Recognized form | What to verify |
 | --- | --- | --- |
-| OL009 | TRUNC, LOWER or UPPER on one column at the start of a WHERE predicate | Check the actual access path and any matching function-based index. Transforming the other operand is outside this rule. |
-| OL010 | One catalog table, a character column on the left and a numeric literal on the right | Confirm whether the intended comparison is numeric or textual. Verify the export and data before changing types. |
+| OL009 | Single-argument TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS or ROUND on a direct WHERE column | Check the actual access path and any matching function-based index. Transforming the other operand is outside this rule. |
+| OL010 | Character and numeric values in a single-table WHERE or direct two-table JOIN comparison | Confirm whether the intended comparison is numeric or textual. Verify the export and data before changing types. |
 | OL011 | A direct LIKE predicate starting with % or _ in a simple quoted pattern | A prefix-only search changes matches. Binds, concatenations and ESCAPE clauses are skipped. |
-| OL012 | Explicit CROSS JOIN or a simple pair of comma-separated tables without WHERE | Check whether every row combination is intentional. This rule does not prove a missing join predicate. |
+| OL012 | Explicit CROSS JOIN or a simple comma-separated list of tables without WHERE | Check whether every row combination is intentional. This rule does not prove a missing join predicate. |
 | OL013 | SELECT DISTINCT with one COUNT, SUM, AVG, MIN or MAX and no GROUP BY | Check the outer DISTINCT. DISTINCT inside COUNT is a different operation. |
 
 All five are review suggestions. OraLens has no execution statistics, index inventory or Oracle session. Compare results and actual plans in your own environment. Strict CI counts these hints as findings.
@@ -183,7 +183,7 @@ The scanner tracks completed DECLARE and BEGIN blocks, local routines, CASE and 
 
 OL014 checks unquoted locals declared with common built-in scalar types. An assignment counts as a reference. A nested declaration or routine parameter can hide an outer name. Matching identifiers in SQL can hide an unused variable. Parameters themselves, package globals, constants, custom types, %TYPE and %ROWTYPE declarations are outside this rule.
 
-OL015 requires exactly WHEN OTHERS THEN NULL followed by the end of the block. OL016 reports explicit commits in a loop, including those in conditional branches. It does not infer commits inside called routines or suggest moving a commit automatically. These are lexical checks. Dynamic SQL, conditional compilation and full control flow are outside their scope.
+OL015 checks final WHEN OTHERS handlers containing NULL, bare RETURN or a plain ROLLBACK, including ROLLBACK followed by NULL or bare RETURN. OL016 reports explicit commits in a loop, including those in conditional branches. It does not infer commits inside called routines or suggest moving a commit automatically. These are lexical checks. Dynamic SQL, conditional compilation and full control flow are outside their scope.
 
 ## OL017–OL019 · Repeated SQL, division and routine inputs
 
@@ -250,7 +250,7 @@ Run `python3 core/oralens.py core/disconnected.sql`. The [first query](disconnec
 
 For flat SELECTs with comma-separated tables and a WHERE clause, each direct comparison between qualified columns links two aliases. Indirect connections count. Two separate groups still trigger one finding even if each group has internal joins. Check the intended relationship before editing. A connected graph cannot establish that the join keys are correct.
 
-The check accepts simple AND-separated comparisons, literal and bind filters, and qualified IS NULL or IS NOT NULL tests. It skips ambiguous or unsupported syntax such as OR, functions, unqualified columns, nested queries, (+), grouped predicates and mixed JOIN syntax. OL012 handles explicit CROSS JOIN and a simple comma-separated pair without WHERE.
+The check accepts simple AND-separated comparisons, literal and bind filters, and qualified IS NULL or IS NOT NULL tests. It skips ambiguous or unsupported syntax such as OR, functions, unqualified columns, nested queries, grouped predicates and mixed JOIN syntax. A single (+) marker on a direct join edge is supported. OL012 handles explicit CROSS JOIN and simple comma lists without WHERE.
 
 ## OL026 · Unrestricted data change
 

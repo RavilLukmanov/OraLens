@@ -65,3 +65,13 @@ class PerformanceTests(unittest.TestCase):
                     'select * from books where exists (select 1 from t where upper(x)=:v)',
                     'select * from books /* where title=123 */']:
             self.assertFalse(self.codes(sql))
+
+    def test_extended_filter_functions(self):
+        for fn in ('TRIM', 'LTRIM', 'RTRIM', 'TO_NUMBER', 'TO_CHAR', 'ABS', 'ROUND'):
+            with self.subTest(fn=fn):
+                base = 'select * from books b where '
+                self.assertEqual(self.codes(base + fn + '(b.title) = :v'), ['OL009'])
+                self.assertFalse(self.codes(base + fn + '(:v) = b.title'))
+                self.assertFalse(self.codes(base + fn + '(sysdate) = :v'))
+        self.assertFalse(self.codes('select * from books where round(book_id, 2)=1'))
+        self.assertEqual(self.codes('select * from books where trim(title) is null'), ['OL009'])

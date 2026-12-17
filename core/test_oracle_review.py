@@ -15,8 +15,12 @@ class OracleReview(unittest.TestCase):
             self.assertEqual([x.code for x in analyze(sql, DATA)], ['OL010'], clause)
             self.assertFalse(analyze(sql))
         for clause in ['book_id=author_id', 'title=title', 'other.title=book_id',
-                       'to_number(title)=book_id', '12=book_id', '12=title||title']:
+                       '12=book_id', '12=title||title']:
             self.assertFalse(analyze('select * from books b where ' + clause, DATA), clause)
+
+    def test_explicit_conversion_only_has_access_path_hint(self):
+        sql = 'select * from books b where to_number(title)=book_id'
+        self.assertEqual([x.code for x in analyze(sql, DATA)], ['OL009'])
 
     def test_join_types(self):
         for condition, count in [('b.title=a.author_id', 1), ('a.name=b.book_id', 1),

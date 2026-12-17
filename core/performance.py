@@ -20,7 +20,7 @@ CROSS = re.compile(r'\bCROSS\s+JOIN\b', FLAGS)
 AGG = re.compile(rf'\s*(DISTINCT)\s+(?:COUNT|MIN|MAX|AVG|SUM)\s*\(\s*(?:\*|{COLUMN})\s*\)(?:\s+(?:AS\s+)?{IDENT})?\s*', FLAGS)
 PREFIX = r'(?:^|\bAND\b|\bOR\b)\s*\(*\s*'
 END = r'(?=\s*(?:$|\)|\bAND\b|\bOR\b))'
-FUNC = re.compile(rf'{PREFIX}(TRUNC|LOWER|UPPER)\s*\(\s*{COLUMN}\s*\)\s*(?:[=<>]|LIKE\b)', FLAGS)
+FUNC = re.compile(rf'{PREFIX}(TRUNC|LOWER|UPPER|TRIM|LTRIM|RTRIM|TO_NUMBER|TO_CHAR|ABS|ROUND)\s*\(\s*{COLUMN}\s*\)\s*(?:[=<>]|!=|LIKE\b|IS\s+(?:NOT\s+)?NULL\b|BETWEEN\b|IN\s*\()', FLAGS)
 NUMBER = re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*[+-]?[0-9]+(?:\.[0-9]+)?{END}', FLAGS)
 LIKE = re.compile(rf'{PREFIX}{COLUMN}\s+(?P<like>LIKE)\s*(?P<value>\?+){END}', FLAGS)
 
@@ -311,7 +311,7 @@ def hints(source, catalog):
             if pos is not None:
                 yield 'OL025', base + frm.end() + pos
         for m in FUNC.finditer(clause):
-            if m['col'].upper() not in ('SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'NULL', 'USER'):
+            if m['col'].upper() not in ('SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'ROWNUM', 'LEVEL', 'NULL', 'USER'):
                 yield 'OL009', offset + m.start(1)
         for m in LIKE.finditer(clause):
             value = source.text[offset+m.start('value'):offset+m.end('value')]

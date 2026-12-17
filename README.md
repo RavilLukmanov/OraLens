@@ -125,7 +125,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL006 | Is the column missing from the catalog? | [Column checks](core/column_validation.sql) |
 | OL007 | Does the column occur in multiple sources? | [Column checks](core/column_validation.sql) |
 | OL008 | Is the table qualifier undeclared? | [Column checks](core/column_validation.sql) |
-| OL009 | Function on a filtered column | [Performance review](core/performance.sql) |
+| OL009 | Function applied to a filtered column | [Access path review](core/plan_review.sql) |
 | OL010 | Text compared to numeric literals or columns | [Conversion checks](core/oracle_review.sql) |
 | OL011 | Leading LIKE wildcard | [Performance review](core/performance.sql) |
 | OL012 | Explicit CROSS JOIN or unfiltered comma list | [Cartesian examples](core/oracle_review.sql) |
