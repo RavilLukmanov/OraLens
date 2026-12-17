@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added bounded OL022 checks for nested AND/OR groups, with a [pair of examples](core/grouped_conflicts.sql).
+
 - Extended OL022 and OL023 to explicit TO_DATE calls with seven numeric date masks and four-digit years.
 
 - Added DATE literal comparisons to OL022 and OL023, including reversed comparisons and BETWEEN. Tested 324 comparison pairs around leap day.

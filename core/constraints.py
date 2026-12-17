@@ -1,4 +1,4 @@
-"""Conservative checks on individual conjunctions of the boolean tree."""
+"""Conservative checks on conjunctions and bounded groups of alternatives."""
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -252,17 +252,66 @@ def check(node, states, dates):
         yield 'OL023', node.offset
 
 
+def grouped_conflicts(groups, dates):
+    """Prove every alternative impossible. An unfinished proof stays quiet."""
+    remaining = 2048
+    for root, direct in groups:
+        if any(state.failed for state in direct.values()):
+            continue
+        paths = [([root], [])]
+        alternatives = 1
+        while paths:
+            todo, atoms = paths.pop()
+            while todo:
+                remaining -= 1
+                if remaining < 0:
+                    return
+                node = unwrap(todo.pop())
+                if node.kind == 'AND':
+                    todo.extend(reversed(node.children))
+                elif node.kind == 'OR':
+                    alternatives += 1
+                    if alternatives > 64:
+                        break
+                    left, right = node.children
+                    paths.append((todo + [right], atoms.copy()))
+                    todo.append(left)
+                else:
+                    atoms.append(node)
+            else:
+                # Replay shared predicates into fresh limits for each path.
+                remaining -= len(atoms)
+                if remaining < 0:
+                    return
+                states = {}
+                if any(code == 'OL022' for atom in atoms
+                       for code, _ in check(atom, states, dates)):
+                    continue
+            break
+        else:
+            yield 'OL022', root.offset
+
+
 def issues(root, dates=''):
-    """Visit each branch independently. Do not distribute AND across OR."""
+    """Keep local checks independent of the additional grouped proof budget."""
     root = unwrap(root)
     if root.kind not in ('AND', 'OR', 'NOT', 'BETWEEN'):
         return
-    pending = [(root, {})]
+    groups = {}
+    pending = [(root, {}, None)]
     while pending:
-        node, states = pending.pop()
+        node, states, conjunction = pending.pop()
         node = unwrap(node)
-        if node.kind in ('AND', 'OR'):
+        if node.kind == 'AND':
+            if conjunction is None:
+                conjunction = node
             for child in reversed(node.children):
-                pending.append((child, states if node.kind == 'AND' else {}))
+                pending.append((child, states, conjunction))
+        elif node.kind == 'OR':
+            if conjunction is not None:
+                groups[conjunction.offset] = (conjunction, states)
+            for child in reversed(node.children):
+                pending.append((child, {}, None))
         else:
             yield from check(node, states, dates)
+    yield from grouped_conflicts(groups.values(), dates)

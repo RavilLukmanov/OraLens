@@ -164,3 +164,5 @@ Open the full launch link from the terminal. The editor clears the fragment and 
 ## Review conflicting conditions
 
 Use **Open SQL** to load [constraints.sql](core/constraints.sql) and click **Analyze SQL**. No schema is needed. Click OL022, OL023 and OL024 to inspect lines 3, 7 and 11. Change the first upper bound to 150, remove the weaker second filter and remove NULL from the last list. Analyze again to clear all three findings.
+
+Open [grouped_conflicts.sql](core/grouped_conflicts.sql) and click **Analyze SQL**. Expect one OL022 at line 4, column 3. The second query allows book 1. Change the first query's `book_id = 3` to `book_id = 1` and analyze again to clear the warning.

@@ -136,7 +136,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL019 | Is an input parameter referenced? | [Routine](core/plsql_loop.sql) |
 | OL020 | Could a grouped or combined SELECT INTO return multiple rows? | [Procedure](core/plsql_dynamic.sql) |
 | OL021 | Does EXECUTE IMMEDIATE concatenate SQL text? | [Procedure](core/plsql_dynamic.sql) |
-| OL022 | Can the constraints on one column hold together? | [Conditions](core/constraints.sql) |
+| OL022 | Can any OR alternative satisfy the surrounding AND filters? Also checks numeric lists and date bounds. | [Conditions](core/constraints.sql) · [Grouped filters](core/grouped_conflicts.sql) |
 | OL023 | Is a condition repeated or implied by another? | [Conditions](core/constraints.sql) |
 | OL024 | Does a scalar NOT IN list contain NULL? | [Conditions](core/constraints.sql) |
 

@@ -236,4 +236,10 @@ WHERE published_at >= TO_DATE('01.12.2026', 'DD.MM.RRRR')
 
 OL022 and OL023 compare stable unquoted names within one AND branch. They handle direct decimal literals up to 38 characters, reversed comparisons, BETWEEN and explicit NULL tests. Numeric checks assume exact comparisons. Check implicit conversions, floating-point rounding and the actual type before editing. A warning on a branch does not mean the entire query returns no rows. The reported position marks where the relationship became apparent. Either predicate could be the one to change.
 
-The checks keep OR alternatives, nested query conditions and CASE arms separate. They skip general negations, functions, bind values and string comparisons. Redundancy is reported at most once per name per branch. Overlapping ranges may require both predicates. OL024 covers explicit scalar NULL list members. OL002 separately reviews nullable columns in subqueries using metadata. Neither check rewrites SQL.
+### Grouped alternatives
+
+Run `python3 core/oralens.py core/grouped_conflicts.sql`. The [first query](grouped_conflicts.sql) reports OL022 at 4:3 because neither alternative permits book 1. The second query allows book 1 and stays quiet. Both orders of the AND operands work.
+
+OL022 can combine multiple OR groups in a conjunction. It reports the outer AND only if all alternatives conflict. An unresolved alternative such as `x = :v` cannot prove a conflict on its own. Local warnings still apply inside individual branches. Group analysis skips incomplete proofs after 64 alternatives per group or 2,048 total node visits and predicate replays per condition.
+
+Nested queries and CASE arms are checked separately. General negations, other functions, bind values and string comparisons are skipped. Redundancy is reported at most once per name per branch. Overlapping ranges may require both predicates. OL024 covers explicit scalar NULL list members. OL002 separately reviews nullable columns in subqueries using metadata. Neither check rewrites SQL.
