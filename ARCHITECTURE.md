@@ -69,3 +69,5 @@ OL028 resolves the subquery and aggregate argument groups through the partial SE
 ## SELECT review
 
 OL029 matches two complete, flat DISTINCT branches with different leading decimal integer tags and one direct column each. It compares numeric values so 01 and 1 are treated as the same tag.
+
+OL030 checks the direct SELECT-list groups of the root SELECT tree. It requires different inner and outer aliases joined by one qualified equality. It makes no execution-count estimate.

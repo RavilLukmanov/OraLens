@@ -184,8 +184,15 @@ def tagged_union():
         yield 29, first + ' union ' + second, first + ' union all ' + second
 
 
+def scalar_review():
+    for agg in ('count(*)', 'max(b.qty)', 'min(b.qty)', 'avg(b.qty)', 'sum(b.qty)'):
+        for link in ('a.id=b.id', 'b.id=a.id'):
+            sql = f'select (select {agg} from items b where {{}}) from inventory a'
+            yield 30, sql.format(link), sql.format(link.replace('a.id', ':id'))
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

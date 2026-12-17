@@ -186,3 +186,7 @@ Open [aggregate_not_in.sql](core/aggregate_not_in.sql). Select **Analyze SQL**. 
 ## Compare tagged UNION branches
 
 Open [tagged_union.sql](core/tagged_union.sql) and analyze it. OL029 marks line 2. Change the second numeric tag to 1 in the first query. The two inputs can now overlap, so the review disappears.
+
+## Inspect scalar aggregates
+
+Analyze [scalar_review.sql](core/scalar_review.sql). OL030 at line 2 points to the per-author count. Compare the independent total below. Use the plan viewer to inspect actual starts when available.

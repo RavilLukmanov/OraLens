@@ -101,7 +101,41 @@ def tagged_union(sql):
             return op.start()
 
 
+ALIASED = re.compile(rf'(?:{IDENT} \. )?{IDENT} ({IDENT})', FLAGS)
+LINK = re.compile(rf'({IDENT}) \. {IDENT} = ({IDENT}) \. {IDENT}', FLAGS)
+
+
+def scalar_review(sql):
+    if not SELECT.match(sql) or not re.search(r'\(\s*SELECT\b', sql, FLAGS):
+        return
+    tree = query_tree.parse_statement(sql)
+    if not tree or any(g.operator for g in tree.groups):
+        return
+    outer = tree.groups[0]
+    if not outer.select:
+        return
+    frm = outer.select.from_index
+    tail = [word for word, _ in outer.tokens[frm+1:]]
+    source = ALIASED.fullmatch(' '.join(tail[:tail.index('WHERE')] if 'WHERE' in tail else tail))
+    if not source:
+        return
+    for word, pos in outer.tokens[1:frm]:
+        if word != '()':
+            continue
+        block = tree.groups[tree.openings[pos]].tokens
+        words = [w for w, _ in block]
+        if (len(words) < 5 or words[0] != 'SELECT' or words[1] not in ('COUNT', 'MIN', 'MAX', 'SUM', 'AVG')
+                or words[2:4] != ['()', 'FROM'] or 'WHERE' not in words):
+            continue
+        where = words.index('WHERE')
+        inner = ALIASED.fullmatch(' '.join(words[4:where]))
+        link = LINK.fullmatch(' '.join(words[where+1:]))
+        if inner and link and inner[1] != source[1] and set(link.groups()) == {inner[1], source[1]}:
+            yield block[0][1]
+
+
 MESSAGES = {
+    'OL030': 'A scalar aggregate references an outer row. Check plan starts and actual row counts before considering a grouped join.',
     'OL029': 'Distinct branches have different numeric tags. Check output types and the plan before considering UNION ALL. Keep duplicate removal within each branch.',
     'OL028': 'An ungrouped aggregate may return a single NULL on empty or all-null input. Check how NOT IN should handle that result.',
     'OL027': 'Possible zero aggregate divisor. Check empty inputs and zero totals. Consider NULLIF only if a NULL result is appropriate.',
@@ -150,13 +184,15 @@ def aggregate_not_in(sql):
 def hints(source, catalog):
     if not catalog:
         upper = source.masked.upper()
-        if not any(key in upper for key in ('NOT', '/', 'LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
+        if not any(key in upper for key in ('(', 'NOT', '/', 'LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
             return
     owners = {}
     for owner, table, _ in catalog or ():
         owners.setdefault(table, set()).add(owner)
     for statement in re.finditer(r'[^;]+', source.masked):
         sql = statement[0]
+        for pos in scalar_review(sql):
+            yield 'OL030', statement.start() + pos
         tag = tagged_union(sql)
         if tag is not None:
             yield 'OL029', statement.start() + tag

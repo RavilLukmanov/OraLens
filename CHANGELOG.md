@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL030 for [correlated scalar aggregate](core/scalar_review.sql) with ten paired regression cases.
+
 - Added OL029 for [duplicate removal across tagged branches](core/tagged_union.sql) with ten paired regression cases.
 
 - Added automated checks for README examples, rule counts, catalog requirements and local documentation links.

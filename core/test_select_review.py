@@ -18,3 +18,16 @@ class SelectReview(unittest.TestCase):
                         sql.replace(' 1,', ' 1+2,'), sql + ' union select 3,x from v',
                         "select 'union' from dual", sql.replace(' 2,', ' 2, y,')):
             self.assertNotIn('OL029', [r.code for r in analyze(variant)], variant)
+
+    def test_scalar(self):
+        self.example('scalar_review', 'OL030', 9)
+        base = 'select (select max(b.val) from items b where {}) from items a'
+        for cond in ('b.id=a.id', 'a.id = b.id'):
+            self.assertEqual([r.code for r in analyze(base.format(cond))], ['OL030'])
+        for cond in ('b.id=b.parent', 'c.id=b.id', 'id=b.id', 'a.id=:p', 'b.id=:id',
+                     'a.id=b.id or b.flag=1', 'a.id=b.id group by b.id'):
+            self.assertNotIn('OL030', [r.code for r in analyze(base.format(cond))], cond)
+        for sql in ('select * from items a where exists (select count(*) from items b where b.id=a.id)',
+                    'select (select count(*) from items a where a.id=a.id) from items a',
+                    "select '(select count(*) from items b where b.id=a.id)' from items a"):
+            self.assertNotIn('OL030', [r.code for r in analyze(sql)], sql)
