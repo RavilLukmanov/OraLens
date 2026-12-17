@@ -2,7 +2,7 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. The current source includes 32 SQL and PL/SQL checks. Twenty-seven run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
+Review Oracle SQL locally before running it. The current source includes 33 SQL and PL/SQL checks. Twenty-eight run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
 
 No Oracle client or database connection required.
 
@@ -58,7 +58,7 @@ On Windows, use `py -3` in place of `python3`. If the browser does not open, cop
 
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
 
-The screenshot below shows the 0.1.0 interface. Current source runs 27 of 32 rules without a schema.
+The screenshot below shows the 0.1.0 interface. Current source runs 28 of 33 rules without a schema.
 
 ![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
 
@@ -147,6 +147,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL030 | Does a scalar aggregate depend on the outer row? | [Correlated scalar aggregate](core/scalar_review.sql) |
 | OL031 | Does the output retain every GROUP BY key? | [DISTINCT over complete grouping keys](core/grouped_distinct.sql) |
 | OL032 | Does an exception handler replace the error with a fixed result? | [Fixed status in WHEN OTHERS](core/handler_status.sql) |
+| OL033 | Is a locally opened cursor missing a later CLOSE? | [Explicit cursor without a visible CLOSE](core/cursor_scope.sql) |
 
 The [documentation tests](core/test_documentation.py) check each example above against its rule with and without the sample catalog. They use static analysis only. Run them with `python3 -m unittest discover -s core -p test_documentation.py`.
 
@@ -161,7 +162,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Twenty-seven rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Twenty-eight rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 
@@ -172,7 +173,7 @@ Twenty-seven rules work from SQL alone. OL002, OL006–OL008 and OL010 need colu
 
 ## Run the tests
 
-Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 340 pairs covering all 32 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 350 pairs covering all 33 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
 
 There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases, 60 constraint cases and 40 grouped outer join cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 

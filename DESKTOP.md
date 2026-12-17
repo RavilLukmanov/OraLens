@@ -198,3 +198,7 @@ Analyze [grouped_distinct.sql](core/grouped_distinct.sql). OL031 highlights DIST
 ## Review exception status codes
 
 Open [handler_status.sql](core/handler_status.sql). OL032 points to WHEN on line 2. Compare the second block, which propagates the exception. Check the caller contract before changing error handling.
+
+## Check cursor lifetime
+
+Open [cursor_scope.sql](core/cursor_scope.sql). OL033 marks OPEN on line 2. Compare the explicit CLOSE in the second block. Check both the normal and exception paths manually.

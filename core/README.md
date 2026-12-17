@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL032 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL033 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -291,3 +291,7 @@ Only simple column keys with matching qualifiers in a flat SELECT are checked. A
 ## OL032 · Fixed status in WHEN OTHERS
 
 [handler_status.sql](handler_status.sql) flags WHEN at 2:11. OL032 checks a final WHEN OTHERS handler containing only a fixed RETURN or a simple assignment of an integer, NULL or Boolean constant. A status may be part of the API contract. Verify where the original diagnostic is retained before changing the contract. Multi-statement handlers and calls are skipped. OL015 separately handles NULL-only handlers.
+
+## OL033 · Explicit cursor without a visible CLOSE
+
+[cursor_scope.sql](cursor_scope.sql) flags OPEN at 2:3. OL033 tracks explicitly declared local cursors opened with OPEN and no later visible CLOSE. A local cursor can be closed automatically on scope exit. Review its lifetime, especially before reopening it. This is a lexical check, not proof of a leak. A conditional or exception-only CLOSE can suppress the review. Cursor FOR loops, qualified package cursors, dynamic SQL and REF CURSOR transfers are outside its scope.

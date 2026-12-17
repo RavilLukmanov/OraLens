@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL033 for [explicit cursor without a visible close](core/cursor_scope.sql) with ten paired regression cases.
+
 - Added OL032 for [fixed status in when others](core/handler_status.sql) with ten paired regression cases.
 
 - Added OL031 for [distinct over complete grouping keys](core/grouped_distinct.sql) with ten paired regression cases.

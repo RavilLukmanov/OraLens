@@ -7,6 +7,7 @@ else:
 from dataclasses import dataclass, field
 
 MESSAGES = {
+    'OL033': 'Local cursor opened without a later visible CLOSE. Check its lifetime and any reopen within the same scope.',
     'OL032': 'WHEN OTHERS supplies only a fixed status. Check how callers can identify the original error before changing the error contract.',
     'OL014': 'Local variable has no visible references. Check the declaration and any initializer before removing it.',
     'OL015': 'WHEN OTHERS contains only NULL. Check whether failures should be recorded or propagated.',
@@ -34,6 +35,8 @@ class Block:
     pending: list = field(default_factory=list)
     first: bool = True
     inherited: int = 0
+    cursors: set = field(default_factory=set)
+    opened: dict = field(default_factory=dict)
 
 
 def routine_body(words, index):
@@ -153,6 +156,8 @@ def review_unit(text, base, original):
         elif parent.phase == 'declare':
             if word == 'BEGIN':
                 parent.phase = 'body'
+            elif parent.first and word == 'CURSOR' and NAME.fullmatch(nxt) and words[i+2] in ('IS', '('):
+                parent.cursors.add(nxt)
             elif parent.first and NAME.fullmatch(word) and nxt in SCALARS:
                 parent.declarations[word] = pos
             elif NAME.fullmatch(word):
@@ -175,6 +180,7 @@ def review_unit(text, base, original):
                 if words[end] != ';' or parent.loops != parent.inherited:
                     return
                 stack.pop()
+                parent.pending.extend(('OL033', offset) for offset in parent.opened.values())
                 for name, start in parent.parameters.items():
                     if start is not None and name not in parent.references:
                         parent.pending.append(('OL019', start))
@@ -189,6 +195,17 @@ def review_unit(text, base, original):
                 else:
                     yield from parent.pending
                 i = end
+        elif (word in ('OPEN', 'CLOSE') and words[i-1] in BOUNDARY
+              and NAME.fullmatch(nxt) and words[i+2] in (';', '(')):
+            for scope in reversed(stack):
+                if nxt in scope.cursors:
+                    if word == 'OPEN':
+                        scope.opened.setdefault(nxt, pos)
+                    else:
+                        scope.opened.pop(nxt, None)
+                    break
+                if scope.phase == 'declare' or nxt in scope.declarations or nxt in scope.parameters:
+                    break
         elif word == 'CASE':
             parent.cases += 1
         elif word == 'LOOP':

@@ -77,3 +77,5 @@ OL031 compares the qualified names of simple grouping keys with direct column pr
 ## PL/SQL scope checks
 
 OL032 inspects a single fixed-result statement in the final WHEN OTHERS handler. The block scanner delays findings until the enclosing unit closes.
+
+OL033 tracks explicit local declarations and unmatched OPEN locations per lexical block. Anonymous child blocks resolve names outward until a declaration boundary. Same-name inner cursors remain independent. CLOSE consumes the matching pending OPEN without path analysis.
