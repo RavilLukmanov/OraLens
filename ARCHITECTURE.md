@@ -85,3 +85,9 @@ OL034 defers simple SELECT INTO findings until block closure. It subtracts the e
 ## Desktop presentation and reports
 
 Desktop adds severity to review results. The dashboard uses the complete active report and applies severity and rule filters before slicing pages of 100. CLI findings and GitHub Action enforcement are unchanged. The HTML export serializes only static rule labels, rule IDs, severity flags and positions into a standalone document. A nonce allows its inline viewer script. It does not load external resources or use the Desktop session.
+
+OL035 compares structured keys within one outer SELECT list. Keys retain the
+function, argument tokens and any supported scalar aggregate query tokens.
+Output aliases are excluded. The scan records subsequent matches and does
+not infer optimizer behavior. OL017 distinguishes an inline cursor query
+opened within a surrounding loop from a cursor header outside that loop.

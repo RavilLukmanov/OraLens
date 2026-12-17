@@ -160,6 +160,14 @@ class ReviewCI(unittest.TestCase):
         self.assertEqual(log.count('OL033'), 1)
         self.assertNotIn('demo.books', log)
 
+    def test_performance_annotations(self):
+        source = (SCRIPT.parents[1] / 'core' / 'plan_review.sql').read_text(encoding='utf-8')
+        (self.root / 'sample.sql').write_text(source)
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        self.assertEqual([log.count(code) for code in ('OL009', 'OL035', 'OL017')], [1, 2, 1])
+        self.assertNotIn('first_title', log)
+
     def test_select_scope_annotation(self):
         source = (SCRIPT.parents[1] / 'core' / 'select_scope.sql').read_text(encoding='utf-8')
         (self.root / 'sample.sql').write_text(source)

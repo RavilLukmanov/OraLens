@@ -30,7 +30,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@0606c4438ad1a8e77ff2e3e0f0defada37f620dbb46fcd6ad31194a0148f2bc7
+      - uses: user/OraLens@46434643c50b9911fc5dcf4f81ba3606895216a5483fd178a3a847a676df9495
         with:
           fail-on-findings: 'false'
 ```
@@ -50,6 +50,8 @@ SELECT title FROM books WHERE author_id = NULL;
 Expect OL005 in the job log and one finding in the job summary. Replace `= NULL` with `IS NULL` and push again. Expect zero findings for this file. GitHub may show annotations directly on changed lines. Review the Actions job for the full count.
 
 To verify OL026, use [dml_scope.sql](core/dml_scope.sql) as the only changed SQL file in a review-only test repository. Never execute it or include it in a deployment. Expect four OL026 annotations at lines 2, 3, 10 and 11. The messages omit SQL text. The action reads committed files only.
+
+Change only [plan_review.sql](core/plan_review.sql) to check OL009 on line 2, OL035 on lines 6 and 8, and OL017 on line 14.
 
 For PL/SQL review, change only [handler_status.sql](core/handler_status.sql), [cursor_scope.sql](core/cursor_scope.sql) and [select_scope.sql](core/select_scope.sql). Expect OL032, OL033 and OL034 respectively on line 2. No sample catalog is required.
 

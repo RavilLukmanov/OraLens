@@ -299,6 +299,15 @@ class ColumnSourceTests(unittest.TestCase):
             rows = review(dict(sql=sql, sample=sample))['findings']
             self.assertEqual([(r['code'], r['line']) for r in rows], [('OL033', 2)])
 
+    def test_performance_review(self):
+        from desktop import review
+        sql = (ROOT / 'core/plan_review.sql').read_text(encoding='utf-8')
+        for sample in (False, True):
+            rows = review(dict(sql=sql, sample=sample))['findings']
+            self.assertEqual([(r['code'], r['line']) for r in rows],
+                             [('OL009', 2), ('OL035', 6), ('OL035', 8), ('OL017', 14)])
+            self.assertTrue(all(r['severity'] == 'review' for r in rows))
+
     def test_select_scope(self):
         from desktop import review
         sql = (ROOT / 'core/select_scope.sql').read_text(encoding='utf-8')
