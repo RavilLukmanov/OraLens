@@ -4,7 +4,7 @@ Review committed Oracle SQL in pull requests on GitHub-hosted Ubuntu runners wit
 
 ## Add a workflow
 
-Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL014–OL019. The older v0.1.0 Desktop release does not contain action.yml.
+Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL001–OL026. The older v0.1.0 Desktop release does not contain action.yml.
 
 ```yaml
 name: Review changed Oracle SQL
@@ -30,12 +30,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@f889b7d55c16a84a2619bf3560a53ce146d855fb4776a3999620862918de8ea8
+      - uses: user/OraLens@add80059f6b49a3546023bfa14e4e54b8e5da544e91d47d9198c92ce887ab587
         with:
           fail-on-findings: 'false'
 ```
 
-Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. The six checks OL014–OL019 do not require a schema.
+Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. Twenty-one checks run without a schema, including OL026.
 
 With a full checkout, the action compares the pull request head to the merge base with the target branch. It reviews each changed SQL file in full. Pre-existing issues in that file can be reported. Deleted paths, submodules, symlinks, untracked files and local edits are excluded. Outside pull requests, omit the base to scan all tracked SQL files in HEAD.
 
@@ -48,6 +48,8 @@ SELECT title FROM books WHERE author_id = NULL;
 ```
 
 Expect OL005 in the job log and one finding in the job summary. Replace `= NULL` with `IS NULL` and push again. Expect zero findings for this file. GitHub may show annotations directly on changed lines. Review the Actions job for the full count.
+
+To verify OL026, use [dml_scope.sql](core/dml_scope.sql) as the only changed SQL file in a review-only test repository. Never execute it or include it in a deployment. Expect four OL026 annotations at lines 2, 3, 10 and 11. The messages omit SQL text. The action reads committed files only.
 
 ## Inputs and outputs
 
