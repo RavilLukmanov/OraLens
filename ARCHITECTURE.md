@@ -97,3 +97,9 @@ opened within a surrounding loop from a cursor header outside that loop.
 The extractor recognizes EXECUTE IMMEDIATE and OPEN cursor FOR operands in
 masked PL/SQL. It decodes ordinary, national and alternative Oracle literals
 with a character offset map. Bind and INTO clauses stay outside the SQL text.
+
+Only consecutive simple assignments within one straight-line sequence share
+values. Control-flow boundaries, unrelated statements, unknown operands and
+execution sites clear the environment. Parentheses and concatenation are
+supported. A 100,000-character literal limit and 500,000-character cumulative
+operand budget bound copying. The extractor never evaluates functions.
