@@ -129,6 +129,14 @@ modified. Extra lines count as added or removed. No SQL is executed or saved.
 The local endpoint accepts up to 20,000 lines per side and a combined 12 MB
 JSON request. Highly repetitive inputs may require smaller selections.
 
+## Find and replace
+
+Press Cmd/Ctrl+F, enter text and press Enter or Shift+Enter to navigate.
+Replace edits the current match. Replace all in new tab keeps the original.
+Replacement text is literal, including $1. Search includes comments and strings.
+JavaScript regex runs in a worker with a 1.2 second timeout. Empty matches
+are rejected. Search and output are limited to 250,000 UTF-16 units.
+
 ## Format SQL
 
 Open Example.sql and choose Format SQL. Both statements should appear in the

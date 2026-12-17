@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Find and replace supports literal text and regular expressions in the active tab.
+
 - Extended Format SQL to nested SELECT statements, simple CTE lists and CASE expressions with token verification and a depth limit.
 
 - Added self-contained HTML reports with local filtering and pagination. The export excludes SQL, source file names and free-form diagnostic messages.

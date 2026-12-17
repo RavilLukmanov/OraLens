@@ -62,4 +62,44 @@ async function run(sql){
  $('#sql').dispatchEvent(new w.Event('input'))
  assert($('#exportHtml').disabled)
  console.log('Offline report, privacy, pagination and stale report invalidation passed')
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
+ w.HTMLDialogElement.prototype.close=function(){this.open=false}
+ const input=(id,value)=>{const node=$(id);node.value=value;node.dispatchEvent(new w.Event('input'))}
+ input('#sql','😀 a.b A.B axb')
+ $('#findOpen').click();input('#needle','a.b');$('#nextHit').click()
+ assert.equal($('#searchStatus').textContent,'1 of 2')
+ assert.equal($('#sql').selectionStart,3)
+ $('#prevHit').click();assert.equal($('#sql').selectionStart,7)
+ input('#substitute','$1');$('#allChanges').click()
+ assert.equal($('#sql').value,'😀 $1 $1 axb')
+ assert($('#oneChange').disabled)
+ $('#useRegex').click()
+ w.URL.revokeObjectURL=()=>{}
+ w.Worker=class{
+  postMessage(data){
+   const reader=new w.FileReader()
+   reader.onload=()=>{
+    if(this.closed)return
+    this.thread=new (require('node:worker_threads').Worker)(
+     "const {parentPort}=require('node:worker_threads');global.self={postMessage:m=>parentPort.postMessage(m)};parentPort.on('message',data=>self.onmessage({data}));"+reader.result,{eval:true})
+    this.thread.on('message',data=>this.onmessage({data}))
+    this.thread.postMessage(data)
+   }
+   reader.readAsText(saved)
+  }
+  terminate(){this.closed=true;this.thread?.terminate()}
+ }
+ async function search(pattern,status){
+  input('#needle',pattern);$('#nextHit').click()
+  for(let i=0;i<120&&$('#searchStatus').textContent==='Searching…';i++)await tick()
+  assert.equal($('#searchStatus').textContent,status)
+ }
+ await search('[','Invalid regular expression.')
+ await search('^','Zero-length matches are unsupported.')
+ await search('a.b','1 of 1')
+ $('#oneChange').click();assert.equal($('#sql').value,'😀 $1 $1 $1')
+ input('#sql','a'.repeat(60)+'!')
+ await search('(a+)+$','Regex timed out.')
+ $('#hideFind').click()
+ console.log('Search, literal replacements, worker errors and timeout passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

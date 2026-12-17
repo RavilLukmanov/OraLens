@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Content-Type-Options', 'nosniff')
         scripts = f"'nonce-{nonce}'" if nonce else "'none'"
-        self.send_header('Content-Security-Policy', f"default-src 'none'; script-src {scripts}; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy', f"default-src 'none'; script-src {scripts}; worker-src blob:; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(body)
 

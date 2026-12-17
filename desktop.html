@@ -156,15 +156,24 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #levels:not([hidden]){display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px 0}
 #levels button{border:1px solid var(--line);font-size:12px;padding:6px 9px;background:var(--paper)}
 #levels button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--wash)}
+#searchPanel:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--soft);max-height:30vh;overflow:auto}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
+<div id="searchPanel" hidden>
+<input id="needle" aria-label="Find" placeholder="Find text" maxlength="4096">
+<label><input type="checkbox" id="caseMatch">Match case</label>
+<label><input type="checkbox" id="useRegex">Regex</label>
+<button id="prevHit">Previous</button><button id="nextHit">Find next</button>
+<input id="substitute" aria-label="Replace with" placeholder="Replace with" maxlength="250000">
+<button id="oneChange" disabled>Replace</button><button id="allChanges" disabled>Replace all in new tab</button>
+<span id="searchStatus" role="status"></span><button id="hideFind" aria-label="Close search">×</button></div>
 <div class="edit"><pre id="nums" aria-hidden="true"></pre><pre id="paint" aria-hidden="true"></pre>
 <textarea id="sql" aria-label="SQL editor" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off">SELECT a.author_id, b.title
 FROM demo.authors a
@@ -447,6 +456,7 @@ function layout(){
  sync();position()
 }
 function render(){
+ clearSearch()
  reset()
  const s=q.value
  const re=/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"[^"]*"|\b(?:create|replace|function|procedure|package|body|trigger|return|declare|begin|exception|others|raise|loop|while|for|exit|if|elsif|cursor|open|close|fetch|bulk|collect|execute|immediate|commit|rollback|default|constant|out|type|record|merge|using|over|partition|distinct|view|table|varchar2|varchar|number|timestamp|clob|blob|boolean|integer|sys_refcursor|select|from|left|right|outer|inner|join|on|where|with|as|and|or|not|in|is|null|like|between|date|order|by|group|having|case|when|then|else|end|distinct|union|all|exists|update|set|insert|into|delete|values)\b/gi
@@ -1006,7 +1016,10 @@ $('depNext').onclick=()=>depTurn(1)
 
 function jump(line,column){
  const rows=q.value.split('\n'),row=rows[line-1],start=rows.slice(0,line-1).reduce((n,r)=>n+r.length+1,0)+Array.from(row).slice(0,column-1).join('').length
- q.focus();q.setSelectionRange(start,start+((q.value.slice(start).match(/^\w+|^<>|^!=/)||[' '])[0].length))
+ revealOffset(start,start+((q.value.slice(start).match(/^\w+|^<>|^!=/)||[' '])[0].length))
+}
+function revealOffset(start,end){
+ q.focus();q.setSelectionRange(start,end)
  const range=document.createRange(),walker=document.createTreeWalker(paint,NodeFilter.SHOW_TEXT)
  let n,offset=start
  while(n=walker.nextNode()){
@@ -1120,6 +1133,86 @@ async function run(){
   show(data)
  }catch(e){if(id===version){items.textContent=e.message;$('status').textContent='Analysis incomplete'}}
 }
+const searchPanel=$('searchPanel'), searchStatus=$('searchStatus')
+let searchWorker=null,hits=[],hit=0
+function clearSearch(message=''){
+ if(searchWorker)searchWorker.terminate()
+ searchWorker=null;hits=[];hit=0;searchStatus.textContent=message
+ $('oneChange').disabled=$('allChanges').disabled=true
+}
+function scanSQL({text,needle,flags}){
+ try{
+  const found=[]
+  for(const m of text.matchAll(new RegExp(needle,flags))){
+   if(!m[0].length)return {error:'Zero-length matches are unsupported.'}
+   found.push([m.index,m.index+m[0].length])
+  }
+  return {found}
+ }catch{return {error:'Invalid regular expression.'}}
+}
+function navigateSearch(step){
+ if(!hits.length)return
+ hit=(hit+step+hits.length)%hits.length
+ const [start,end]=hits[hit]
+ revealOffset(start,end)
+ searchStatus.textContent=(hit+1)+' of '+hits.length
+}
+function findSQL(step){
+ if(hits.length)return navigateSearch(step)
+ clearSearch()
+ const text=q.value,needle=$('needle').value
+ if(!needle)return clearSearch('Enter search text.')
+ if(text.length>250000)return clearSearch('Search limit is 250,000 characters.')
+ const finish=({found,error})=>{
+  clearSearch(error||'No matches.')
+  if(!found?.length)return
+  hits=found
+  $('oneChange').disabled=$('allChanges').disabled=false
+  navigateSearch(step<0?-1:0)
+ }
+ const flags=$('caseMatch').checked?'gu':'giu'
+ if(!$('useRegex').checked)return finish(scanSQL({text,needle:needle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),flags}))
+ const source='self.onmessage=e=>self.postMessage(('+scanSQL.toString()+')(e.data))'
+ const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+ try{
+  const worker=searchWorker=new Worker(url)
+  searchStatus.textContent='Searching…'
+  worker.onmessage=e=>{if(worker===searchWorker)finish(e.data)}
+  worker.onerror=()=>{if(worker===searchWorker)clearSearch('Regex worker failed.')}
+  setTimeout(()=>{if(worker===searchWorker)clearSearch('Regex timed out.')},1200)
+  worker.postMessage({text,needle,flags})
+ }catch{clearSearch('Regex unavailable.')}
+ finally{URL.revokeObjectURL(url)}
+}
+function openGenerated(name,text){
+ addDoc(name,text);active.dirty=true;tabs();q.focus()
+}
+function replaceMatches(all){
+ if(!hits.length)return
+ const value=$('substitute').value,text=q.value,targets=all?hits:[hits[hit]]
+ if(targets.reduce((n,[a,b])=>n+value.length-(b-a),text.length)>250000)return clearSearch('Result too large.')
+ if(!all){
+  const [a,b]=targets[0]
+  q.setRangeText(value,a,b,'end');q.oninput();q.focus();return
+ }
+ let pos=0
+ const pieces=[]
+ for(const [a,b] of targets){pieces.push(text.slice(pos,a),value);pos=b}
+ openGenerated('Replaced.sql',pieces.join('')+text.slice(pos))
+}
+$('findOpen').onclick=()=>{searchPanel.hidden=false;$('needle').focus();$('needle').select();layout()}
+$('hideFind').onclick=()=>{clearSearch();searchPanel.hidden=true;layout();q.focus()}
+for(const id of ['needle','useRegex','caseMatch'])$(id).oninput=()=>clearSearch()
+$('nextHit').onclick=()=>findSQL(1)
+$('prevHit').onclick=()=>findSQL(-1)
+$('oneChange').onclick=()=>replaceMatches(false)
+$('allChanges').onclick=()=>replaceMatches(true)
+$('needle').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();findSQL(e.shiftKey?-1:1)}}
+window.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]'))return
+ if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){e.preventDefault();$('findOpen').click()}
+ if(e.key==='Escape'&&!searchPanel.hidden)$('hideFind').click()
+})
 $('run').onclick=run
 q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
 addDoc('Example.sql',q.value);run()
