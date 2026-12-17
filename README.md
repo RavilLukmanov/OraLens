@@ -144,6 +144,8 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL027 | Could an aggregate denominator be zero? | [Possible zero aggregate divisor](core/aggregate_division.sql) |
 | OL028 | Can an ungrouped aggregate supply NULL to NOT IN? | [Nullable aggregate in NOT IN](core/aggregate_not_in.sql) |
 
+The [documentation tests](core/test_documentation.py) check each example above against its rule with and without the sample catalog. They use static analysis only. Run them with `python3 -m unittest discover -s core -p test_documentation.py`.
+
 ## Use the command line
 
 For Windows-1251 SQL files use `python3 core/oralens.py report.sql --encoding cp1251`. The default is UTF-8 with an optional BOM. Desktop and CSV imports still require UTF-8.

@@ -67,3 +67,7 @@ Without openpyxl, the workbook test is skipped. For XLSX changes, run `python -m
 Review `git status --short` and `git diff --cached` before committing. Stage specific files. Keep the change focused, explain its limits and list the tests you ran. Target `main`. Update the relevant guide and the [Unreleased section](CHANGELOG.md) for user-visible changes. Use English for project documentation and interface text.
 
 OraLens uses the [Apache License 2.0](LICENSE). Submit only code and examples you have permission to share.
+
+## Keep examples reproducible
+
+For each rule, link a synthetic SQL file from its README table row. Update the rule reference, Desktop labels and counts, paired corpus and Action guide. Pin the Action to a commit containing the implementation. Run `python3 -m unittest discover -s core -p test_documentation.py` from the repository root. CI includes these checks in the core suite. The tests review SQL text without a database connection.

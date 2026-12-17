@@ -36,15 +36,3 @@ class DisconnectedSources(unittest.TestCase):
     def test_docs(self):
         sql = Path(__file__).with_name('disconnected.sql').read_text(encoding='utf-8')
         self.assertEqual([(r.code, r.line, r.column) for r in analyze(sql)], [('OL025', 3, 20)])
-
-    def test_published_rule_inventory(self):
-        from oralens import RULES, BASIC_RULES
-        root = Path(__file__).resolve().parents[1]
-        readme = (root / 'README.md').read_text(encoding='utf-8')
-        desktop = (root / 'desktop.html').read_text(encoding='utf-8')
-        for code in RULES:
-            self.assertIn(f'| {code} |', readme)
-            self.assertIn(f"{code}:'", desktop)
-        self.assertIn(f'{len(BASIC_RULES)} of {len(RULES)} rules', readme)
-        for rules in (BASIC_RULES, RULES):
-            self.assertIn(f'{len(rules)} rules available', desktop)

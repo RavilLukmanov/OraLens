@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added automated checks for README examples, rule counts, catalog requirements and local documentation links.
+
 - Added OL028 for [nullable aggregate in not in](core/aggregate_not_in.sql) with ten paired regression cases.
 
 - Added OL027 for [possible zero aggregate divisor](core/aggregate_division.sql) with ten paired regression cases.
