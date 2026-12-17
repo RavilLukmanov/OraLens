@@ -162,6 +162,15 @@ and simple name AS (...) CTEs. It skips comments and quoted literals.
 This lexical index can include keywords such as FOR UPDATE and omits CTEs
 with explicit column lists. Arrows indicate parenthesis depth.
 
+## Bookmarks
+
+Place the caret on a line and choose Bookmarks then Add bookmark.
+A dot appears by the line number. Use the same menu to remove it or jump.
+Ctrl/Cmd+F2 toggles a mark. F2 and Shift+F2 cycle forward and backward.
+Marks last until the tab closes. Unchanged trailing lines shift with edits.
+Within a replaced block marks stay by relative line number where possible.
+Repeated identical lines can make this mapping ambiguous.
+
 ## Format SQL
 
 Open Example.sql and choose Format SQL. Both statements should appear in the

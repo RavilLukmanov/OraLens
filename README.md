@@ -174,6 +174,7 @@ Twenty-nine rules work from SQL alone. OL002, OL006–OL008 and OL010 need colum
 - **Snippets** inserts Oracle examples or personal templates and supports local JSON import and export.
 - **Complete** suggests tables and columns from the loaded schema.
 - **Outline** jumps to statements, CTEs and PL/SQL declarations.
+- **Bookmarks** marks lines separately in each open SQL tab.
 - **Compare SQL** compares lines, including whitespace. **Format SQL** supports [nested SELECTs, simple CTEs and CASE](core/format_nested.sql). See the [Desktop guide](DESKTOP.md) for limits and unsupported constructs.
 - Desktop sends text to a Python process bound to the local loopback interface. It does not execute SQL. Uploaded schema files are temporarily written to disk. Browser extensions may access the editor. Exported JSON can include object names.
 - Use only synthetic examples in public reports. Keep private SQL, column exports, screenshots and credentials outside the repository.

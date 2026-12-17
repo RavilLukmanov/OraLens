@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bookmarks marks lines separately in each open SQL tab.
+
 - Outline jumps to statements, CTEs and PL/SQL declarations.
 
 - Complete suggests tables and columns from the loaded schema.

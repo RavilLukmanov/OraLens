@@ -164,7 +164,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="bookmarks" title="Toggle on current line or jump to a bookmark">Bookmarks</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -351,7 +351,7 @@ function selectDoc(d){
  if(d.report)show(d.report)
 }
 function addDoc(name,text,format={}){
- const d={name,text,original:text,format};docs.push(d);selectDoc(d)
+ const d={name,text,original:text,format,marks:new Set()};docs.push(d);selectDoc(d)
 }
 $('add').onclick=()=>{addDoc('Query-'+(++serial)+'.sql','');q.focus()}
 $('close').onclick=()=>{
@@ -463,10 +463,10 @@ function layout(){
   for(const block of blocks)probe.append(block)
   nums.textContent=blocks.map((block,i)=>{
    const lines=Math.max(1,Math.round(block.getBoundingClientRect().height/lh))
-   return (i+1)+'\n'.repeat(lines)
+   return lineLabel(i)+'\n'.repeat(lines)
   }).join('')+' '
   probe.remove()
- }else nums.textContent=rows.map((_,i)=>i+1).join('\n')+'\n '
+ }else nums.textContent=rows.map((_,i)=>lineLabel(i)).join('\n')+'\n '
  sync();position()
 }
 function render(){
@@ -483,7 +483,7 @@ function render(){
  }
  paint.append(s.slice(pos)+'\n ');layout()
 }
-q.oninput=()=>{active.report=null;if(!active.dirty){active.dirty=true;tabs()}render()}
+q.oninput=()=>{adjustMarks();active.report=null;if(!active.dirty){active.dirty=true;tabs()}render()}
 $('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Light mode':'Dark mode'}
 $('wrap').onclick=()=>{$('wrap').setAttribute('aria-pressed',document.body.classList.toggle('wrap'));layout()}
 function zoom(delta){size=Math.max(11,Math.min(24,size+delta));document.body.style.setProperty('--font',size+'px');layout()}
@@ -1379,6 +1379,48 @@ function outlineSQL(text){
  return entries
 }
 $('outlineSQL').onclick=()=>editorList('SQL outline',outlineSQL(q.value),'No statements or declarations found.')
+function adjustMarks(){
+ const marks=active.marks
+ if(marks.size){
+  const old=active.text.split('\n'),now=q.value.split('\n')
+  let first=0,tail=0
+  while(first<old.length&&old[first]===now[first])first++
+  while(tail<Math.min(old.length,now.length)-first&&old[old.length-tail-1]===now[now.length-tail-1])tail++
+  const moved=new Set()
+  for(const i of marks){
+   if(i>=old.length-tail)moved.add(i+now.length-old.length)
+   else if(i<first||i<now.length-tail)moved.add(i)
+  }
+  active.marks=moved
+ }
+ active.text=q.value
+}
+function lineLabel(i){return (active.marks.has(i)?'•':'')+(i+1)}
+function currentLine(){return q.value.slice(0,q.selectionStart).split('\n').length-1}
+function toggleMark(){
+ const i=currentLine(),marks=active.marks
+ if(marks.has(i))marks.delete(i)
+ else marks.add(i)
+ layout();q.focus()
+}
+$('bookmarks').onclick=()=>{
+ const rows=q.value.split('\n'),i=currentLine()
+ const entries=[{label:(active.marks.has(i)?'Remove':'Add')+' bookmark on line '+(i+1),use:toggleMark}]
+ for(const n of [...active.marks].sort((a,b)=>a-b)){
+  entries.push({label:'L'+(n+1)+' · '+rows[n].trim().slice(0,100),use:()=>jump(n+1,1)})
+ }
+ editorList('Bookmarks',entries,'No bookmarks.')
+}
+q.addEventListener('keydown',e=>{
+ if(e.key!=='F2')return
+ e.preventDefault()
+ if(e.ctrlKey||e.metaKey)return toggleMark()
+ const sorted=[...active.marks].sort((a,b)=>a-b)
+ if(!sorted.length)return
+ if(e.shiftKey)sorted.reverse()
+ const line=currentLine()
+ jump(1+(sorted.find(n=>e.shiftKey?n<line:n>line)??sorted[0]),1)
+})
 $('run').onclick=run
 q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
 addDoc('Example.sql',q.value);run()
