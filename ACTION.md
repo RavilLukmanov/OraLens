@@ -30,7 +30,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@bd59c9a27498025d03ea9897f52015617162b8cb252ba59e0c0759b662080db3
+      - uses: user/OraLens@95fcee8e27e8332c71ade01d794e1a0fa4a2b2cc8720def85385345328d3a315
         with:
           fail-on-findings: 'false'
 ```
@@ -52,7 +52,7 @@ Expect OL005 in the job log and one finding in the job summary. Replace `= NULL`
 To verify OL026, use [dml_scope.sql](core/dml_scope.sql) as the only changed SQL file in a review-only test repository. Never execute it or include it in a deployment. Expect four OL026 annotations at lines 2, 3, 10 and 11. The messages omit SQL text. The action reads committed files only.
 
 Change only [dynamic_review.sql](core/dynamic_review.sql) to verify OL005 at
-line 7, column 37 in the defining literal. Runtime-dependent SQL is skipped.
+line 7, column 37 in the defining literal. Runtime-dependent SQL is skipped. Partial templates and test values are available only in Desktop. CI never requests simulated values.
 Annotations contain static rule descriptions and source locations.
 
 Change only [plan_review.sql](core/plan_review.sql) to check OL009 on line 2, OL035 on lines 6 and 8, and OL017 on line 14.
