@@ -14,6 +14,7 @@ LIMIT = 100_000
 class Value(NamedTuple):
     text: str
     offsets: tuple
+    slots: tuple = ()  # (start, end, name) in decoded text
 
 
 class Site(NamedTuple):
@@ -47,7 +48,7 @@ def literal(raw, start):
 
 
 def expression(tokens, source, values, budget):
-    """Fold only simple concatenation. Discard the whole result on uncertainty."""
+    """Keep unknown simple operands as spans, never infer their values."""
     parts = []
     depth = 0
     operand = True
@@ -63,7 +64,14 @@ def expression(tokens, source, values, budget):
                 value = literal(source.text[pos:end], pos)
             else:
                 value = values.get(word)
-            if value is None or len(value.text) > budget[0]:
+                if (value is None and len(tokens) > 1 and NAME.fullmatch(word)
+                        and word not in ('NULL', 'TRUE', 'FALSE')):
+                    marker = '{{' + word + '}}'
+                    value = Value(marker, (pos,) * len(marker), ((0, len(marker), word),))
+            if value is None:
+                return None
+            if len(value.text) > budget[0]:
+                budget[0] = 0
                 return None
             budget[0] -= len(value.text)
             parts.append(value)
@@ -74,7 +82,16 @@ def expression(tokens, source, values, budget):
         return None
     if len(parts) == 1:
         return parts[0]
-    return Value(''.join(p.text for p in parts), tuple(n for p in parts for n in p.offsets))
+    slots = []
+    base = 0
+    for part in parts:
+        if len(slots) + len(part.slots) > 512:
+            budget[0] = 0
+            return None
+        slots.extend((base+a, base+b, name) for a, b, name in part.slots)
+        base += len(part.text)
+    return Value(''.join(p.text for p in parts),
+                 tuple(n for p in parts for n in p.offsets), tuple(slots))
 
 
 def assignment(stmt, source, values, budget):
@@ -135,7 +152,9 @@ def review_sites(source, catalog, analyze_inner, reports):
         value = site.value
         status = 'Unresolved'
         count = 0
-        if value is not None:
+        if value is not None and value.slots:
+            status = 'Partial'
+        elif value is not None:
             inner = type(source)(value.text)
             status = 'Unsupported'
             if (re.match(r'\s*(SELECT|WITH|INSERT|DELETE|UPDATE|MERGE)\b', inner.masked, re.I)
@@ -150,4 +169,5 @@ def review_sites(source, catalog, analyze_inner, reports):
                                                message='Dynamic SQL · ' + finding.message)
         if reports is not None and len(reports) < 101:
             line, column = source.location(site.offset)
-            reports.append(dict(kind=site.kind, line=line, column=column, status=status, findings=count))
+            reports.append(dict(kind=site.kind, line=line, column=column, status=status, findings=count,
+                                previewable=value is not None))

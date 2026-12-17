@@ -38,7 +38,7 @@ class DynamicReview(unittest.TestCase):
         self.assertEqual(b.value.text, 'delete from books')
 
     def test_unknown_or_interrupted(self):
-        for body in ["v := 'delete from t' || suffix;", "v := get_sql();",
+        for body in ["v := get_sql();",
                      "v := 'delete from t'; if ok then v := 'x'; end if;",
                      "v := 'delete from t'; change_sql(v);", "v := 'x'; v := v || :input;"]:
             sql = 'begin '+body+' execute immediate v; end;'
@@ -62,3 +62,23 @@ class DynamicReview(unittest.TestCase):
                      "execute immediate 'delete from t; delete from s';"]:
             self.assertFalse(analyze('begin '+body+' end;'))
         self.assertEqual([f.code for f in analyze("begin execute immediate 'delete from t'; end;")], ['OL026'])
+
+    def test_partial_chain(self):
+        sql = """begin
+        s := 'select ''{{X}}'' from dual where n=' || x;
+        s := s || ' or m=' || X;
+        open c for s using y;
+        end;"""
+        value = next(sites(Source(sql))).value
+        self.assertEqual(value.text.count('{{X}}'), 3)
+        self.assertEqual([name for _, _, name in value.slots], ['X', 'X'])
+        for a, b, name in value.slots:
+            self.assertEqual(value.text[a:b], '{{X}}')
+            self.assertEqual(sql[value.offsets[a]].upper(), name)
+        self.assertFalse(analyze(sql))
+
+    def test_partial_never_emits_dml_diagnostic(self):
+        sql = "begin v:='delete from t' || suffix; execute immediate v; end;"
+        self.assertTrue(next(sites(Source(sql))).value.slots)
+        self.assertFalse(analyze(sql))
+        self.assertIsNone(next(sites(Source("open c for 'select '||get_name();"))).value)

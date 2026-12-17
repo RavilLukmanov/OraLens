@@ -103,3 +103,9 @@ values. Control-flow boundaries, unrelated statements, unknown operands and
 execution sites clear the environment. Parentheses and concatenation are
 supported. A 100,000-character literal limit and 500,000-character cumulative
 operand budget bound copying. The extractor never evaluates functions.
+
+Simple unknown identifiers inside concatenations become typed spans with
+decoded offsets and source positions. Literal text that resembles a marker
+is never interpreted as an operand. Partial statements (up to 512 spans)
+are excluded from automatic findings. Function calls and unsupported
+expressions stay unresolved.
