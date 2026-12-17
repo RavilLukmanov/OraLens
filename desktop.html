@@ -144,6 +144,9 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 @media(max-width:720px){.planPair{grid-template-columns:1fr}#plans textarea{height:105px}.planBody{padding:10px}}
 #findingPages:not([hidden]){display:flex;position:sticky;top:40px;background:var(--paper);align-items:center;justify-content:space-between;font-size:12px;padding:4px 12px;border-block:1px solid var(--line)}
 #fileProblem{width:min(490px,92vw);padding:20px;overflow-wrap:anywhere}
+#levels:not([hidden]){display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px 0}
+#levels button{border:1px solid var(--line);font-size:12px;padding:6px 9px;background:var(--paper)}
+#levels button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--wash)}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
@@ -167,7 +170,11 @@ WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
 <aside>
 <div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled>Export JSON</button></div>
-<div id="reviewPanel"><div id="count"></div><div id="summary"></div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
+<div id="reviewPanel"><div id="count"></div><div id="summary"></div><div id="levels" role="group" aria-label="Filter by severity" hidden>
+<button data-level="all" title="Show every finding">All</button>
+<button data-level="warning" title="Check possible correctness or data risks first">Warnings</button>
+<button data-level="review" title="Inspect context-dependent findings">Review</button>
+</div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
 <div id="depPanel" hidden>
  <div class="depFilters"><input type="search" aria-label="Filter dependencies" id="depSearch" placeholder="Find an object or routine"><select id="depOp" aria-label="Operation"><option value="">All operations</option></select></div>
  <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button></div>
@@ -342,6 +349,7 @@ function position(){
 function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
+ $('levels').hidden=true
  $('findingPages').hidden=true
  clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
@@ -963,7 +971,14 @@ function show(data){
   summary.append(panel)
  }
  $('status').textContent='Review complete · '+data.rules.length+' rules run'
- $('count').textContent=data.findings.length+(data.findings.length===1?' finding':' findings')
+ $('levels').hidden=false
+ active.level=active.level||'all'
+ for(const button of $('levels').children){
+  const level=button.dataset.level
+  const total=level==='all'?data.findings.length:data.findings.filter(f=>f.severity===level).length
+  button.textContent=({all:'All',warning:'Warnings',review:'Review'})[level]+' '+total
+  button.onclick=()=>{active.level=level;showFindings(0)}
+ }
  showFindings(0)
 }
 const pageSize=100
@@ -971,14 +986,17 @@ let firstFinding=0
 function showFindings(start){
  const data=active.report
  if(!data)return
+ const rows=active.level==='all'?data.findings:data.findings.filter(f=>f.severity===active.level)
+ for(const button of $('levels').children)button.setAttribute('aria-pressed',String(button.dataset.level===active.level))
+ $('count').textContent=rows.length+' of '+data.findings.length+' findings'
  firstFinding=start
- $('findingPages').hidden=data.findings.length<=pageSize
- $('findingRange').textContent=(start+1)+'–'+Math.min(start+pageSize,data.findings.length)+' of '+data.findings.length
+ $('findingPages').hidden=rows.length<=pageSize
+ $('findingRange').textContent=rows.length?(start+1)+'–'+Math.min(start+pageSize,rows.length)+' of '+rows.length:''
  $('findingBack').disabled=start===0
- $('findingForward').disabled=start+pageSize>=data.findings.length
- items.textContent=data.findings.length?'':'No matches for the active rules.'
- for(const f of data.findings.slice(start,start+pageSize)){
-  const review=['OL001','OL003','OL006','OL008','OL009','OL010','OL011','OL012','OL013','OL014','OL016','OL017','OL019','OL020','OL021','OL023','OL027','OL028','OL029','OL030','OL031','OL032','OL033','OL034','OL025'].includes(f.code),btn=el('button','','issue'+(review?' review':''))
+ $('findingForward').disabled=start+pageSize>=rows.length
+ items.textContent=rows.length?'':data.findings.length?'No findings at this level. Choose All to reset.':'No matches for the active rules.'
+ for(const f of rows.slice(start,start+pageSize)){
+  const review=f.severity==='review',btn=el('button','','issue'+(review?' review':''))
   btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
   btn.onclick=()=>jump(f.line,f.column);items.append(btn)
  }
@@ -990,7 +1008,7 @@ function turnFindings(direction){
 $('findingBack').onclick=()=>turnFindings(-1)
 $('findingForward').onclick=()=>turnFindings(1)
 async function run(){
- active.report=null;reset()
+ active.level='all';active.report=null;reset()
  const id=++version, payload={sql:q.value}
  items.textContent='Analyzing…';$('count').textContent=''
  try{

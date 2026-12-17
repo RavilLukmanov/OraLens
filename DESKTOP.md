@@ -206,3 +206,7 @@ Open [cursor_scope.sql](core/cursor_scope.sql). OL033 marks OPEN on line 2. Comp
 ## Review SELECT INTO outcomes
 
 Open [select_scope.sql](core/select_scope.sql). OL034 highlights SELECT on line 2. Compare the second block, which explicitly propagates both cardinality exceptions. Review caller expectations before changing the code.
+
+## Filter review findings
+
+After **Analyze SQL**, select **Warnings** for possible correctness or data risks, **Review** for context-dependent checks, or **All** to reset. Each count covers the whole tab. Filters restart pagination and keep the original line and column. Rerunning analysis resets the filter. Export JSON includes every finding with a severity field, regardless of filter. These levels do not change GitHub Action strict mode.

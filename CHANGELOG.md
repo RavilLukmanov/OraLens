@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added Desktop severity filters, filtered pagination and severity in Desktop JSON exports.
+
 - Added OL034 for [review select into exceptions](core/select_scope.sql) with ten paired regression cases.
 
 - Added OL033 for [explicit cursor without a visible close](core/cursor_scope.sql) with ten paired regression cases.

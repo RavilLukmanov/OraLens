@@ -32,6 +32,14 @@ class DesktopTests(unittest.TestCase):
             self.assertEqual(response.getheader('X-Content-Type-Options'), 'nosniff')
         self.assertEqual(len(nonces), 2)
 
+    def test_severity(self):
+        from desktop import RULES, REVIEW_RULES, WARNING_RULES, review
+        self.assertEqual(REVIEW_RULES | WARNING_RULES, set(RULES))
+        self.assertFalse(REVIEW_RULES & WARNING_RULES)
+        result = review(dict(sql='delete from t; select 1 from t where x>5 and x>1;'))
+        self.assertEqual([(r['code'], r['severity']) for r in result['findings']],
+                         [('OL026', 'warning'), ('OL023', 'review')])
+
     def test_examples(self):
         self.client.request('GET', '/')
         page = self.client.getresponse().read().decode()

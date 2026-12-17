@@ -21,6 +21,14 @@ ROOT = Path(__file__).resolve().parent
 TOKEN = secrets.token_hex(24)
 
 
+# Desktop priority is independent of CI strict mode.
+REVIEW_RULES = frozenset('''
+    OL001 OL003 OL006 OL008 OL009 OL010 OL011 OL012 OL013 OL014 OL016 OL017
+    OL019 OL020 OL021 OL023 OL025 OL027 OL028 OL029 OL030 OL031 OL032 OL033 OL034
+'''.split())
+WARNING_RULES = frozenset(RULES) - REVIEW_RULES
+
+
 def overview(sql, source=None):
     """Describe lexical features without claiming full PL/SQL support."""
     code = (source or Source(sql)).masked
@@ -119,7 +127,8 @@ def review(data):
                 sources_truncated=len(refs) > 500,
                 columns=len(catalog or {}), overview=overview(data['sql'], source),
                 rules=list(RULES if catalog else BASIC_RULES),
-                findings=[f._asdict() for f in findings])
+                findings=[dict(f._asdict(), severity='warning' if f.code in WARNING_RULES else 'review')
+                          for f in findings])
 
 
 class Handler(BaseHTTPRequestHandler):
