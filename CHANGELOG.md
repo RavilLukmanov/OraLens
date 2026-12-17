@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OL025 follows legacy (+) edges. OL012 covers longer unfiltered comma lists.
+
 - OL010 covers reversed numeric literals and direct text-to-number column comparisons.
 
 - JSON exports use an explicit field list and exclude output lineage.

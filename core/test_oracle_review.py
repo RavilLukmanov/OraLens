@@ -24,3 +24,17 @@ class OracleReview(unittest.TestCase):
                                  ('b.title=missing.id', 0), ('b.title=to_char(a.author_id)', 0)]:
             sql = 'select * from demo.books b left join demo.authors a on ' + condition
             self.assertEqual(sum(f.code == 'OL010' for f in analyze(sql, DATA)), count)
+
+    def test_outer_edges(self):
+        sql = 'select * from t a, t b, t c where '
+        for link in ['a.id = b.id(+)', 'b.id ( + ) = a.id', 'a.id=b.id /* marker */ (+)']:
+            hits = [f for f in analyze(sql + link) if f.code == 'OL025']
+            self.assertEqual([(f.line, f.column) for f in hits], [(1, sql.index('t c')+1)])
+            self.assertNotIn('OL025', [f.code for f in analyze(sql + link + ' and c.id=a.id')])
+        for expr in ['a.id(+)=b.id(+)', 'a.id=f(b.id)', 'a.id=b.id(+) or c.id=1']:
+            self.assertNotIn('OL025', [f.code for f in analyze(sql + expr)])
+
+    def test_many_sources(self):
+        for suffix in ['x,y,z', 't a, t b, t c, t d order by a.id']:
+            self.assertEqual([f.code for f in analyze('select * from '+suffix)], ['OL012'])
+        self.assertFalse(analyze('select * from t a, table(f(1,2)) b, t c'))

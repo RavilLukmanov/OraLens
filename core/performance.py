@@ -12,7 +12,6 @@ COLUMN = rf'(?:(?P<qual>{IDENT})\s*\.\s*)?(?P<col>{IDENT})'
 RELATION = rf'(?:(?P<owner>{IDENT})\s*\.\s*)?(?P<table>{IDENT})(?:\s+(?P<alias>{IDENT}))?'
 TABLE = re.compile(rf'\s*{RELATION}\s*', FLAGS)
 PLAIN = rf'(?:{IDENT}\s*\.\s*)?{IDENT}(?:\s+{IDENT})?'
-PAIR = re.compile(rf'\s*{PLAIN}\s*(?P<comma>,)\s*{PLAIN}\s*', FLAGS)
 SELECT = re.compile(r'\s*SELECT\b', FLAGS)
 COMPLEX = re.compile(r'\b(?:SELECT|UNION|INTERSECT|MINUS|CONNECT|MODEL|MATCH_RECOGNIZE)\b', FLAGS)
 FROM = re.compile(r'\bFROM\b', FLAGS)
@@ -65,7 +64,7 @@ def field_conversions(tables, predicate, owners, catalog):
 
 
 # Only compare direct columns and literals. An opaque expression could hide a link.
-OPERAND = rf'(?:{IDENT}\s*\.\s*{IDENT}|:[\w$#]+|[+-]?\d+(?:\.\d+)?|\?+)'
+OPERAND = rf'(?:{IDENT}\s*\.\s*{IDENT}(?:\s*\(\s*\+\s*\))?|:[\w$#]+|[+-]?\d+(?:\.\d+)?|\?+)'
 PREDICATE = re.compile(
     rf'\s*(?P<lhs>{OPERAND})\s*(?:(?:<>|!=|<=|>=|=|<|>)\s*(?P<rhs>{OPERAND})'
     rf'|\bIS\s+(?:NOT\s+)?NULL)\s*', FLAGS)
@@ -91,7 +90,7 @@ def disconnected(relations, clause, raw):
     start = 0
     for term in AND.split(clause):
         match = PREDICATE.fullmatch(term)
-        if not match:
+        if not match or (match['lhs'].endswith(')') and (match['rhs'] or '').endswith(')')):
             return
         refs = []
         for side in ('lhs', 'rhs'):
@@ -293,11 +292,12 @@ def hints(source, catalog):
             for pos in field_conversions(tables, joined[3], owners, catalog):
                 yield 'OL010', base + frm.end() + joined.start(3) + pos
         cross = CROSS.search(relations)
-        pair = PAIR.fullmatch(relations) if ',' in relations else None
+        parts = relations.split(',')
         if cross:
             yield 'OL012', base + frm.end() + cross.start()
-        elif pair and not re.search(r'\bWHERE\b', sql, FLAGS):
-            yield 'OL012', base + frm.end() + pair.start('comma')
+        elif (len(parts) > 1 and not re.search(r'\bWHERE\b', sql, FLAGS)
+              and all(TABLE.fullmatch(part) for part in parts)):
+            yield 'OL012', base + frm.end() + len(parts[0])
         agg = AGG.fullmatch(sql, start.end(), frm.start())
         if agg and not re.search(r'\bGROUP\s+BY\b', sql, FLAGS):
             yield 'OL013', base + agg.start(1)

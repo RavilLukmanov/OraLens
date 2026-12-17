@@ -78,6 +78,10 @@ OL010 checks text versus numeric literals in either order and direct
 column comparisons in a single-table WHERE or a two-table JOIN ON.
 The warning describes a conversion risk. Actual values are never read.
 
+OL025 counts a direct legacy (+) join as an edge. In the three-table
+example, adding the missing condition removes the finding. OL012 reports
+one unfiltered comma list even when it contains more than two sources.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.

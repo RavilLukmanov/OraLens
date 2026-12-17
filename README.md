@@ -128,7 +128,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL009 | Function on a filtered column | [Performance review](core/performance.sql) |
 | OL010 | Text compared to numeric literals or columns | [Conversion checks](core/oracle_review.sql) |
 | OL011 | Leading LIKE wildcard | [Performance review](core/performance.sql) |
-| OL012 | Cartesian product | [Performance review](core/performance.sql) |
+| OL012 | Explicit CROSS JOIN or unfiltered comma list | [Cartesian examples](core/oracle_review.sql) |
 | OL013 | DISTINCT on an ungrouped aggregate | [Performance review](core/performance.sql) |
 | OL014 | Is the local variable referenced? | [PL/SQL](core/plsql_review.sql) |
 | OL015 | Does WHEN OTHERS silently discard errors? | [PL/SQL](core/plsql_review.sql) |
@@ -141,7 +141,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL022 | Can any OR alternative satisfy the surrounding AND filters? Also checks numeric lists and date bounds. | [Conditions](core/constraints.sql) · [Grouped filters](core/grouped_conflicts.sql) |
 | OL023 | Is a condition repeated or implied by another? | [Conditions](core/constraints.sql) |
 | OL024 | Does a scalar NOT IN list contain NULL? | [Conditions](core/constraints.sql) |
-| OL025 | Are comma-separated sources disconnected despite WHERE filters? | [Missing join](core/disconnected.sql) |
+| OL025 | Are comma-separated sources disconnected, including legacy (+) joins? | [Missing join](core/disconnected.sql) |
 | OL026 | Does UPDATE or DELETE omit WHERE or use an always-true filter? | [DML scope](core/dml_scope.sql) |
 | OL027 | Could an aggregate denominator be zero? | [Possible zero aggregate divisor](core/aggregate_division.sql) |
 | OL028 | Can an ungrouped aggregate supply NULL to NOT IN? | [Nullable aggregate in NOT IN](core/aggregate_not_in.sql) |
