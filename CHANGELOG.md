@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- SQL complexity breaks down structural scores by SELECT statement.
+
 - Column lineage maps SELECT outputs to catalog columns and identifies unresolved expressions.
 
 - Complete now resolves local SELECT aliases and direct derived columns.

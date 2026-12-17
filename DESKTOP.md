@@ -155,6 +155,15 @@ Direct columns, arithmetic on columns and simple UPPER, LOWER and TRIM inputs
 are supported. Use AS to name expressions. Other expressions and wildcards
 may appear as unresolved. Results are limited to 500 fields.
 
+## SQL complexity
+
+Choose Analyze SQL → SQL complexity. Click a row to jump to the first SELECT.
+Each SELECT, explicit JOIN, simple top-level CTE and recognized logical AND/OR
+in WHERE, ON or HAVING adds one point. Add two points per maximum nested
+SELECT level below the outer query. BETWEEN separators do not count.
+The first 100 supported semicolon-delimited statements are shown. Unbalanced
+statements are skipped. This heuristic does not estimate runtime or Oracle cost.
+
 ## Complete
 
 Load the sample schema, type DEMO.BOOKS.TI and press Ctrl+Space or Complete.

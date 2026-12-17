@@ -1077,6 +1077,18 @@ function show(data){
  for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/'+Object.keys(names).length})){
   const cell=el('div','');cell.append(el('b',value),el('small',key));stats.append(cell)
  }
+ if(data.complexity?.rows.length){
+  const panel=el('details','')
+  panel.append(el('summary','SQL complexity · '+data.complexity.rows.length+(data.complexity.truncated?'+':'')+' statements'))
+  panel.append(el('p','Score = SELECTs + JOINs + 2 × nesting depth + CTEs + logical connectors. Structural estimate only.','note'))
+  for(const r of data.complexity.rows){
+   const b=el('button','L'+r.line+' · Score '+r.score+' · SELECT '+r.selects+' · JOIN '+r.joins+' · Depth '+r.depth+' · CTE '+r.ctes+' · AND/OR '+r.connectors)
+   b.style.cssText='display:block;white-space:normal;text-align:left'
+   b.onclick=()=>jump(r.line,r.column)
+   panel.append(b)
+  }
+  summary.append(panel)
+ }
  if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL review covers locals, inputs, handlers, loop operations and literal zero divisors. No compilation or dynamic SQL analysis.','note notice'))
  summary.append(el('p','Keyword counts exclude comments and strings. Syntax is not validated.','note'))
  details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002, OL006–OL008 and OL010 need a schema'))

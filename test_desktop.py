@@ -401,3 +401,14 @@ class InsightsTests(unittest.TestCase):
         self.assertEqual([r['kind'] for r in rows], ['derived', 'derived', 'direct', 'unresolved'])
         rows = review(dict(sample=True, sql='select author_id from authors a join books b on 1=1'))['lineage']
         self.assertEqual(rows[0]['inputs'], [])
+
+    def test_complexity(self):
+        from desktop import review
+        sql = ("with x as (select id from t) select * from x join y on x.id=y.id "
+               "where y.n between 1 and 2 or y.n=5; -- SELECT JOIN\n"
+               "select 'AND OR' from dual; select ( from dual")
+        result = review(dict(sql=sql))['complexity']['rows']
+        self.assertEqual([r['score'] for r in result], [7, 1])
+        self.assertEqual(result[0]['connectors'], 1)
+        self.assertEqual(result[1]['line'], 2)
+        self.assertTrue(review(dict(sql='select 1 from dual;'*101))['complexity']['truncated'])

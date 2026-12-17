@@ -11,7 +11,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
-from core.aliases import complete_alias
+from core.aliases import complete_alias, declarations
+from core.logic_tree import conditions
+from core.query_tree import parse_statement
 from core.dependencies import dependencies
 from core.plans import plans
 from core.formatter import format_script
@@ -87,6 +89,53 @@ def compare_sql(data):
     return dict(changes=changes, added=added, removed=removed, modified=modified)
 
 
+def complexity(source):
+    """Report structural review effort per statement, independent of findings."""
+    rows = []
+    for statement in re.finditer(r'[^;]+', source.masked):
+        sql = statement[0]
+        if not re.search(r'\bSELECT\b', sql, re.I):
+            continue
+        tree = parse_statement(sql)
+        if tree is None:
+            continue
+        selects = joins = nesting = branches = 0
+        depths = []
+        first = None
+        for group in tree.groups:
+            depth = depths[group.parent] if group.parent is not None else 0
+            tokens = [pos for word, pos in group.tokens if word == 'SELECT']
+            if tokens:
+                first = tokens[0] if first is None else min(first, tokens[0])
+                selects += len(tokens)
+                nesting = max(nesting, depth)
+                depth += 1
+            depths.append(depth)
+            joins += sum(word == 'JOIN' for word, _ in group.tokens)
+        if first is None:
+            continue
+        root = tree.groups[0].tokens
+        ctes = 0
+        if root and root[0][0] == 'WITH':
+            children = {pos: tree.groups[idx].tokens for pos, idx in tree.openings.items()}
+            ctes = len(declarations(root, children))
+        for condition in conditions(sql):
+            if condition.clause not in ('WHERE', 'ON', 'HAVING'):
+                continue
+            stack = [condition.root]
+            while stack:
+                node = stack.pop()
+                branches += int(node.kind in ('AND', 'OR'))
+                stack.extend(node.children)
+        line, column = source.location(statement.start() + first)
+        rows.append(dict(line=line, column=column, selects=selects, joins=joins,
+                         depth=nesting, ctes=ctes, connectors=branches,
+                         score=selects + joins + 2 * nesting + ctes + branches))
+        if len(rows) == 101:
+            break
+    return dict(rows=rows[:100], truncated=len(rows) > 100)
+
+
 def review(data):
     if not isinstance(data, dict):
         raise ValueError('Expected SQL text.')
@@ -128,6 +177,7 @@ def review(data):
     outputs = []
     findings = analyze_source(source, catalog, refs, outputs)
     return dict(sources=sorted(refs[:500], key=lambda r: (r['line'], r['column'])),
+                complexity=complexity(source),
                 lineage=outputs[:500], lineage_truncated=len(outputs) > 500,
                 sources_truncated=len(refs) > 500,
                 columns=len(catalog or {}), overview=overview(data['sql'], source),

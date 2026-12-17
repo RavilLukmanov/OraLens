@@ -156,4 +156,7 @@ async function run(sql){
  await run('select upper(title) as caption from demo.books')
  assert.match($('#summary').textContent,/CAPTION ← DEMO.BOOKS.TITLE/)
  console.log('Projected column lineage passed')
+ await run('select * from (select title from demo.books)')
+ assert.match($('#summary').textContent,/Score 4 .*Depth 1/)
+ console.log('Complexity breakdown passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())
