@@ -222,7 +222,17 @@ Run `python3 core/oralens.py core/constraints.sql` without a schema. The three s
 
 OL022 also checks scalar numeric IN lists with up to 64 distinct values. For example, `id IN (1, 2) AND id > 2` conflicts, while `id IN (1, 2) AND id >= 2` allows 2. Multiple lists in the same AND branch must share at least one possible value. Larger lists and lists containing binds, strings, NULL, expressions or subqueries are skipped as a whole.
 
-OL022 and OL023 also compare valid Gregorian `DATE 'YYYY-MM-DD'` literals. For example, `d >= DATE '2024-03-01' AND d < DATE '2024-02-29'` conflicts. A strict interval between consecutive midnights can still contain times within the day. These checks skip TO_DATE calls, bare strings, binds and date arithmetic. They never compare numeric endpoints against dates.
+OL022 and OL023 also compare valid Gregorian `DATE 'YYYY-MM-DD'` literals. For example, `d >= DATE '2024-03-01' AND d < DATE '2024-02-29'` conflicts. A strict interval between consecutive midnights can still contain times within the day. These checks never compare numeric endpoints against dates.
+
+Two-argument `TO_DATE` calls can be combined with DATE literals or used on both sides of BETWEEN. OraLens assumes the Gregorian calendar and accepts literal dates with matching separators and four-digit years. Supported masks are `YYYY-MM-DD`, `DD.MM.YYYY` and `DD.MM.RRRR`, with slash and hyphen variants for both day-first masks. Two-digit years, invalid dates, bare strings, binds, date arithmetic and session-dependent formats are skipped.
+
+```sql
+-- OL022: the lower bound is later than the upper bound.
+WITH sample AS (SELECT DATE '2026-11-15' AS published_at FROM dual)
+SELECT * FROM sample
+WHERE published_at >= TO_DATE('01.12.2026', 'DD.MM.RRRR')
+  AND published_at < DATE '2026-11-01';
+```
 
 OL022 and OL023 compare stable unquoted names within one AND branch. They handle direct decimal literals up to 38 characters, reversed comparisons, BETWEEN and explicit NULL tests. Numeric checks assume exact comparisons. Check implicit conversions, floating-point rounding and the actual type before editing. A warning on a branch does not mean the entire query returns no rows. The reported position marks where the relationship became apparent. Either predicate could be the one to change.
 

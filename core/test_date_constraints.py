@@ -33,7 +33,7 @@ class DateConstraints(unittest.TestCase):
                        f'd in (1,2) and d = {a}', f'd between {a} and 1',
                        f"d > {b} and d < date '2023-02-29'",
                        f"d > {b} and d < '2024-02-29'",
-                       f"d > {b} and d < to_date('2024-02-29','YYYY-MM-DD')",
+                       f"d > {b} and d < to_date('2024-02-29',:fmt)",
                        f'd > {b} and d < :limit', f"d > {b} /* and d < {a} */"):
             self.assertEqual(self.results(clause), [], clause)
 

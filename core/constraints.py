@@ -45,11 +45,41 @@ def numeric_tokens(tokens):
     return None
 
 
+def date_text(tokens, dates):
+    """Read only exact quoted date and format spans preserved by Source."""
+
+    def quoted(token):
+        if token.kind == '?' * 12:
+            return dates[token.offset:token.offset + 12]
+        return ''
+
+    if tokens[0].kind == 'DATE':
+        return quoted(tokens[1])
+    group = tokens[1]
+    if group.kind != 'GROUP' or len(group.children) != 1:
+        return ''
+    body = group.children[0]
+    if body.kind != 'VALUE' or len(body.children) != 3:
+        return ''
+    value, comma, mask = body.children
+    if comma.kind != ',':
+        return ''
+    text = quoted(value)
+    fmt = quoted(mask).upper()
+    if fmt == "'YYYY-MM-DD'":
+        return text
+    match = re.fullmatch(r"'([0-9]{2})([./-])([0-9]{2})\2([0-9]{4})'", text)
+    if match:
+        day, sep, month, year = match.groups()
+        if fmt in (f"'DD{sep}MM{sep}YYYY'", f"'DD{sep}MM{sep}RRRR'"):
+            return f"'{year}-{month}-{day}'"
+    return ''
+
+
 def literal(node, dates):
     tokens = parts(node)
-    if len(tokens) == 2 and tokens[0].kind == 'DATE' and tokens[1].kind == '?' * 12:
-        start = tokens[1].offset
-        text = dates[start:start + 12]
+    if len(tokens) == 2 and tokens[0].kind in ('DATE', 'TO_DATE'):
+        text = date_text(tokens, dates)
         if re.fullmatch(r"'[0-9]{4}-[0-9]{2}-[0-9]{2}'", text):
             try:
                 # Ordinals preserve endpoint order. Never round a column to a day.
