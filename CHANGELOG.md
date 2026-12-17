@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added bounded dynamic SQL review for constant EXECUTE IMMEDIATE and OPEN FOR statements. Findings point to original literals. Desktop lists recognized calls and skipped sites.
+
 - OL017 recognizes nested inline cursor queries, static OPEN FOR queries and WITH inside loops.
 
 - Added OL035 for repeated projection functions and simple scalar aggregates, with ten paired regression cases.

@@ -95,6 +95,19 @@ OL035 points to repeated projection expressions in the same example. Compare the
 
 OL017 marks the inner cursor query in plan_review.sql. The outer cursor header is outside its own loop.
 
+## Dynamic SQL
+
+Open [dynamic_review.sql](core/dynamic_review.sql) and choose Analyze SQL.
+Expand Dynamic SQL. Two of three calls should be reviewed. Click OL005 to
+jump to line 7, column 37 in the assignment. Click the unresolved call to
+locate line 12. A runtime function supplies that query, so its SQL is unknown.
+
+Reviewed means static checks ran. Unresolved covers unknown operands and
+reconstruction limits. Unsupported covers other statement types. The panel
+lists up to 100 recognized calls. The findings list can include additional sites.
+Reconstructed SQL is not included in the exported report. Review messages
+for identifiers before sharing.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.

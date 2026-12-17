@@ -36,7 +36,8 @@ class RoutineReview(unittest.TestCase):
         self.assertEqual(self.codes(sql), ['OL017'])
 
     def test_outside_and_dynamic(self):
-        self.assertFalse(analyze("begin loop execute immediate 'delete from t'; end loop; delete from s; end;"))
+        sql = "begin loop execute immediate 'delete from t'; end loop; delete from s; end;"
+        self.assertEqual(self.codes(sql), ['OL026'])
 
     def test_literal_zero(self):
         for denominator in ['0', '00.00', '(-0)', '+0.0', '( 0 )', '/* ok */0']:

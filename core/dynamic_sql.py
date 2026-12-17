@@ -114,18 +114,40 @@ def sites(source):
         if stmt[0][0] not in ('EXECUTE', 'OPEN'):
             assignment(stmt, source, values, budget)
             continue
-        for i, (op, pos, _) in enumerate(stmt[:1]):
-            if op == 'EXECUTE' and i+1 < len(stmt) and stmt[i+1][0] == 'IMMEDIATE':
-                start, kind = i+2, 'EXECUTE IMMEDIATE'
-            elif (op == 'OPEN' and i+2 < len(stmt) and NAME.fullmatch(stmt[i+1][0])
-                  and stmt[i+2][0] == 'FOR'):
-                start, kind = i+3, 'OPEN FOR'
-                if start < len(stmt) and stmt[start][0] in ('SELECT', 'WITH'):
-                    break
-            else:
-                continue
-            end = next((j for j in range(start, len(stmt))
-                        if stmt[j][0] in ('INTO', 'BULK', 'USING', 'RETURNING')), len(stmt))
-            yield Site(kind, pos, expression(stmt[start:end], source, values, budget))
-            break
+        op, pos, _ = stmt[0]
+        if op == 'EXECUTE' and len(stmt) > 1 and stmt[1][0] == 'IMMEDIATE':
+            start, kind = 2, 'EXECUTE IMMEDIATE'
+        elif (op == 'OPEN' and len(stmt) > 2 and NAME.fullmatch(stmt[1][0])
+              and stmt[2][0] == 'FOR' and (len(stmt) == 3 or stmt[3][0] not in ('SELECT', 'WITH'))):
+            start, kind = 3, 'OPEN FOR'
+        else:
+            values.clear()
+            continue
+        end = next((j for j in range(start, len(stmt))
+                    if stmt[j][0] in ('INTO', 'BULK', 'USING', 'RETURNING')), len(stmt))
+        yield Site(kind, pos, expression(stmt[start:end], source, values, budget))
         values.clear()
+
+
+def review_sites(source, catalog, analyze_inner, reports):
+    """Analyze one SQL level. Never return reconstructed text in the report."""
+    for site in sites(source):
+        value = site.value
+        status = 'Unresolved'
+        count = 0
+        if value is not None:
+            inner = type(source)(value.text)
+            status = 'Unsupported'
+            if (re.match(r'\s*(SELECT|WITH|INSERT|DELETE|UPDATE|MERGE)\b', inner.masked, re.I)
+                    and ';' not in inner.masked.rstrip().removesuffix(';')):
+                status = 'Reviewed'
+                for finding in analyze_inner(inner, catalog, scan_dynamic=False):
+                    pos = inner.starts[finding.line-1] + finding.column - 1
+                    if 0 <= pos < len(value.offsets):
+                        line, column = source.location(value.offsets[pos])
+                        count += 1
+                        yield finding._replace(line=line, column=column,
+                                               message='Dynamic SQL · ' + finding.message)
+        if reports is not None and len(reports) < 101:
+            line, column = source.location(site.offset)
+            reports.append(dict(kind=site.kind, line=line, column=column, status=status, findings=count))

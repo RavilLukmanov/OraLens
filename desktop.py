@@ -175,8 +175,10 @@ def review(data):
         return dict(names=complete_alias(source, catalog or {}, int(data['dot'])))
     refs = []
     outputs = []
-    findings = analyze_source(source, catalog, refs, outputs)
+    dynamic = []
+    findings = analyze_source(source, catalog, refs, outputs, dynamic)
     return dict(sources=sorted(refs[:500], key=lambda r: (r['line'], r['column'])),
+                dynamic=dynamic[:100], dynamic_truncated=len(dynamic) > 100,
                 complexity=complexity(source),
                 lineage=outputs[:500], lineage_truncated=len(outputs) > 500,
                 sources_truncated=len(refs) > 500,

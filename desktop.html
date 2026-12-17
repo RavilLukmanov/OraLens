@@ -1090,7 +1090,21 @@ function show(data){
   }
   summary.append(panel)
  }
- if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL review covers locals, inputs, handlers, loop operations and literal zero divisors. No compilation or dynamic SQL analysis.','note notice'))
+ if(o.kind!=='SQL')summary.append(el('p','Partial PL/SQL review covers locals, inputs, handlers, loop operations and literal zero divisors. No compilation or execution.','note notice'))
+ if(data.dynamic?.length){
+  const panel=el('details','')
+  const reviewed=data.dynamic.filter(s=>s.status==='Reviewed').length
+  panel.open=reviewed!==data.dynamic.length
+  panel.append(el('summary','Dynamic SQL · '+reviewed+' of '+data.dynamic.length+' reviewed'+(data.dynamic_truncated?' (first 100 sites)':'')))
+  panel.append(el('p','Unresolved means the complete text could not be recovered. Unsupported statements are skipped. Select a call to locate it.','note'))
+  for(const s of data.dynamic){
+   const b=el('button','L'+s.line+' · '+s.kind+' · '+s.status+(s.status==='Reviewed'?' · Findings '+s.findings:''))
+   b.style.cssText='display:block;white-space:normal;text-align:left'
+   b.onclick=()=>jump(s.line,s.column)
+   panel.append(b)
+  }
+  summary.append(panel)
+ }
  summary.append(el('p','Keyword counts exclude comments and strings. Syntax is not validated.','note'))
  details.append(el('summary',data.columns?'Rules · '+data.columns+' catalog columns':'Rules · OL002, OL006–OL008 and OL010 need a schema'))
  for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))

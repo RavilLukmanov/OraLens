@@ -310,3 +310,14 @@ SUM subqueries over a simple table with an optional qualified equality.
 Output aliases and case are ignored. Arbitrary functions, set operations and
 literal arguments are skipped. A repeated expression does not establish how
 many times Oracle evaluates it. Compare execution plans before rewriting.
+
+## Dynamic SQL review
+
+Run `python3 core/oralens.py core/dynamic_review.sql`. OL005 points to 7:37
+in the assignment. Direct literals, q quoting, simple variable assignments
+and concatenation are supported in straight-line code. A known SELECT, WITH,
+INSERT, UPDATE, DELETE or MERGE is reviewed once with the supplied catalog.
+Findings point into the defining literal. PL/SQL blocks inside strings are
+not recursively analyzed. Runtime expressions, control flow and interrupted
+assignment sequences may leave the query unresolved. Bind values are never
+substituted. OL021 still checks the outer concatenation independently.

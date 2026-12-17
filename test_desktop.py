@@ -299,7 +299,22 @@ class ColumnSourceTests(unittest.TestCase):
             rows = review(dict(sql=sql, sample=sample))['findings']
             self.assertEqual([(r['code'], r['line']) for r in rows], [('OL033', 2)])
 
-    def test_performance_review(self):
+    def test_dynamic_review(self):
+        from desktop import review
+        sql = (ROOT / 'core/dynamic_review.sql').read_text(encoding='utf-8')
+        for sample in (False, True):
+            report = review(dict(sql=sql, sample=sample))
+            self.assertEqual([(r['code'], r['line'], r['column']) for r in report['findings']],
+                             [('OL005', 7, 37)])
+            self.assertEqual([r['status'] for r in report['dynamic']], ['Reviewed', 'Reviewed', 'Unresolved'])
+            self.assertNotIn('get_report_sql', json.dumps(report))
+        report = review(dict(sql="begin open c for 'select title from books where title=1'; end;", sample=True))
+        self.assertEqual([f['code'] for f in report['findings']], ['OL010'])
+        report = review(dict(sql='begin open c for stmt; end; '*101))
+        self.assertEqual(len(report['dynamic']), 100)
+        self.assertTrue(report['dynamic_truncated'])
+
+    def test_plan_review_example(self):
         from desktop import review
         sql = (ROOT / 'core/plan_review.sql').read_text(encoding='utf-8')
         for sample in (False, True):

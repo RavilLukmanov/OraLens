@@ -76,7 +76,15 @@ class ReviewCI(unittest.TestCase):
         self.commit()
         self.assertIn('0 findings', self.check_run(0, ORALENS_STRICT='true', ORALENS_SCHEMA='data.csv'))
 
-    def test_performance_annotations(self):
+    def test_dynamic_annotation(self):
+        source = (SCRIPT.parents[1] / 'core' / 'dynamic_review.sql').read_text(encoding='utf-8')
+        (self.root / 'sample.sql').write_text(source)
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        self.assertEqual(log.count('file=sample.sql,line=7,col=37,title=OraLens OL005'), 1)
+        self.assertNotIn('author_id', log)
+
+    def test_filtered_column_annotation(self):
         (self.root / 'a,%.SQL').write_text('select * from t where lower(secret_col)=:b')
         self.commit()
         log = self.check_run(0)

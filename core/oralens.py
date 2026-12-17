@@ -1,10 +1,10 @@
 """Offline Oracle SQL review. This prototype scans tokens, not a full grammar."""
 import argparse
 if __package__:
-    from . import plsql
+    from . import plsql, dynamic_sql
     from .performance import hints, MESSAGES
 else:
-    import plsql
+    import plsql, dynamic_sql
     from performance import hints, MESSAGES
 from bisect import bisect_right
 from datetime import date
@@ -198,7 +198,7 @@ COLUMN_MESSAGES = {
 }
 
 
-def analyze_source(source, catalog=None, references=None, outputs=None):
+def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=None, *, scan_dynamic=True):
     findings = []
     statement_end = -1
     for condition in logic_tree.conditions(source.masked):
@@ -242,6 +242,8 @@ def analyze_source(source, catalog=None, references=None, outputs=None):
             if code:
                 findings.append(Finding(code, ref['line'], ref['column'],
                                         COLUMN_MESSAGES[code].format(ref['reference'])))
+    if scan_dynamic:
+        findings.extend(dynamic_sql.review_sites(source, catalog, analyze_source, dynamic))
     return sorted(findings, key=lambda x: (x.line, x.column))
 
 
