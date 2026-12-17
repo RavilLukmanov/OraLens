@@ -7,6 +7,7 @@ else:
 from dataclasses import dataclass, field
 
 MESSAGES = {
+    'OL034': 'Review SELECT INTO cardinality. Confirm that NO_DATA_FOUND and TOO_MANY_ROWS are handled or intentionally propagated to the caller.',
     'OL033': 'Local cursor opened without a later visible CLOSE. Check its lifetime and any reopen within the same scope.',
     'OL032': 'WHEN OTHERS supplies only a fixed status. Check how callers can identify the original error before changing the error contract.',
     'OL014': 'Local variable has no visible references. Check the declaration and any initializer before removing it.',
@@ -35,6 +36,8 @@ class Block:
     pending: list = field(default_factory=list)
     first: bool = True
     inherited: int = 0
+    lookups: list = field(default_factory=list)
+    handled: set = field(default_factory=set)
     cursors: set = field(default_factory=set)
     opened: dict = field(default_factory=dict)
 
@@ -108,6 +111,47 @@ def statement_hint(words, start):
                 return None
 
 
+CARDINALITY = frozenset(('NO_DATA_FOUND', 'TOO_MANY_ROWS'))
+
+
+def simple_lookup(words, start):
+    i = start + 1
+    if not NAME.fullmatch(words[i]):
+        return False
+    if words[i+1] == '.' and NAME.fullmatch(words[i+2]):
+        i += 2
+    if words[i+1] != 'INTO' or not NAME.fullmatch(words[i+2]) or words[i+3] != 'FROM':
+        return False
+    table = i + 4
+    if not NAME.fullmatch(words[table]):
+        return False
+    for j in range(table, len(words)):
+        if words[j] == ';':
+            return True
+        if words[j] in ('DUAL', 'GROUP', 'HAVING', 'FETCH', 'ROWNUM', 'SELECT',
+                        'UNION', 'MINUS', 'INTERSECT', 'OFFSET'):
+            return False
+    return False
+
+
+def record_handler(block, words, i, pos):
+    j = i + 1
+    while NAME.fullmatch(words[j]):
+        if words[j+1] not in ('OR', 'THEN'):
+            return
+        if words[j] == 'OTHERS':
+            block.handled.update(CARDINALITY)
+            if words[j+1:j+5] == ['THEN', 'NULL', ';', 'END']:
+                block.pending.append(('OL015', pos))
+            elif words[j+1] == 'THEN' and fixed_status(words, j+2):
+                block.pending.append(('OL032', pos))
+        elif words[j] in CARDINALITY:
+            block.handled.add(words[j])
+        if words[j+1] == 'THEN':
+            break
+        j += 2
+
+
 def fixed_status(words, start):
     if words[start] == 'RETURN':
         start += 1
@@ -139,6 +183,8 @@ def review_unit(text, base, original):
                 and (word == 'SELECT' or (word == 'EXECUTE' and nxt == 'IMMEDIATE'))):
             scanned = True
             hint = statement_hint(words, i)
+            if word == 'SELECT' and not hint and parent.phase == 'body' and simple_lookup(words, i):
+                parent.lookups.append((pos, CARDINALITY))
         if parent and word.startswith('?') and original[pos] == '"':
             # A quoted uppercase identifier can refer to an unquoted local.
             parent.references.add(original[pos+1:pos+len(word)-1])
@@ -180,6 +226,13 @@ def review_unit(text, base, original):
                 if words[end] != ';' or parent.loops != parent.inherited:
                     return
                 stack.pop()
+                for offset, required in parent.lookups:
+                    missing = required - parent.handled
+                    if missing:
+                        if stack and stack[-1].phase == 'body':
+                            stack[-1].lookups.append((offset, missing))
+                        else:
+                            parent.pending.append(('OL034', offset))
                 parent.pending.extend(('OL033', offset) for offset in parent.opened.values())
                 for name, start in parent.parameters.items():
                     if start is not None and name not in parent.references:
@@ -212,12 +265,8 @@ def review_unit(text, base, original):
             parent.loops += 1
         elif word == 'EXCEPTION':
             parent.phase = 'exception'
-        elif (parent.phase == 'exception' and not parent.cases and word == 'WHEN'
-              and words[i+1:i+3] == ['OTHERS', 'THEN'] and fixed_status(words, i+3)):
-            parent.pending.append(('OL032', pos))
-        elif (parent.phase == 'exception' and word == 'WHEN'
-              and words[i+1:i+6] == ['OTHERS', 'THEN', 'NULL', ';', 'END']):
-            parent.pending.append(('OL015', pos))
+        elif parent.phase == 'exception' and not parent.cases and word == 'WHEN':
+            record_handler(parent, words, i, pos)
         elif word == ';':
             parent.in_sql = False
         elif parent.loops and not parent.in_sql and word in SQL_START and words[i-1] in BOUNDARY:

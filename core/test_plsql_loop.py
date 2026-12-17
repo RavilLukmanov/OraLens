@@ -16,8 +16,14 @@ class RoutineReview(unittest.TestCase):
     def test_loop_dml(self):
         for stmt in ['insert into t select id from s', 'update t set x=1',
                      'delete from t', 'merge into t using s on (t.id=s.id) '
-                     'when matched then update set t.x=s.x', 'select x into y from t']:
+                     'when matched then update set t.x=s.x']:
             self.assertEqual(self.codes('begin loop '+stmt+'; end loop; end;'), ['OL017'])
+
+    def test_loop_lookup(self):
+        self.assertEqual(self.codes('begin loop select x into y from t; end loop; end;'),
+                         ['OL017', 'OL034'])
+        self.assertEqual(self.codes('begin loop select x into y from t; end loop; '
+                                    'exception when others then raise; end;'), ['OL017'])
 
     def test_cursor_header_and_nested_sql(self):
         self.assertFalse(analyze('begin for r in (select * from t) loop null; end loop; end;'))

@@ -202,3 +202,7 @@ Open [handler_status.sql](core/handler_status.sql). OL032 points to WHEN on line
 ## Check cursor lifetime
 
 Open [cursor_scope.sql](core/cursor_scope.sql). OL033 marks OPEN on line 2. Compare the explicit CLOSE in the second block. Check both the normal and exception paths manually.
+
+## Review SELECT INTO outcomes
+
+Open [select_scope.sql](core/select_scope.sql). OL034 highlights SELECT on line 2. Compare the second block, which explicitly propagates both cardinality exceptions. Review caller expectations before changing the code.

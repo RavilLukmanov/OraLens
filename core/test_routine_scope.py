@@ -33,3 +33,28 @@ class RoutineScope(unittest.TestCase):
         for body in ('open c; close c; open c;', 'open c; -- close c;\n null;',
                      'open c; declare cursor c is select id from u; begin open c; close c; end;'):
             self.assertEqual([r.code for r in analyze(base + body + ' end;')], ['OL033'], body)
+
+    def test_select_scope(self):
+        self.example('select_scope', 'OL034', 3)
+        query = 'select a.x into v from t a where a.id=:id;'
+        def hits(sql):
+            return sum(r.code == 'OL034' for r in analyze(sql))
+        for handler in ('', 'exception when no_data_found then raise;',
+                        'exception when too_many_rows then raise;', 'exception when value_error then raise;'):
+            self.assertEqual(hits('begin ' + query + handler + ' end;'), 1)
+        for handler in ('when others then raise;', 'when no_data_found or too_many_rows then raise;',
+                        'when no_data_found then raise; when too_many_rows then raise;'):
+            self.assertEqual(hits('begin begin ' + query + ' end; exception ' + handler + ' end;'), 0)
+        self.assertEqual(hits('begin begin ' + query + ' exception when no_data_found then raise; '
+                              'end; exception when too_many_rows then raise; end;'), 0)
+        self.assertEqual(hits('begin begin null; exception when others then raise; end; ' + query + ' end;'), 1)
+        self.assertEqual(hits('declare procedure p is begin ' + query + ' end; begin null; '
+                              'exception when others then raise; end;'), 1)
+        self.assertEqual(hits('begin ' + query), 0)
+
+    def test_select_exclusions(self):
+        for stmt in ('select count(*) into v from t', 'select max(x) into v from t',
+                     'select x bulk collect into v from t', 'select dummy into v from dual',
+                     'select x into v from t group by x', 'select x into v from t where rownum=1',
+                     'select x into v from t fetch first 1 row only', 'select x into v from t union select x from s'):
+            self.assertNotIn('OL034', [r.code for r in analyze('begin ' + stmt + '; end;')], stmt)

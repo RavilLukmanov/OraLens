@@ -79,3 +79,5 @@ OL031 compares the qualified names of simple grouping keys with direct column pr
 OL032 inspects a single fixed-result statement in the final WHEN OTHERS handler. The block scanner delays findings until the enclosing unit closes.
 
 OL033 tracks explicit local declarations and unmatched OPEN locations per lexical block. Anonymous child blocks resolve names outward until a declaration boundary. Same-name inner cursors remain independent. CLOSE consumes the matching pending OPEN without path analysis.
+
+OL034 defers simple SELECT INTO findings until block closure. It subtracts the exceptions covered by each handler and forwards remaining requirements through enclosing executable blocks. A separately declared routine is a boundary. This does not model runtime control flow or prove that a handler recovers correctly.

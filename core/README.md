@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL033 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL034 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -295,3 +295,9 @@ Only simple column keys with matching qualifiers in a flat SELECT are checked. A
 ## OL033 · Explicit cursor without a visible CLOSE
 
 [cursor_scope.sql](cursor_scope.sql) flags OPEN at 2:3. OL033 tracks explicitly declared local cursors opened with OPEN and no later visible CLOSE. A local cursor can be closed automatically on scope exit. Review its lifetime, especially before reopening it. This is a lexical check, not proof of a leak. A conditional or exception-only CLOSE can suppress the review. Cursor FOR loops, qualified package cursors, dynamic SQL and REF CURSOR transfers are outside its scope.
+
+## OL034 · Review SELECT INTO exceptions
+
+[select_scope.sql](select_scope.sql) flags SELECT at 2:3. A direct single-column SELECT INTO may return zero or multiple rows. Check NO_DATA_FOUND and TOO_MANY_ROWS, including whether the caller should receive them. Intentional propagation can be correct. The second example explicitly propagates both. Do not add a silent handler to clear a review.
+
+The check accepts handlers in the current or enclosing executable block, including WHEN OTHERS. It does not evaluate handler quality, uniqueness constraints or caller behavior. It skips SELECTs inside exception handlers, aggregates, BULK COLLECT, DUAL, explicit row limits and complex projections. OL020 covers grouped and combined queries.
