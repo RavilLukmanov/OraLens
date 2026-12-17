@@ -170,8 +170,15 @@ def division():
             yield 27, base.format(expr), base.format(f'nullif({expr},0)')
 
 
+def aggregate_nulls():
+    for expr in ('max(b.id)', 'min(b.id)', 'sum(b.id)', 'avg(b.id)', 'max(distinct b.id)'):
+        for extra in ('', ' where b.id>:cutoff'):
+            base = f'select id from items where id not in (select {expr} from items b{extra}'
+            yield 28, base + ')', base + ' having count(b.id)>0)'
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

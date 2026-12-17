@@ -1,6 +1,11 @@
 """Conservative review hints for a subset of flat SELECT statements."""
 import re
 
+if __package__:
+    from . import query_tree
+else:
+    import query_tree
+
 FLAGS = re.I | re.ASCII
 IDENT = r'[A-Z][A-Z0-9_$#]*'
 COLUMN = rf'(?:(?P<qual>{IDENT})\s*\.\s*)?(?P<col>{IDENT})'
@@ -82,6 +87,7 @@ DIVISOR = re.compile(
 GUARD = re.compile(r'\b(?:CASE|HAVING)\b', FLAGS)
 
 MESSAGES = {
+    'OL028': 'An ungrouped aggregate may return a single NULL on empty or all-null input. Check how NOT IN should handle that result.',
     'OL027': 'Possible zero aggregate divisor. Check empty inputs and zero totals. Consider NULLIF only if a NULL result is appropriate.',
     'OL025': 'Disconnected FROM sources. Filters leave separate groups of tables. Check for a missing join condition or confirm that every combination is intended.',
     'OL009': 'Function on a filtered column. Check the access plan and any matching function-based index.',
@@ -92,16 +98,51 @@ MESSAGES = {
 }
 
 
+def aggregate_not_in(sql):
+    """Match scalar NOT IN at its own query depth, preserving statement offsets."""
+    if not re.search(r'\bNOT\s+IN\s*\(', sql, FLAGS):
+        return
+    tree = query_tree.parse_statement(sql)
+    if not tree or any(group.operator for group in tree.groups):
+        return
+    for parent in tree.groups:
+        tokens = parent.tokens
+        for i in range(1, len(tokens) - 2):
+            if tokens[i][0] != 'NOT' or tokens[i+1][0] != 'IN' or tokens[i+2][0] != '()':
+                continue
+            if not query_tree.NAME.fullmatch(tokens[i-1][0]):
+                continue
+            block = tree.groups[tree.openings[tokens[i+2][1]]].tokens
+            words = [w for w, _ in block]
+            if len(words) < 5 or words[0] != 'SELECT' or words[1] not in ('MIN', 'MAX', 'SUM', 'AVG'):
+                continue
+            if words[2:4] != ['()', 'FROM']:
+                continue
+            args = [w for w, _ in tree.groups[tree.openings[block[2][1]]].tokens]
+            if args[:1] == ['DISTINCT']:
+                args = args[1:]
+            if len(args) not in (1, 3) or not re.fullmatch(COLUMN, ' '.join(args), FLAGS):
+                continue
+            if set(words) & {'GROUP', 'HAVING', 'FETCH', 'OFFSET', 'MODEL', 'CONNECT', 'ORDER'}:
+                continue
+            end = block[words.index('WHERE')][1] if 'WHERE' in words else block[-1][1] + len(words[-1])
+            table = TABLE.fullmatch(sql[block[3][1] + 4:end])
+            if table and table['table'].upper() != 'DUAL':
+                yield tokens[i][1]
+
+
 def hints(source, catalog):
     if not catalog:
         upper = source.masked.upper()
-        if not any(key in upper for key in ('/', 'LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
+        if not any(key in upper for key in ('NOT', '/', 'LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
             return
     owners = {}
     for owner, table, _ in catalog or ():
         owners.setdefault(table, set()).add(owner)
     for statement in re.finditer(r'[^;]+', source.masked):
         sql = statement[0]
+        for pos in aggregate_not_in(sql):
+            yield 'OL028', statement.start() + pos
         start = SELECT.match(sql)
         if not start or COMPLEX.search(sql, start.end()):
             continue

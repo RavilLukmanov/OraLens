@@ -249,6 +249,13 @@ class ColumnSourceTests(unittest.TestCase):
             rows = review(dict(sql=sql, sample=sample))['findings']
             self.assertEqual([(r['code'], r['line']) for r in rows], [('OL027', 2)])
 
+    def test_aggregate_nulls(self):
+        from desktop import review
+        sql = (ROOT / 'core/aggregate_not_in.sql').read_text(encoding='utf-8')
+        for sample in (False, True):
+            rows = review(dict(sql=sql, sample=sample))['findings']
+            self.assertEqual([(r['code'], r['line']) for r in rows], [('OL028', 2)])
+
     def test_constraints(self):
         from desktop import review
         sql = "select 1 from t where x=1 and x=2 and y>2 and y>1 and z not in (1,null)"
@@ -259,12 +266,12 @@ class ColumnSourceTests(unittest.TestCase):
         from desktop import review
         sql = 'select title from books;\n' * 500 + 'select b.typo from books b'
         report = review(dict(sql=sql, sample=True))
-        self.assertEqual(len(report['rules']), 27)
+        self.assertEqual(len(report['rules']), 28)
         self.assertEqual(report['findings'][0]['line'], 501)
         self.assertEqual(report['findings'][0]['code'], 'OL006')
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
-        self.assertEqual(len(review(dict(sql=sql))['rules']), 22)
+        self.assertEqual(len(review(dict(sql=sql))['rules']), 23)
 
     def test_lineage_example(self):
         from desktop import review

@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL027 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL028 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -265,3 +265,9 @@ OL026 also flags filters proved true by direct comparisons of signed integers wi
 Review [aggregate_division.sql](aggregate_division.sql). The slash at 2:12 marks a possible zero divisor. A direct SUM or AVG can be zero. COUNT can return zero when no rows or no non-null values qualify. NULLIF returns NULL instead of dividing by zero. Use it only if that result is intended.
 
 The check covers direct aggregate denominators in flat SELECT lists. It skips CASE, HAVING, analytic calls, grouped COUNT(*), arbitrary column divisors and wrapped expressions. It does not infer actual data values.
+
+## OL028 · Nullable aggregate in NOT IN
+
+Run `python3 core/oralens.py core/aggregate_not_in.sql`. The [example](aggregate_not_in.sql) flags line 2. A scalar NOT IN subquery selecting a single ungrouped MIN, MAX, SUM or AVG can return one NULL even when the input column is declared NOT NULL. Filtering out NULL inputs still permits an empty input. Review whether an empty input should instead produce no rows. The example uses HAVING COUNT(author_id) > 0 to suppress the empty or all-null group.
+
+The rule needs no catalog. It covers direct column arguments on one simple table, optionally with WHERE. It skips COUNT, wrappers, analytic calls, grouping, HAVING, set operations and complex sources. OL002 separately checks nullable bare columns and OL024 checks literal lists.

@@ -178,3 +178,7 @@ Open [dml_scope.sql](core/dml_scope.sql) in OraLens only. Choose **Analyze SQL**
 ## Review aggregate divisors
 
 Open [aggregate_division.sql](core/aggregate_division.sql) and select **Analyze SQL**. Expect OL027 on line 2. Compare the NULLIF guard on line 3. No sample schema is required.
+
+## Review NOT IN aggregates
+
+Open [aggregate_not_in.sql](core/aggregate_not_in.sql). Select **Analyze SQL**. Expect OL028 at 2:52 even without a schema. The HAVING clause on line 3 suppresses the aggregate row when no non-null author IDs qualify.
