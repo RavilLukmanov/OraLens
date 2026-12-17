@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended OL022 to detect disjoint numeric IN lists and conflicts with bounds, exclusions and NULL tests within one AND branch.
+
 - Moved OL004 to the WHERE tree for flat outer joins. Grouped filters, OR alternatives, negation and reversed comparisons now produce at most one finding per affected alias. Added 40 regression cases.
 
 - Added OL022 for conflicting predicates, OL023 for redundant filters and OL024 for scalar NOT IN lists containing NULL. Added 60 synthetic cases and 324 numeric comparison pairs.

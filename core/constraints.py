@@ -35,14 +35,38 @@ def column(node):
     return ''.join(t.kind for t in tokens)
 
 
-def number(node):
-    tokens = parts(node)
+def numeric_tokens(tokens):
     if len(tokens) > 4 or any(t.children or len(t.kind) > 38 for t in tokens):
         return None
     value = ''.join(t.kind for t in tokens)
     if len(value) <= 38 and NUMBER.fullmatch(value):
         return Decimal(value)
     return None
+
+
+def number(node):
+    return numeric_tokens(parts(node))
+
+
+def numeric_list(node):
+    """Reject the entire list if any member is opaque. Bound work per predicate."""
+    if node.kind != 'GROUP' or len(node.children) != 1:
+        return None
+    body = node.children[0]
+    seq = body.children if body.kind == 'VALUE' else (body,)
+    values = set()
+    start = 0
+    for end in range(len(seq) + 1):
+        if end < len(seq) and seq[end].kind != ',':
+            continue
+        value = numeric_tokens(seq[start:end])
+        if value is None:
+            return None
+        values.add(value)
+        if len(values) > 64:
+            return None
+        start = end + 1
+    return values
 
 
 def null_member(node):
@@ -65,6 +89,7 @@ class Limits:
     low: tuple = ()
     high: tuple = ()
     excluded: set = field(default_factory=set)
+    candidates: set = field(default_factory=set)
     failed: bool = False
     reported: bool = False
     simple_low: bool = False
@@ -74,7 +99,13 @@ class Limits:
         if self.failed:
             return None
         redundant = False
-        if op == 'IS':
+        if op == 'IN':
+            self.present = True
+            if self.candidates:
+                self.candidates.intersection_update(value)
+            else:
+                self.candidates = value
+        elif op == 'IS':
             redundant = self.null
             self.null = True
         elif op == 'IS NOT':
@@ -102,6 +133,13 @@ class Limits:
             hi = neg_hi.copy_negate()
             if lo > hi or (lo == hi and (left_open or right_open or lo in self.excluded)):
                 self.failed = True
+        if op == 'IN' or self.candidates:
+            self.candidates = {
+                x for x in self.candidates if x not in self.excluded
+                and (x, False) >= self.low and (x.copy_negate(), False) >= self.high
+            }
+            if not self.candidates:
+                self.failed = True
         if self.failed:
             return 'OL022'
         return 'OL023' if redundant else None
@@ -119,11 +157,16 @@ def check(node, states):
             if offset is not None:
                 yield 'OL024', offset
         return
-    if not node.children or (op not in REVERSE and op not in ('IS', 'IS NOT', 'BETWEEN')):
+    if not node.children or (op not in REVERSE and op not in ('IS', 'IS NOT', 'BETWEEN', 'IN')):
         return
     left, right = node.children[:2]
     name = column(left)
-    if op in ('IS', 'IS NOT'):
+    if op == 'IN':
+        values = numeric_list(right)
+        if values is None:
+            return
+        tests = [(op, values)]
+    elif op in ('IS', 'IS NOT'):
         if unwrap(right).kind != 'NULL':
             return
         tests = [(op, None)]
