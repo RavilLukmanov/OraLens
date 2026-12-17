@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL032 for [fixed status in when others](core/handler_status.sql) with ten paired regression cases.
+
 - Added OL031 for [distinct over complete grouping keys](core/grouped_distinct.sql) with ten paired regression cases.
 
 - Added OL030 for [correlated scalar aggregate](core/scalar_review.sql) with ten paired regression cases.

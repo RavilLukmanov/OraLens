@@ -194,3 +194,7 @@ Analyze [scalar_review.sql](core/scalar_review.sql). OL030 at line 2 points to t
 ## Compare DISTINCT and GROUP BY
 
 Analyze [grouped_distinct.sql](core/grouped_distinct.sql). OL031 highlights DISTINCT at 2:8. Removing author_id from the projection leaves only counts, which can coincide across authors. The second statement demonstrates this case.
+
+## Review exception status codes
+
+Open [handler_status.sql](core/handler_status.sql). OL032 points to WHEN on line 2. Compare the second block, which propagates the exception. Check the caller contract before changing error handling.

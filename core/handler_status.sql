@@ -1,0 +1,8 @@
+DECLARE result_code NUMBER; BEGIN result_code := 1;
+EXCEPTION WHEN OTHERS THEN result_code := 0;
+END;
+/
+BEGIN NULL;
+EXCEPTION WHEN OTHERS THEN RAISE;
+END;
+/

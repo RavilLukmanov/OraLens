@@ -198,8 +198,15 @@ def grouped_distinct():
             yield 31, sql.format(keys + ', '), sql.format('')
 
 
+def handler_status():
+    for value in ('0', '1', '-1', '99', 'NULL'):
+        for stmt in ('return ', 'rc := '):
+            base = 'function f return number is rc number; begin rc:=1; return rc; exception when others then '
+            yield 32, base + stmt + value + '; end;', base + 'log_error(sqlcode); ' + stmt + value + '; end;'
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, handler_status, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

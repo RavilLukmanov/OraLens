@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL031 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL032 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -287,3 +287,7 @@ This review covers a direct scalar aggregate in the SELECT list with one explici
 [grouped_distinct.sql](grouped_distinct.sql) marks DISTINCT at 2:8. Projecting each grouping key directly keeps groups distinguishable. Verify output and plan before simplifying. The second SELECT retains only COUNT(*). Different groups can have identical counts, so DISTINCT may be necessary.
 
 Only simple column keys with matching qualifiers in a flat SELECT are checked. Aliases do not substitute for missing columns. Expressions, ROLLUP, CUBE, GROUPING SETS and partial key projections are skipped.
+
+## OL032 · Fixed status in WHEN OTHERS
+
+[handler_status.sql](handler_status.sql) flags WHEN at 2:11. OL032 checks a final WHEN OTHERS handler containing only a fixed RETURN or a simple assignment of an integer, NULL or Boolean constant. A status may be part of the API contract. Verify where the original diagnostic is retained before changing the contract. Multi-statement handlers and calls are skipped. OL015 separately handles NULL-only handlers.

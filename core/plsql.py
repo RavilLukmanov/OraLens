@@ -7,6 +7,7 @@ else:
 from dataclasses import dataclass, field
 
 MESSAGES = {
+    'OL032': 'WHEN OTHERS supplies only a fixed status. Check how callers can identify the original error before changing the error contract.',
     'OL014': 'Local variable has no visible references. Check the declaration and any initializer before removing it.',
     'OL015': 'WHEN OTHERS contains only NULL. Check whether failures should be recorded or propagated.',
     'OL016': 'COMMIT inside a loop. Review transaction boundaries, restart behavior and commit frequency.',
@@ -104,6 +105,19 @@ def statement_hint(words, start):
                 return None
 
 
+def fixed_status(words, start):
+    if words[start] == 'RETURN':
+        start += 1
+    elif NAME.fullmatch(words[start]) and words[start+1] == ':=':
+        start += 2
+    else:
+        return False
+    if words[start] in ('+', '-'):
+        start += 1
+    value = words[start]
+    return (value in ('TRUE', 'FALSE', 'NULL') or value.isdecimal()) and words[start+1:start+3] == [';', 'END']
+
+
 def review_unit(text, base, original):
     tokens = [(m[0].upper(), base + m.start()) for m in oracle_lexer.MASKED.finditer(text)]
     words = [w for w, _ in tokens] + [''] * 6
@@ -181,6 +195,9 @@ def review_unit(text, base, original):
             parent.loops += 1
         elif word == 'EXCEPTION':
             parent.phase = 'exception'
+        elif (parent.phase == 'exception' and not parent.cases and word == 'WHEN'
+              and words[i+1:i+3] == ['OTHERS', 'THEN'] and fixed_status(words, i+3)):
+            parent.pending.append(('OL032', pos))
         elif (parent.phase == 'exception' and word == 'WHEN'
               and words[i+1:i+6] == ['OTHERS', 'THEN', 'NULL', ';', 'END']):
             parent.pending.append(('OL015', pos))
