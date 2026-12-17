@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 MESSAGES = {
     'OL034': 'Review SELECT INTO cardinality. Confirm that NO_DATA_FOUND and TOO_MANY_ROWS are handled or intentionally propagated to the caller.',
     'OL033': 'Local cursor opened without a later visible CLOSE. Check its lifetime and any reopen within the same scope.',
-    'OL032': 'WHEN OTHERS supplies only a fixed status. Check how callers can identify the original error before changing the error contract.',
+    'OL032': 'WHEN OTHERS replaces the error with a fixed status. Check how callers can identify the original error before changing the error contract.',
     'OL014': 'Local variable has no visible references. Check the declaration and any initializer before removing it.',
-    'OL015': 'WHEN OTHERS contains only NULL. Check whether failures should be recorded or propagated.',
+    'OL015': 'WHEN OTHERS silently exits. Check whether the original failure should be recorded or propagated.',
     'OL016': 'COMMIT inside a loop. Review transaction boundaries, restart behavior and commit frequency.',
     'OL017': 'SQL statement inside a loop. Check the iteration count and whether a set-based or bulk operation preserves the required behavior.',
     'OL018': 'Literal zero divisor. Check the expression and define how a zero denominator should be handled.',
@@ -141,10 +141,16 @@ def record_handler(block, words, i, pos):
             return
         if words[j] == 'OTHERS':
             block.handled.update(CARDINALITY)
-            if words[j+1:j+5] == ['THEN', 'NULL', ';', 'END']:
-                block.pending.append(('OL015', pos))
-            elif words[j+1] == 'THEN' and fixed_status(words, j+2):
-                block.pending.append(('OL032', pos))
+            if words[j+1] == 'THEN':
+                start = j + 2
+                rollback = words[start:start+2] == ['ROLLBACK', ';']
+                if rollback:
+                    start += 2
+                if ((rollback and words[start] == 'END') or
+                        (words[start] in ('NULL', 'RETURN') and words[start+1:start+3] == [';', 'END'])):
+                    block.pending.append(('OL015', pos))
+                elif fixed_status(words, start):
+                    block.pending.append(('OL032', pos))
         elif words[j] in CARDINALITY:
             block.handled.add(words[j])
         if words[j+1] == 'THEN':

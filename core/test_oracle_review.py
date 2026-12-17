@@ -38,3 +38,19 @@ class OracleReview(unittest.TestCase):
         for suffix in ['x,y,z', 't a, t b, t c, t d order by a.id']:
             self.assertEqual([f.code for f in analyze('select * from '+suffix)], ['OL012'])
         self.assertFalse(analyze('select * from t a, table(f(1,2)) b, t c'))
+
+    def test_silent_exits(self):
+        template = 'begin null; exception when others then {} end;'
+        for body in ['return;', 'rollback;', 'rollback; null;', 'rollback; /* exit */ return;']:
+            self.assertEqual([f.code for f in analyze(template.format(body))], ['OL015'])
+        for body in ['rollback; raise;', 'raise_application_error(-20001, sqlerrm);',
+                     'log_error; return;', 'rollback to checkpoint1; raise;', 'null; raise;']:
+            self.assertNotIn('OL015', [f.code for f in analyze(template.format(body))])
+        for body in ['rollback; return -1;', 'rollback; rc := 0;']:
+            self.assertEqual([f.code for f in analyze(template.format(body))], ['OL032'])
+        self.assertFalse(analyze('begin null; exception when others then rollback; return;'))
+
+    def test_documented_example(self):
+        sql = (HERE / 'oracle_review.sql').read_text(encoding='utf-8')
+        self.assertEqual([f.code for f in analyze(sql, DATA)],
+                         ['OL010', 'OL010', 'OL025', 'OL012', 'OL015'])

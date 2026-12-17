@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OL015 recognizes silent RETURN and ROLLBACK exits. OL032 detects fixed results after ROLLBACK.
+
 - OL025 follows legacy (+) edges. OL012 covers longer unfiltered comma lists.
 
 - OL010 covers reversed numeric literals and direct text-to-number column comparisons.

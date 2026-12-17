@@ -11,3 +11,15 @@ WHERE b.author_id = a.author_id(+) AND b.book_id = c.book_id;
 
 -- OL012 reports the unfiltered product once.
 SELECT * FROM demo.books b, demo.authors a, demo.books c;
+
+-- OL015 flags a silent exit. The second block propagates the error.
+BEGIN
+  NULL;
+EXCEPTION WHEN OTHERS THEN RETURN;
+END;
+/
+BEGIN
+  NULL;
+EXCEPTION WHEN OTHERS THEN RAISE;
+END;
+/

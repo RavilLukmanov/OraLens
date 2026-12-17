@@ -82,6 +82,11 @@ OL025 counts a direct legacy (+) join as an edge. In the three-table
 example, adding the missing condition removes the finding. OL012 reports
 one unfiltered comma list even when it contains more than two sources.
 
+OL015 also flags a bare RETURN or ROLLBACK in a final WHEN OTHERS handler.
+A plain ROLLBACK before a fixed status triggers OL032. Verify the transaction
+and caller contract before changing a handler. With the sample schema, the
+full oracle_review.sql example should yield OL010 twice, OL025, OL012 and OL015.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.

@@ -131,7 +131,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL012 | Explicit CROSS JOIN or unfiltered comma list | [Cartesian examples](core/oracle_review.sql) |
 | OL013 | DISTINCT on an ungrouped aggregate | [Performance review](core/performance.sql) |
 | OL014 | Is the local variable referenced? | [PL/SQL](core/plsql_review.sql) |
-| OL015 | Does WHEN OTHERS silently discard errors? | [PL/SQL](core/plsql_review.sql) |
+| OL015 | Does WHEN OTHERS silently exit with NULL, RETURN or ROLLBACK? | [Exception examples](core/oracle_review.sql) |
 | OL016 | Is a commit inside a loop intentional? | [PL/SQL](core/plsql_review.sql) |
 | OL017 | Does a SQL statement need to run in every iteration? | [Routine](core/plsql_loop.sql) |
 | OL018 | Is the divisor a literal zero? | [Routine](core/plsql_loop.sql) |
