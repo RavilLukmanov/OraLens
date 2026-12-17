@@ -30,12 +30,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@8b0102c9ef8a1c854501f6a0a2538e24ddbaec1aa481a78ebb3116a4dcadc986
+      - uses: user/OraLens@0606c4438ad1a8e77ff2e3e0f0defada37f620dbb46fcd6ad31194a0148f2bc7
         with:
           fail-on-findings: 'false'
 ```
 
-Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. 29 checks run without a schema, including OL029–OL031.
+Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. 29 checks run without a schema, including OL032–OL034.
 
 With a full checkout, the action compares the pull request head to the merge base with the target branch. It reviews each changed SQL file in full. Pre-existing issues in that file can be reported. Deleted paths, submodules, symlinks, untracked files and local edits are excluded. Outside pull requests, omit the base to scan all tracked SQL files in HEAD.
 
@@ -50,6 +50,8 @@ SELECT title FROM books WHERE author_id = NULL;
 Expect OL005 in the job log and one finding in the job summary. Replace `= NULL` with `IS NULL` and push again. Expect zero findings for this file. GitHub may show annotations directly on changed lines. Review the Actions job for the full count.
 
 To verify OL026, use [dml_scope.sql](core/dml_scope.sql) as the only changed SQL file in a review-only test repository. Never execute it or include it in a deployment. Expect four OL026 annotations at lines 2, 3, 10 and 11. The messages omit SQL text. The action reads committed files only.
+
+For PL/SQL review, change only [handler_status.sql](core/handler_status.sql), [cursor_scope.sql](core/cursor_scope.sql) and [select_scope.sql](core/select_scope.sql). Expect OL032, OL033 and OL034 respectively on line 2. No sample catalog is required.
 
 For SELECT review, change only [tagged_union.sql](core/tagged_union.sql), [scalar_review.sql](core/scalar_review.sql) and [grouped_distinct.sql](core/grouped_distinct.sql). Each file should produce a single annotation on line 2 for OL029, OL030 and OL031 respectively.
 
