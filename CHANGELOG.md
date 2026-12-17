@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL029 for [duplicate removal across tagged branches](core/tagged_union.sql) with ten paired regression cases.
+
 - Added automated checks for README examples, rule counts, catalog requirements and local documentation links.
 
 - Added OL028 for [nullable aggregate in not in](core/aggregate_not_in.sql) with ten paired regression cases.

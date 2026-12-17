@@ -120,6 +120,14 @@ class ReviewCI(unittest.TestCase):
         self.assertEqual(log.count('OL028'), 1)
         self.assertNotIn('demo.books', log)
 
+    def test_tagged_union_annotation(self):
+        source = (SCRIPT.parents[1] / 'core' / 'tagged_union.sql').read_text(encoding='utf-8')
+        (self.root / 'sample.sql').write_text(source)
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        self.assertEqual(log.count('OL029'), 1)
+        self.assertNotIn('demo.books', log)
+
     def test_constraint_annotations(self):
         sql = 'select 1 from t where private_id=1 and private_id=2 and y>2 and y>1 and z not in (1,null)'
         (self.root / 'sample.sql').write_text(sql)

@@ -86,7 +86,23 @@ DIVISOR = re.compile(
     r'(?!\s*(?:OVER|KEEP)\b)', FLAGS)
 GUARD = re.compile(r'\b(?:CASE|HAVING)\b', FLAGS)
 
+TAGGED = re.compile(
+    rf'\s*SELECT\s+DISTINCT\s+([0-9]{{1,15}})(?:\s+(?:AS\s+)?{IDENT})?'
+    rf'\s*,\s*{COLUMN}\s+FROM\s+{PLAIN}\s*', FLAGS)
+UNION = re.compile(r'(?<![\w$#.:])UNION(?![\w$#])', FLAGS)
+
+
+def tagged_union(sql):
+    op = UNION.search(sql)
+    if op and not UNION.search(sql, op.end()):
+        left = TAGGED.fullmatch(sql, 0, op.start())
+        right = TAGGED.fullmatch(sql, op.end())
+        if left and right and int(left[1]) != int(right[1]):
+            return op.start()
+
+
 MESSAGES = {
+    'OL029': 'Distinct branches have different numeric tags. Check output types and the plan before considering UNION ALL. Keep duplicate removal within each branch.',
     'OL028': 'An ungrouped aggregate may return a single NULL on empty or all-null input. Check how NOT IN should handle that result.',
     'OL027': 'Possible zero aggregate divisor. Check empty inputs and zero totals. Consider NULLIF only if a NULL result is appropriate.',
     'OL025': 'Disconnected FROM sources. Filters leave separate groups of tables. Check for a missing join condition or confirm that every combination is intended.',
@@ -141,6 +157,9 @@ def hints(source, catalog):
         owners.setdefault(table, set()).add(owner)
     for statement in re.finditer(r'[^;]+', source.masked):
         sql = statement[0]
+        tag = tagged_union(sql)
+        if tag is not None:
+            yield 'OL029', statement.start() + tag
         for pos in aggregate_not_in(sql):
             yield 'OL028', statement.start() + pos
         start = SELECT.match(sql)

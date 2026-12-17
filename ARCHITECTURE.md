@@ -65,3 +65,7 @@ For constant filters the rule uses an iterative pass over the boolean tree. Leav
 OL027 scans masked projection text in flat SELECT statements. It flags direct SUM, AVG and COUNT divisors for review and leaves literal zero to OL018. No table data is accessed.
 
 OL028 resolves the subquery and aggregate argument groups through the partial SELECT tree. It limits detection to one direct aggregate on a simple source. A statement containing set operators is skipped. OL028 does not infer a column's nullability from the catalog.
+
+## SELECT review
+
+OL029 matches two complete, flat DISTINCT branches with different leading decimal integer tags and one direct column each. It compares numeric values so 01 and 1 are treated as the same tag.

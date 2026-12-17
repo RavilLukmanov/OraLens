@@ -177,8 +177,15 @@ def aggregate_nulls():
             yield 28, base + ')', base + ' having count(b.id)>0)'
 
 
+def tagged_union():
+    for tag in range(1, 11):
+        first = f'select distinct {tag} as src, item_id from items'
+        second = f'select distinct {tag+1} as src, item_id from archive'
+        yield 29, first + ' union ' + second, first + ' union all ' + second
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

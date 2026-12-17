@@ -182,3 +182,7 @@ Open [aggregate_division.sql](core/aggregate_division.sql) and select **Analyze 
 ## Review NOT IN aggregates
 
 Open [aggregate_not_in.sql](core/aggregate_not_in.sql). Select **Analyze SQL**. Expect OL028 at 2:52 even without a schema. The HAVING clause on line 3 suppresses the aggregate row when no non-null author IDs qualify.
+
+## Compare tagged UNION branches
+
+Open [tagged_union.sql](core/tagged_union.sql) and analyze it. OL029 marks line 2. Change the second numeric tag to 1 in the first query. The two inputs can now overlap, so the review disappears.
