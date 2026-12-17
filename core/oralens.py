@@ -198,7 +198,7 @@ COLUMN_MESSAGES = {
 }
 
 
-def analyze_source(source, catalog=None, references=None):
+def analyze_source(source, catalog=None, references=None, outputs=None):
     findings = []
     statement_end = -1
     for condition in logic_tree.conditions(source.masked):
@@ -235,7 +235,7 @@ def analyze_source(source, catalog=None, references=None):
             from .aliases import column_sources
         else:
             from aliases import column_sources
-        for ref in column_sources(source, catalog):
+        for ref in column_sources(source, catalog, outputs):
             code = ref.pop('issue')
             if references is not None and len(references) < 501:
                 references.append(ref)

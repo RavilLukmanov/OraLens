@@ -153,4 +153,7 @@ async function run(sql){
  await w.completeSQL();$('#editorChoices button').click()
  assert.equal($('#sql').value,'select b.TITLE from demo.books b')
  console.log('Alias completion passed')
+ await run('select upper(title) as caption from demo.books')
+ assert.match($('#summary').textContent,/CAPTION ← DEMO.BOOKS.TITLE/)
+ console.log('Projected column lineage passed')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close())

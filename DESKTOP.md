@@ -147,6 +147,14 @@ Import accepts a JSON array of objects with name and sql strings, up to 4 MB,
 50 personal templates total, 60 characters per name and 10,000 per body.
 A duplicate name or invalid entry rejects the whole import.
 
+## Column lineage
+
+Load a schema and choose Analyze SQL → Column lineage. Each supported SELECT
+block contributes its outputs, including nested queries. Click to locate a field.
+Direct columns, arithmetic on columns and simple UPPER, LOWER and TRIM inputs
+are supported. Use AS to name expressions. Other expressions and wildcards
+may appear as unresolved. Results are limited to 500 fields.
+
 ## Complete
 
 Load the sample schema, type DEMO.BOOKS.TI and press Ctrl+Space or Complete.

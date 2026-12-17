@@ -150,7 +150,7 @@ def trace_sources(tree, tables, catalog):
             outputs[key] = result
 
 
-def column_sources(source, catalog):
+def column_sources(source, catalog, outputs=None):
     owners = {}
     for owner, table, _ in catalog:
         owners.setdefault(table, set()).add(owner)
@@ -167,6 +167,8 @@ def column_sources(source, catalog):
                 continue
             scope = bindings(node.tokens, node.select.from_index, tables)
             scopes[-1] = (scope, parent)
+            if outputs is not None and len(outputs) < 501:
+                project_outputs(source, statement.start(), node, tree, scope, catalog, outputs)
             # trace_sources publishes a map only after resolving every output.
             # Missing or ambiguous bindings must still suppress validation.
             complete = bool(scope) and all(scope.values()) and not node.select.implicit_join
@@ -233,3 +235,72 @@ def complete_alias(source, catalog, dot):
                     return sorted(c for o, t, c in catalog if (o, t) == target)
                 return []
     return []
+
+
+def project_outputs(source, base, node, tree, scope, catalog, outputs):
+    """Describe each projection without changing direct-reference lint rules."""
+    block, select = node.tokens, node.select
+    direct = {c.offset: c for c in select.columns}
+    begin = select.start + 1
+    if block[begin][0] in ('ALL', 'DISTINCT', 'UNIQUE'):
+        begin += 1
+    ordinal = 0
+    for end in range(begin, select.from_index + 1):
+        if len(outputs) >= 501:
+            return
+        if end != select.from_index and block[end][0] != ',':
+            continue
+        item = block[begin:end]
+        begin = end + 1
+        ordinal += 1
+        if not item:
+            continue
+        offset = item[0][1]
+        ref = direct.get(offset)
+        name = ref.label if ref else '#' + str(ordinal)
+        if len(item) >= 3 and item[-2][0] == 'AS' and NAME.fullmatch(item[-1][0]):
+            name = item[-1][0]
+            item = item[:-2]
+        if ref:
+            item = item[:3 if ref.qualifier else 1]
+        inputs = expression_inputs(item, tree, scope, catalog) if not select.implicit_join else []
+        line, column = source.location(base + offset)
+        outputs.append(dict(line=line, column=column, output=name, inputs=inputs,
+                            kind='direct' if inputs and ref else 'derived' if inputs else 'unresolved'))
+
+
+def expression_inputs(tokens, tree, scope, catalog):
+    """Only accept column operands, basic arithmetic and simple case conversions."""
+    if not scope or not all(scope.values()):
+        return []
+    found = []
+    i = 0
+    while i < len(tokens):
+        word, pos = tokens[i]
+        if i and word in ('+', '-', '*', '/'):
+            i += 1
+            if i == len(tokens):
+                return []
+            word, pos = tokens[i]
+        elif i:
+            return []
+        if word in ('UPPER', 'LOWER', 'TRIM') and i+1 < len(tokens) and tokens[i+1][0] == '()':
+            inner = tree.groups[tree.openings[tokens[i+1][1]]].tokens
+            if len(inner) not in (1, 3) or any(t[0] == '()' for t in inner):
+                return []
+            hits = expression_inputs(inner, tree, scope, catalog)
+            i += 2
+        else:
+            targets = scope.values()
+            if i+2 < len(tokens) and tokens[i+1][0] == '.':
+                targets = [scope.get(word)]
+                i += 2
+                word = tokens[i][0]
+            if not NAME.fullmatch(word) or word in SPECIAL:
+                return []
+            hits = origins(targets, word, catalog)
+            i += 1
+        if len(hits) != 1:
+            return []
+        found.extend(hits)
+    return list(dict.fromkeys(found))

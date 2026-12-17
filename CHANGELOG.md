@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Column lineage maps SELECT outputs to catalog columns and identifies unresolved expressions.
+
 - Complete now resolves local SELECT aliases and direct derived columns.
 
 - Bookmarks marks lines separately in each open SQL tab.

@@ -125,8 +125,10 @@ def review(data):
     if data.get('action') == 'complete':
         return dict(names=complete_alias(source, catalog or {}, int(data['dot'])))
     refs = []
-    findings = analyze_source(source, catalog, refs)
+    outputs = []
+    findings = analyze_source(source, catalog, refs, outputs)
     return dict(sources=sorted(refs[:500], key=lambda r: (r['line'], r['column'])),
+                lineage=outputs[:500], lineage_truncated=len(outputs) > 500,
                 sources_truncated=len(refs) > 500,
                 columns=len(catalog or {}), overview=overview(data['sql'], source),
                 rules=list(RULES if catalog else BASIC_RULES),

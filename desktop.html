@@ -1083,6 +1083,16 @@ function show(data){
  for(const [code,name] of Object.entries(names))details.append(el('div',(data.rules.includes(code)?'✓ ':'– ')+code+'  '+name))
  summary.append(details)
  if(data.columns){
+  const lineage=el('details',''),outputs=data.lineage||[]
+  lineage.append(el('summary','Column lineage · '+outputs.length+(data.lineage_truncated?'+':'')))
+  lineage.append(el('p','Includes nested SELECTs. Unresolved means ambiguous or unsupported.','note'))
+  for(const field of outputs){
+   const button=el('button','L'+field.line+' · '+field.output+' ← '+(field.inputs.join(', ')||'Unresolved')+' · '+field.kind)
+   button.style.cssText='display:block;white-space:normal;text-align:left;overflow-wrap:anywhere'
+   button.onclick=()=>jump(field.line,field.column)
+   lineage.append(button)
+  }
+  summary.append(lineage)
   const panel=el('details',''),refs=data.sources||[]
   panel.append(el('summary','Column sources · '+refs.length+(data.sources_truncated?'+':'')))
   panel.append(el('p','Direct columns include supported CTEs and inline views. Click a reference to locate it.','note'))

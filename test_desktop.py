@@ -389,3 +389,15 @@ class InsightsTests(unittest.TestCase):
             names = review(dict(action='complete', sample=True, sql=sql, dot=sql.index('.')))['names']
             self.assertIn(expected, names)
             self.assertNotIn('NAME' if expected == 'TITLE' else 'TITLE', names)
+
+    def test_output_lineage(self):
+        from desktop import review
+        sql = ('select upper(b.title) as caption, b.book_id+b.author_id as total, '
+               'b.title label, count(*) as n from books b')
+        rows = review(dict(sample=True, sql=sql))['lineage']
+        self.assertEqual([r['output'] for r in rows], ['CAPTION', 'TOTAL', 'LABEL', 'N'])
+        self.assertEqual(rows[0]['inputs'], ['DEMO.BOOKS.TITLE'])
+        self.assertEqual(rows[1]['inputs'], ['DEMO.BOOKS.BOOK_ID', 'DEMO.BOOKS.AUTHOR_ID'])
+        self.assertEqual([r['kind'] for r in rows], ['derived', 'derived', 'direct', 'unresolved'])
+        rows = review(dict(sample=True, sql='select author_id from authors a join books b on 1=1'))['lineage']
+        self.assertEqual(rows[0]['inputs'], [])
