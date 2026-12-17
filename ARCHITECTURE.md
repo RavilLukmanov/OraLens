@@ -91,3 +91,9 @@ function, argument tokens and any supported scalar aggregate query tokens.
 Output aliases are excluded. The scan records subsequent matches and does
 not infer optimizer behavior. OL017 distinguishes an inline cursor query
 opened within a surrounding loop from a cursor header outside that loop.
+
+## Dynamic SQL
+
+The extractor recognizes EXECUTE IMMEDIATE and OPEN cursor FOR operands in
+masked PL/SQL. It decodes ordinary, national and alternative Oracle literals
+with a character offset map. Bind and INTO clauses stay outside the SQL text.
