@@ -28,8 +28,9 @@ the arrow keys. Catalog selection applies to all tabs and invalidates reports.
 The review pane shows the detected object type and keyword counts, not a
 parse tree. Rule coverage describes which rules ran, not how much code they
 understood. No PL/SQL compilation or dynamic SQL evaluation is performed.
-Export JSON includes findings, locations, counts and rule codes. It omits
-SQL source but may contain schema and column names. Review before sharing.
+Export JSON includes findings, locations, counts, structural complexity and rule codes.
+It omits SQL source, column sources and output lineage. Finding messages may
+still contain schema and column names. Review before sharing.
 
 ## Execution Plans
 

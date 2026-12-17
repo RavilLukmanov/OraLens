@@ -371,7 +371,8 @@ $('save').onclick=()=>{
  download(active.name,(bom?'\uFEFF':'')+copy)
 }
 $('export').onclick=()=>{if(active.report){
- const {sources,sources_truncated,...report}=active.report
+ const {columns,overview,rules,findings,complexity}=active.report
+ const report={columns,overview,rules,findings,complexity}
  download('oralens-report.json',JSON.stringify(report,null,2))
 }}
 // Only static labels, rule IDs and numeric positions enter the offline document.

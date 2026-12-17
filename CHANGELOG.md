@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- JSON exports use an explicit field list and exclude output lineage.
+
 - SQL complexity breaks down structural scores by SELECT statement.
 
 - Column lineage maps SELECT outputs to catalog columns and identifies unresolved expressions.
