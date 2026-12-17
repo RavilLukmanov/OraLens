@@ -159,6 +159,9 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #searchPanel:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--soft);max-height:30vh;overflow:auto}
 #snippets{width:min(680px,95vw);padding:18px}#snippets .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}#snippetMessage{color:var(--amber)}
 #editorList{width:min(540px,94vw);padding:16px}#editorTitle{margin:0 0 12px}#editorFilter{width:70%}#editorChoices{overflow:auto;max-height:52vh}#editorChoices button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}#choiceStatus{margin:8px 0;color:var(--muted)}
+#dynamicDialog .dynamicBody{padding:0 16px 16px}
+#dynamicContent{position:static;inset:auto;pointer-events:auto;user-select:text;max-height:48vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:var(--soft);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:13px/1.6 Menlo,monospace}
+#dynamicContent mark{background:#ffdf89;color:#442600;border-radius:3px}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
@@ -273,6 +276,11 @@ WHERE author_id = NULL;</textarea></div>
 </div>
 <div id="patch"></div>
 <div class="controls"><small>Line comparison · Includes spaces and comments · Click a live line to open it</small><button class="push" id="swapDiff">Swap sides</button></div>
+</dialog>
+<dialog id="dynamicDialog" aria-labelledby="dynamicTitle">
+<div class="row"><h2 id="dynamicTitle">Dynamic SQL</h2><button class="push" id="dynamicClose">Close</button></div>
+<div class="dynamicBody"><p class="note" role="status" id="dynamicNote"></p>
+<pre id="dynamicContent" tabindex="0" aria-label="Recovered SQL"></pre></div>
 </dialog>
 <dialog id="editorList" aria-labelledby="editorTitle">
 <h2 id="editorTitle"></h2><input id="editorFilter" placeholder="Filter results" aria-label="Filter results">
@@ -1097,11 +1105,17 @@ function show(data){
   panel.open=reviewed!==data.dynamic.length
   panel.append(el('summary','Dynamic SQL · '+reviewed+' of '+data.dynamic.length+' reviewed'+(data.dynamic_truncated?' (first 100 sites)':'')))
   panel.append(el('p','Unresolved means the complete text could not be recovered. Unsupported statements are skipped. Select a call to locate it.','note'))
-  for(const s of data.dynamic){
+  for(const [index,s] of data.dynamic.entries()){
    const b=el('button','L'+s.line+' · '+s.kind+' · '+s.status+(s.status==='Reviewed'?' · Findings '+s.findings:''))
    b.style.cssText='display:block;white-space:normal;text-align:left'
    b.onclick=()=>jump(s.line,s.column)
    panel.append(b)
+   if(s.previewable){
+    const preview=el('button','Preview SQL')
+    preview.title='Inspect recovered text locally'
+    preview.onclick=()=>previewDynamic(index,s)
+    panel.append(preview)
+   }
   }
   summary.append(panel)
  }
@@ -1470,6 +1484,37 @@ q.addEventListener('keydown',e=>{
  const line=currentLine()
  jump(1+(sorted.find(n=>e.shiftKey?n<line:n>line)??sorted[0]),1)
 })
+const dynamicDialog=$('dynamicDialog'),dynamicContent=$('dynamicContent')
+let dynamicRequest=0
+function clearDynamic(){
+ dynamicRequest++
+ dynamicContent.replaceChildren()
+ $('dynamicNote').textContent=''
+}
+dynamicDialog.onclose=clearDynamic
+$('dynamicClose').onclick=()=>{clearDynamic();dynamicDialog.close()}
+function paintTemplate(parts){
+ dynamicContent.replaceChildren()
+ for(const part of parts){
+  if(part.parameter)dynamicContent.append(el('mark','{{'+part.parameter+'}}'))
+  else dynamicContent.append(part.text)
+ }
+}
+async function previewDynamic(index,site){
+ clearDynamic()
+ const id=dynamicRequest,doc=active,sql=q.value
+ $('dynamicTitle').textContent='Dynamic SQL · '+site.kind+' · L'+site.line
+ $('dynamicNote').textContent='Loading…'
+ dynamicDialog.showModal()
+ try{
+  const result=await localPost(JSON.stringify({action:'dynamic_preview',index,sql}))
+  const data=await result.json()
+  if(id!==dynamicRequest||!dynamicDialog.open||doc!==active||sql!==q.value)return
+  if(data.error)throw Error(data.error)
+  paintTemplate(data.parts)
+  $('dynamicNote').textContent=site.status==='Partial'?'Highlighted names require runtime values. This template has not been reviewed.':'Recovered text · No SQL execution'
+ }catch(e){if(id===dynamicRequest)$('dynamicNote').textContent=e.message}
+}
 $('run').onclick=run
 q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
 addDoc('Example.sql',q.value);run()

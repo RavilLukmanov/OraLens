@@ -15,6 +15,7 @@ from core.aliases import complete_alias, declarations
 from core.logic_tree import conditions
 from core.query_tree import parse_statement
 from core.dependencies import dependencies
+from core.dynamic_sql import preview as dynamic_preview
 from core.plans import plans
 from core.formatter import format_script
 from core.metadata import load_metadata
@@ -171,6 +172,8 @@ def review(data):
     if data.get('action') == 'dependencies':
         return dict(dependencies(data['sql']), example=(ROOT / 'core/dependencies.sql').read_text(encoding='utf-8'))
     source = Source(data['sql'])
+    if data.get('action') == 'dynamic_preview':
+        return dynamic_preview(source, data.get('index'))
     if data.get('action') == 'complete':
         return dict(names=complete_alias(source, catalog or {}, int(data['dot'])))
     refs = []

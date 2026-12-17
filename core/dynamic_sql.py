@@ -171,3 +171,24 @@ def review_sites(source, catalog, analyze_inner, reports):
             line, column = source.location(site.offset)
             reports.append(dict(kind=site.kind, line=line, column=column, status=status, findings=count,
                                 previewable=value is not None))
+
+
+def preview(source, index):
+    """Return one requested template, separate from the exportable report."""
+    if type(index) is not int or not 0 <= index < 100:
+        raise ValueError('Invalid call index.')
+    for i, site in enumerate(sites(source)):
+        if i != index:
+            continue
+        value = site.value
+        if value is None:
+            break
+        parts = []
+        last = 0
+        for start, end, name in value.slots:
+            parts.append(dict(text=value.text[last:start]))
+            parts.append(dict(parameter=name))
+            last = end
+        parts.append(dict(text=value.text[last:]))
+        return dict(parts=parts)
+    raise ValueError('No preview available for this call.')

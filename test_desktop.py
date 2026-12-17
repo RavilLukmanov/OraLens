@@ -299,6 +299,19 @@ class ColumnSourceTests(unittest.TestCase):
             rows = review(dict(sql=sql, sample=sample))['findings']
             self.assertEqual([(r['code'], r['line']) for r in rows], [('OL033', 2)])
 
+    def test_dynamic_preview(self):
+        from desktop import review
+        sql = "begin open c for 'select :v from dual where id='||arg using 1; end;"
+        report = review(dict(sql=sql))
+        self.assertEqual(report['dynamic'][0]['status'], 'Partial')
+        self.assertNotIn('select :v', json.dumps(report))
+        data = review(dict(action='dynamic_preview', index=0, sql=sql))
+        self.assertEqual(data['parts'][1], {'parameter':'ARG'})
+        self.assertIn(':v', data['parts'][0]['text'])
+        for index in (-1, 1, True, 100):
+            with self.assertRaises(ValueError):
+                review(dict(action='dynamic_preview', index=index, sql=sql))
+
     def test_dynamic_review(self):
         from desktop import review
         sql = (ROOT / 'core/dynamic_review.sql').read_text(encoding='utf-8')

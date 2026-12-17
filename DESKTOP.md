@@ -108,6 +108,10 @@ lists up to 100 recognized calls. The findings list can include additional sites
 Reconstructed SQL is not included in the exported report. Review messages
 for identifiers before sharing.
 
+Select Preview SQL under a recognized call to see its text locally.
+Partial templates highlight unknown simple operands. Bind placeholders
+inside SQL remain unchanged. Closing the dialog clears its preview.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.
