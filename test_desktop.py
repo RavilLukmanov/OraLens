@@ -240,7 +240,7 @@ class ColumnSourceTests(unittest.TestCase):
         sql = (ROOT / 'core/dml_scope.sql').read_text(encoding='utf-8')
         for sample in (False, True):
             rows = review(dict(sql=sql, sample=sample))['findings']
-            self.assertEqual([(r['code'], r['line']) for r in rows], [('OL026', 2), ('OL026', 3)])
+            self.assertEqual([(r['code'], r['line']) for r in rows], [('OL026', 2), ('OL026', 3), ('OL026', 10), ('OL026', 11)])
 
     def test_constraints(self):
         from desktop import review

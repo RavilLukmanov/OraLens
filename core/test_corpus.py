@@ -19,11 +19,11 @@ class Corpus(unittest.TestCase):
     def test_inventory(self):
         rows = list(cases())
         self.assertEqual({code for _, _, expected in rows for code in expected}, set(RULES))
-        self.assertEqual(len(set(key for key, _, _ in rows)), 540)
-        self.assertEqual(len(set(sql for _, sql, _ in rows)), 540)
+        self.assertEqual(len(set(key for key, _, _ in rows)), 560)
+        self.assertEqual(len(set(sql for _, sql, _ in rows)), 560)
         self.assertEqual(Counter(key.split('-')[0] for key, _, _ in rows),
                          dict(joins=50, nulls=50, dates=50, logic=50,
-                              subqueries=50, analytics=50, procedural=100, constraints=60, grouped_joins=40, disconnected=20, dml_scope=20))
+                              subqueries=50, analytics=50, procedural=100, constraints=60, grouped_joins=40, disconnected=20, dml_scope=20, dml_constants=20))
 
     def test_incomplete_derived_sources(self):
         catalog = load_metadata(Path(__file__).with_name('columns.csv'))

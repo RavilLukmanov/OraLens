@@ -156,8 +156,15 @@ def dml_scope():
             yield 26, stmt, stmt + ' where id=:id'
 
 
+def dml_constants():
+    for clause in ('1=1', '3>2', '1<>0', 'id=:id or 2>=1', '(-1)<0 and 4<=5'):
+        for stmt in ('delete from books', 'update books set title=:title'):
+            hit = stmt + ' where ' + clause
+            yield 26, hit, stmt + ' where (' + clause + ') and book_id=:key'
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

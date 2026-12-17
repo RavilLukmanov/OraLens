@@ -98,10 +98,10 @@ class ReviewCI(unittest.TestCase):
         self.assertNotIn('private_a', log)
 
     def test_dml_annotation(self):
-        (self.root / 'sample.sql').write_text('delete from private_table')
+        (self.root / 'sample.sql').write_text('delete from private_table; update private_table set x=2 where 1=1')
         self.commit()
         log = self.check_run(1, ORALENS_STRICT='true')
-        self.assertIn('OL026', log)
+        self.assertEqual(log.count('OL026'), 2)
         self.assertNotIn('private_table', log)
 
     def test_constraint_annotations(self):

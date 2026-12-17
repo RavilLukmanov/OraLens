@@ -257,3 +257,5 @@ The check accepts simple AND-separated comparisons, literal and bind filters, an
 Review [dml_scope.sql](dml_scope.sql) using `python3 core/oralens.py core/dml_scope.sql`. Never execute the sample against a database. Lines 2 and 3 lack a WHERE clause. A filter inside a scalar subquery does not restrict the outer target. Verify which rows should change before running DML.
 
 Supported targets are standalone UPDATE and DELETE statements on ordinary unquoted tables with optional schema and alias. The rule skips MERGE, procedural units, dynamic SQL and inline view targets. Separate PL/SQL units with a slash on its own line. No warning does not guarantee a safe row count.
+
+OL026 also flags filters proved true by direct comparisons of signed integers with up to 15 digits. AND requires both sides to be proved true. OR requires one. Lines 10 and 11 in the example trigger the rule. Lines 14 and 15 stay quiet. In particular, `WHERE 1=1 AND book_id=:id` still limits the update. A self-comparison such as `book_id=book_id` can exclude NULLs. Subqueries, CASE, comma lists and more complex expressions can prevent a proof.

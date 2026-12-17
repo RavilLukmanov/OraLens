@@ -173,4 +173,4 @@ Open [disconnected.sql](core/disconnected.sql) and choose **Analyze SQL**. Click
 
 ## Check data changes
 
-Open [dml_scope.sql](core/dml_scope.sql) in OraLens only. Choose **Analyze SQL**. OL026 highlights the unrestricted UPDATE and DELETE on lines 2 and 3. Compare them with the filtered statements below. Never run this sample against a database.
+Open [dml_scope.sql](core/dml_scope.sql) in OraLens only. Choose **Analyze SQL**. OL026 highlights the unrestricted UPDATE and DELETE on lines 2 and 3. Lines 10 and 11 also trigger OL026 because their filters always hold. Compare them with lines 14 and 15, which still restrict the target. Never run this sample against a database.

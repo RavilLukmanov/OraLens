@@ -10,7 +10,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_examples(self):
         sql = Path(__file__).with_name('dml_scope.sql').read_text(encoding='utf-8')
-        self.assertEqual(self.hits(sql), [(2, 1), (3, 1)])
+        self.assertEqual(self.hits(sql), [(2, 1), (3, 1), (10, 1), (11, 1)])
 
     def test_scope(self):
         for sql in ('delete t', 'delete from demo.t a returning id into :id',
@@ -27,3 +27,23 @@ class ScopeTests(unittest.TestCase):
 
     def test_script(self):
         self.assertEqual(self.hits('begin null; delete t; end;\n/\n  delete t;'), [(3, 3)])
+
+    def test_constant_truth(self):
+        for clause in ('1=1', '(-2) < 0', '1<>2', '1!=2', '3>=3', '2<=3',
+                       '1=1 or id=:p', '(id=1 or 1=1) and 2 > 1',
+                       'id=:p and flag=2 or 1=1', '1 /* filter */ = 1'):
+            for verb in ('update t set x=1', 'delete from t'):
+                self.assertEqual(self.hits(verb + ' where ' + clause), [(1, 1)], clause)
+
+    def test_restricted_or_unknown(self):
+        for clause in ('1=0', '1=1 and id=:p', 'id=id', ':p=:p', 'null=null',
+                       '1=1 and (id=2 or id=3)', 'id=1 or 1=1 and flag=:v',
+                       '1=1 and exists (select 1 from t)', 'not (1=1)',
+                       '1=1 and x between 1 and 2', '1=1 and rownum <= 1',
+                       "x='1=1'", '1=1 and case when 1=1 then x end = 2',
+                       '1=1 and id in (1,2)', '1=1 and x is null'):
+            self.assertFalse(self.hits('delete from t where ' + clause), clause)
+
+    def test_depth(self):
+        self.assertEqual(self.hits('delete from t where ' + '(' * 1500 + '1=1' + ')' * 1500),
+                         [(1, 1)])

@@ -140,7 +140,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL023 | Is a condition repeated or implied by another? | [Conditions](core/constraints.sql) |
 | OL024 | Does a scalar NOT IN list contain NULL? | [Conditions](core/constraints.sql) |
 | OL025 | Are comma-separated sources disconnected despite WHERE filters? | [Missing join](core/disconnected.sql) |
-| OL026 | Does UPDATE or DELETE lack an outer WHERE? | [DML scope](core/dml_scope.sql) |
+| OL026 | Does UPDATE or DELETE omit WHERE or use an always-true filter? | [DML scope](core/dml_scope.sql) |
 
 ## Use the command line
 
@@ -164,7 +164,7 @@ Twenty-one rules work from SQL alone. OL002, OL006–OL008 and OL010 need column
 
 ## Run the tests
 
-Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 270 pairs covering all 26 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 280 pairs covering all 26 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
 
 There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases, 60 constraint cases and 40 grouped outer join cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 

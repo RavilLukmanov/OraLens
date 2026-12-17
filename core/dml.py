@@ -1,9 +1,12 @@
 """Review standalone DML without executing it or exposing SQL in messages."""
+import operator
 import re
 
 if __package__:
+    from . import logic_tree, constraints
     from .oracle_lexer import MASKED
 else:
+    import logic_tree, constraints
     from oracle_lexer import MASKED
 
 MESSAGES = {
@@ -51,6 +54,50 @@ def target(words):
     return (words[i:i+1] == ['SET'] and '=' in words[i+2:-1])
 
 
+COMPARE = {'=': operator.eq, '!=': operator.ne, '<>': operator.ne,
+           '<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge}
+
+
+def integer(node):
+    tokens = constraints.parts(node)
+    if len(tokens) > 2 or any(t.children or len(t.kind) > 15 for t in tokens):
+        return None
+    text = ''.join(t.kind for t in tokens)
+    if re.fullmatch(r'[+-]?[0-9]{1,15}', text):
+        return int(text)
+    return None
+
+
+def always_true(clause):
+    """Prove TRUE only. Unknown leaves cannot prove a conjunction."""
+    # Do not let a partial tree ending at a clause boundary prove the whole filter.
+    for token in MASKED.finditer(clause):
+        word = token[0].upper()
+        if word in logic_tree.STOP or word in logic_tree.START or word in ('CASE', 'WHEN', ','):
+            return False
+    condition = next(logic_tree.conditions('WHERE ' + clause), None)
+    if not condition:
+        return False
+    pending = [(condition.root, False)]
+    values = []
+    while pending:
+        node, visited = pending.pop()
+        node = constraints.unwrap(node)
+        if node.kind in ('AND', 'OR') and len(node.children) == 2:
+            if not visited:
+                pending.append((node, True))
+                pending.extend((child, False) for child in node.children)
+                continue
+            left, right = values.pop(), values.pop()
+            values.append((left and right) if node.kind == 'AND' else (left or right))
+        elif node.kind in COMPARE and len(node.children) == 2:
+            a, b = map(integer, node.children)
+            values.append(a is not None and b is not None and COMPARE[node.kind](a, b))
+        else:
+            values.append(False)
+    return values == [True]
+
+
 def hints(source):
     masked = source.masked
     if not re.search(r'\b(?:UPDATE|DELETE)\b', masked, re.I):
@@ -74,6 +121,10 @@ def hints(source):
             words = [word for word, _ in tokens]
             stop = next((i for i, w in enumerate(words)
                          if w in ('RETURNING', 'RETURN') or words[i:i+2] == ['LOG', 'ERRORS']), len(words))
-            if 'WHERE' not in words[:stop] and target(words[:stop]):
+            where = words.index('WHERE') if 'WHERE' in words[:stop] else stop
+            if not target(words[:where]):
+                continue
+            limit = tokens[stop][1] if stop < len(tokens) else len(stmt[0])
+            if where == stop or always_true(stmt[0][tokens[where][1] + 5:limit]):
                 yield 'OL026', stmt.start() + tokens[0][1]
         start = end + 1

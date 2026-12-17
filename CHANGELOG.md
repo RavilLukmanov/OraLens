@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended OL026 to true integer comparisons and grouped AND/OR filters. Added ten paired cases covering constant filters and restrictive controls.
+
 - Added OL026 for standalone UPDATE and DELETE without an outer WHERE. See [DML scope](core/dml_scope.sql).
 
 - Added OL025 for disconnected comma-separated sources with simple WHERE filters. Added ten paired cases and a [runnable example](core/disconnected.sql).
