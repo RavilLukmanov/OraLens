@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Complete suggests tables and columns from the loaded schema.
+
 - Snippets inserts Oracle examples or personal templates and supports local JSON import and export.
 
 - Find and replace supports literal text and regular expressions in the active tab.

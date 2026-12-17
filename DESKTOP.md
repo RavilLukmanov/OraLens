@@ -147,6 +147,13 @@ Import accepts a JSON array of objects with name and sql strings, up to 4 MB,
 50 personal templates total, 60 characters per name and 10,000 per body.
 A duplicate name or invalid entry rejects the whole import.
 
+## Complete
+
+Load the sample schema, type DEMO.BOOKS.TI and press Ctrl+Space or Complete.
+Enter accepts the first filtered item. Arrow keys navigate. Suggestions use
+uppercase unquoted catalog identifiers and explicit table names. Aliases and
+SQL scope are not resolved. A bare prefix searches across the catalog.
+
 ## Format SQL
 
 Open Example.sql and choose Format SQL. Both statements should appear in the

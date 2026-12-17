@@ -158,12 +158,13 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #levels button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--wash)}
 #searchPanel:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--soft);max-height:30vh;overflow:auto}
 #snippets{width:min(680px,95vw);padding:18px}#snippets .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}#snippetMessage{color:var(--amber)}
+#editorList{width:min(540px,94vw);padding:16px}#editorTitle{margin:0 0 12px}#editorFilter{width:70%}#editorChoices{overflow:auto;max-height:52vh}#editorChoices button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}#choiceStatus{margin:8px 0;color:var(--muted)}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -273,6 +274,9 @@ WHERE author_id = NULL;</textarea></div>
 <div id="patch"></div>
 <div class="controls"><small>Line comparison · Includes spaces and comments · Click a live line to open it</small><button class="push" id="swapDiff">Swap sides</button></div>
 </dialog>
+<dialog id="editorList" aria-labelledby="editorTitle">
+<h2 id="editorTitle"></h2><input id="editorFilter" placeholder="Filter results" aria-label="Filter results">
+<button id="editorCancel">Close</button><div id="choiceStatus" role="status"></div><div id="editorChoices"></div></dialog>
 <dialog id="snippets" aria-label="SQL snippets">
 <div class="actions"><strong>SQL snippets</strong><select id="snippetPick" aria-label="Choose snippet"></select><button id="snippetClose">Close</button></div>
 <textarea id="snippetSQL" aria-label="Snippet SQL" maxlength="10000" spellcheck="false"></textarea>
@@ -1289,6 +1293,61 @@ function useSnippet(newTab){
 }
 $('insertSnippet').onclick=()=>useSnippet(false)
 $('tabSnippet').onclick=()=>useSnippet(true)
+function editorList(title,entries,empty){
+ const box=$('editorList'),list=$('editorChoices'),filter=$('editorFilter')
+ $('editorTitle').textContent=title
+ filter.value=''
+ function refresh(){
+  const term=filter.value.toUpperCase()
+  list.replaceChildren()
+  for(const entry of entries){
+   if(!entry.label.toUpperCase().includes(term))continue
+   const button=el('button',entry.label)
+   button.onclick=()=>{box.close();entry.use()}
+   list.append(button)
+   if(list.childElementCount===100)break
+  }
+  $('choiceStatus').textContent=list.childElementCount===100?'Showing up to 100. Type to narrow.':list.childElementCount?'':term?'No matches.':empty
+ }
+ filter.oninput=refresh
+ filter.onkeydown=e=>{
+  if(e.key==='Enter'||e.key==='ArrowDown'){
+   e.preventDefault()
+   if(e.key==='Enter')list.firstChild?.click()
+   else list.firstChild?.focus()
+  }
+ }
+ list.onkeydown=e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault()
+   if(e.key==='ArrowDown')e.target.nextElementSibling?.focus()
+   else (e.target.previousElementSibling||filter).focus()
+  }
+ }
+ $('editorCancel').onclick=()=>{box.close();q.focus()}
+ refresh();box.showModal();filter.focus()
+}
+function completeSQL(){
+ const end=q.selectionStart,head=q.value.slice(0,end)
+ const token=head.match(/[a-z0-9_$#.]+$/i)?.[0]||''
+ const parts=token.toUpperCase().split('.'),prefix=parts.pop()
+ const choices=new Map(),start=end-prefix.length,stop=q.selectionEnd
+ function offer(value,context){
+  if(!value.toUpperCase().startsWith(prefix)||choices.has(value))return
+  choices.set(value,{label:value+' · '+context,use:()=>{
+   q.setRangeText(value,start,stop,'end');q.oninput();q.focus()
+  }})
+ }
+ for(const [owner,table,column] of catalog?.rows||[]){
+  if(![owner,table,column].every(x=>/^[A-Z][A-Z0-9_$#]*$/.test(x)))continue
+  if(!parts.length)offer(owner+'.'+table,'Table')
+  if(parts.length===1&&parts[0]===owner)offer(table,owner)
+  if(!parts.length||parts.join('.')===table||parts.join('.')===owner+'.'+table)offer(column,owner+'.'+table)
+ }
+ editorList('Complete SQL',[...choices.values()],catalog?'No match. Use a table name instead of an alias.':'Import Data → Load Sample Schema or import a schema first.')
+}
+$('completeSQL').onclick=completeSQL
+q.addEventListener('keydown',e=>{if(e.ctrlKey&&e.code==='Space'){e.preventDefault();completeSQL()}})
 $('run').onclick=run
 q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
 addDoc('Example.sql',q.value);run()
