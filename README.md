@@ -2,7 +2,7 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. The current source includes 34 SQL and PL/SQL checks. Twenty-nine run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
+Review Oracle SQL locally before running it. The current source includes 34 SQL and PL/SQL checks. Twenty-nine run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for SELECT statements with nested queries, CTEs and CASE.
 
 No Oracle client or database connection required.
 
@@ -170,7 +170,7 @@ Twenty-nine rules work from SQL alone. OL002, OL006–OL008 and OL010 need colum
 ## Scope and privacy
 
 - Core uses targeted pattern checks. It can miss issues or flag intentional SQL. A clean report does not establish correctness. OraLens does not compile PL/SQL or inspect dynamic SQL inside strings.
-- **Compare SQL** compares lines, including whitespace. **Format SQL** supports flat SELECT scripts. See the [Desktop guide](DESKTOP.md) for limits and unsupported constructs.
+- **Compare SQL** compares lines, including whitespace. **Format SQL** supports [nested SELECTs, simple CTEs and CASE](core/format_nested.sql). See the [Desktop guide](DESKTOP.md) for limits and unsupported constructs.
 - Desktop sends text to a Python process bound to the local loopback interface. It does not execute SQL. Uploaded schema files are temporarily written to disk. Browser extensions may access the editor. Exported JSON can include object names.
 - Use only synthetic examples in public reports. Keep private SQL, column exports, screenshots and credentials outside the repository.
 

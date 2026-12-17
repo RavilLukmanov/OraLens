@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended Format SQL to nested SELECT statements, simple CTE lists and CASE expressions with token verification and a depth limit.
+
 - Added self-contained HTML reports with local filtering and pagination. The export excludes SQL, source file names and free-form diagnostic messages.
 
 - Added a per-tab SQL Health dashboard and a rule filter that works with severity and pagination.

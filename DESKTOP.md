@@ -142,9 +142,11 @@ the old review and never writes to the original file. Open in new tab and
 Copy SQL use just the preview. Reset settings restores lowercase, indent 2,
 trailing commas and alignment without changing the scope.
 
-Each statement must be a supported flat SELECT. Separate queries with
+Try [format_nested.sql](core/format_nested.sql) to preview a named CTE, a CASE expression and an EXISTS subquery. The formatter supports simple WITH name AS (...) lists, parenthesized SELECTs and nested CASE expressions up to 12 levels. Review the preview before applying.
+
+Each statement must be a supported SELECT. Separate queries with
 semicolons. Strings and comments may contain semicolons. Comments between
-queries are preserved. Inline comments, hints, nested queries, CASE, CTEs,
+queries are preserved. Inline comments, hints, set operations, explicit CTE column lists,
 Oracle alternative quotes and PL/SQL are unsupported. Lexical errors or
 alternative quotes anywhere in the tab can block range detection. No partial
 edits are applied on failure. Token verification is not syntax validation.

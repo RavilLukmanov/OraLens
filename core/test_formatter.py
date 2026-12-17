@@ -38,7 +38,7 @@ SELECT "Order", N'WHERE a;  b', 'it''s AND', :from, MixedName FROM "Table" """
     def test_refusals(self):
         for sql in ['', 'begin null; end;', 'select a from t; select b from t',
                     "select 'oops from t", 'select (a from t', 'select /*+ FULL(t) */ a from t',
-                    'select a from (select * from t)', 'select a -- x\nfrom t',
+                    'select a from (select * from t union select * from u)', 'select a -- x\nfrom t',
                     "select q'[hello]' from dual", 'update t set x=1']:
             with self.subTest(sql=sql), self.assertRaises(ValueError):
                 format_sql(sql)
@@ -84,3 +84,24 @@ class ScriptTests(unittest.TestCase):
             self.fmt("SELECT 'SELECT x FROM t' FROM dual", 'selection', 8, 23)
         with self.assertRaises(ValueError):
             self.fmt('select 1 from dual', 'selection', 0, 0)
+
+    def test_nested_options(self):
+        from pathlib import Path
+        demo = Path(__file__).with_name('format_nested.sql').read_text(encoding='utf-8')
+        for sql in (demo, 'select a from (select * from t)',
+                    "select case a when 1 then case when b=1 and c=2 then 'END' end else :v end x from t",
+                    "with a as (select 'A\nB' x from dual), b as (select x from a) select x from b",
+                    'select (select count(*) from t where id=a.id) n from a'):
+            for opts in product(('lower','upper'), (2,4,8), ('leading','trailing'), (True,False)):
+                with self.subTest(sql=sql, opts=opts):
+                    result = format_sql(sql, *opts)
+                    self.assertEqual(signature(sql), signature(result))
+                    self.assertEqual(result, format_sql(result, *opts))
+        self.assertIn('where exists (\n', format_sql(demo))
+
+    def test_nested_rejections(self):
+        for sql in ('with a as (select x from t)', 'select case when x=2 then x from t',
+                    'select 1 from (select /*+ hint */ x from t)',
+                    'select * from (' * 14 + 'select x from t' + ')' * 14):
+            with self.assertRaises(ValueError):
+                self.fmt(sql)
