@@ -151,8 +151,10 @@ A duplicate name or invalid entry rejects the whole import.
 
 Load the sample schema, type DEMO.BOOKS.TI and press Ctrl+Space or Complete.
 Enter accepts the first filtered item. Arrow keys navigate. Suggestions use
-uppercase unquoted catalog identifiers and explicit table names. Aliases and
-SQL scope are not resolved. A bare prefix searches across the catalog.
+uppercase unquoted catalog identifiers and explicit table names. For aliases, type SELECT b.ti FROM demo.books b
+and invoke Complete immediately after ti. The local analyzer uses the nearest
+supported FROM or JOIN binding, including direct CTE and inline view outputs.
+Incomplete parentheses and complex projections may prevent suggestions. A bare prefix searches across the catalog.
 
 ## Outline
 

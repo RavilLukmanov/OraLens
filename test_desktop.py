@@ -375,3 +375,17 @@ class ExecutionPlanTests(unittest.TestCase):
         self.assertEqual(result['b']['rows'][1]['category'], 'Hash Join')
         self.assertIsNone(review(dict(action='plans', a=pair['a']))['b'])
         self.assertNotIn('plans', review(dict(sql='select 1 from dual')))
+
+
+class InsightsTests(unittest.TestCase):
+    def test_completion(self):
+        from desktop import review
+        for sql, expected in [
+            ('select b. from books b', 'TITLE'),
+            ('select * from books b where exists (select b. from authors b)', 'NAME'),
+            ('with x as (select title caption from books) select v. from x v', 'CAPTION'),
+            ('select * from books b; select b. from authors b', 'NAME'),
+        ]:
+            names = review(dict(action='complete', sample=True, sql=sql, dot=sql.index('.')))['names']
+            self.assertIn(expected, names)
+            self.assertNotIn('NAME' if expected == 'TITLE' else 'TITLE', names)

@@ -11,6 +11,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from core.aliases import complete_alias
 from core.dependencies import dependencies
 from core.plans import plans
 from core.formatter import format_script
@@ -121,6 +122,8 @@ def review(data):
     if data.get('action') == 'dependencies':
         return dict(dependencies(data['sql']), example=(ROOT / 'core/dependencies.sql').read_text(encoding='utf-8'))
     source = Source(data['sql'])
+    if data.get('action') == 'complete':
+        return dict(names=complete_alias(source, catalog or {}, int(data['dot'])))
     refs = []
     findings = analyze_source(source, catalog, refs)
     return dict(sources=sorted(refs[:500], key=lambda r: (r['line'], r['column'])),

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Complete now resolves local SELECT aliases and direct derived columns.
+
 - Bookmarks marks lines separately in each open SQL tab.
 
 - Outline jumps to statements, CTEs and PL/SQL declarations.

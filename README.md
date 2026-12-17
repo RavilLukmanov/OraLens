@@ -172,7 +172,7 @@ Twenty-nine rules work from SQL alone. OL002, OL006–OL008 and OL010 need colum
 - Core uses targeted pattern checks. It can miss issues or flag intentional SQL. A clean report does not establish correctness. OraLens does not compile PL/SQL or inspect dynamic SQL inside strings.
 - **Find and replace** supports literal text and regular expressions in the active tab.
 - **Snippets** inserts Oracle examples or personal templates and supports local JSON import and export.
-- **Complete** suggests tables and columns from the loaded schema.
+- **Complete** suggests tables and columns from the loaded schema and resolves supported query aliases.
 - **Outline** jumps to statements, CTEs and PL/SQL declarations.
 - **Bookmarks** marks lines separately in each open SQL tab.
 - **Compare SQL** compares lines, including whitespace. **Format SQL** supports [nested SELECTs, simple CTEs and CASE](core/format_nested.sql). See the [Desktop guide](DESKTOP.md) for limits and unsupported constructs.

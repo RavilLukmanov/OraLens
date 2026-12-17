@@ -156,20 +156,10 @@ def column_sources(source, catalog):
         owners.setdefault(table, set()).add(owner)
     for statement in re.finditer(r'[^;]+', source.masked):
         query = statement[0]
-        tables = {}
-        for match in catalog_references(query, TABLE):
-            table = match['table'].upper()
-            candidates = owners.get(table, set())
-            owner = (match['owner'] or '').upper()
-            if owner in candidates or (not owner and len(candidates) == 1):
-                tables[match.start()] = (owner or next(iter(candidates)), table)
-        scopes = []
-        tree = parse_statement(query)
+        tree, tables = resolve_tree(query, owners, catalog)
         if tree is None:
             continue
-        if (tree.openings and not any(node.operator for node in tree.groups)
-                and len(re.findall(r'\bWITH\b', query, re.I)) <= 1):
-            trace_sources(tree, tables, catalog)
+        scopes = []
         for node in tree.groups:
             parent = node.scope_parent
             scopes.append(({}, parent))
@@ -197,3 +187,49 @@ def column_sources(source, catalog):
                 yield dict(issue=issue, line=line, column=column, reference=f'{alias}.{col}' if alias else col,
                            target=hits[0] if len(hits) == 1 else None,
                            status='ambiguous' if len(hits) > 1 else 'resolved' if hits else 'unresolved')
+
+
+def resolve_tree(query, owners, catalog):
+    tables = {}
+    for match in catalog_references(query, TABLE):
+        table = match['table'].upper()
+        candidates = owners.get(table, set())
+        owner = (match['owner'] or '').upper()
+        if owner in candidates or (not owner and len(candidates) == 1):
+            tables[match.start()] = (owner or next(iter(candidates)), table)
+    tree = parse_statement(query)
+    if tree is None:
+        return None, {}
+    if (tree.openings and not any(node.operator for node in tree.groups)
+            and len(re.findall(r'\bWITH\b', query, re.I)) <= 1):
+        trace_sources(tree, tables, catalog)
+    return tree, tables
+
+
+def complete_alias(source, catalog, dot):
+    """Resolve the qualifier immediately before the cursor's dot."""
+    masked = source.masked
+    if not 0 <= dot < len(masked) or masked[dot] != '.':
+        return []
+    start = masked.rfind(';', 0, dot) + 1
+    end = masked.find(';', dot)
+    owners = {}
+    for owner, table, _ in catalog:
+        owners.setdefault(table, set()).add(owner)
+    tree, tables = resolve_tree(masked[start:end if end >= 0 else None], owners, catalog)
+    if tree is None:
+        return []
+    scopes = []
+    for index, node in enumerate(tree.groups):
+        scope = bindings(node.tokens, node.select.from_index, tables) if node.select else {}
+        scopes.append((scope, node.scope_parent))
+        for i, (word, pos) in enumerate(node.tokens):
+            if word == '.' and pos == dot - start and i:
+                alias = node.tokens[i-1][0]
+                target = lookup(scopes, index, alias)
+                if isinstance(target, dict):
+                    return sorted(target)
+                if target:
+                    return sorted(c for o, t, c in catalog if (o, t) == target)
+                return []
+    return []

@@ -1327,7 +1327,7 @@ function editorList(title,entries,empty){
  $('editorCancel').onclick=()=>{box.close();q.focus()}
  refresh();box.showModal();filter.focus()
 }
-function completeSQL(){
+async function completeSQL(){
  const end=q.selectionStart,head=q.value.slice(0,end)
  const token=head.match(/[a-z0-9_$#.]+$/i)?.[0]||''
  const parts=token.toUpperCase().split('.'),prefix=parts.pop()
@@ -1338,13 +1338,25 @@ function completeSQL(){
    q.setRangeText(value,start,stop,'end');q.oninput();q.focus()
   }})
  }
+ if(parts.length===1&&catalog?.payload){
+  const doc=active,sql=q.value,schema=catalog
+  try{
+   const dot=Array.from(head.slice(0,start)).length-1
+   const response=await localPost(JSON.stringify({...schema.payload,action:'complete',sql,dot}))
+   const data=await response.json()
+   if(doc!==active||sql!==q.value||catalog!==schema||q.selectionStart!==end||q.selectionEnd!==stop||document.querySelector('dialog[open]'))return
+   if(data.error)throw Error(data.error)
+   for(const name of data.names)offer(name,parts[0])
+   if(data.names.length)return editorList('Complete SQL',[...choices.values()],'No matching column for this alias.')
+  }catch{if(doc===active)$('status').textContent='Alias lookup failed. Check the loaded schema.';return}
+ }
  for(const [owner,table,column] of catalog?.rows||[]){
   if(![owner,table,column].every(x=>/^[A-Z][A-Z0-9_$#]*$/.test(x)))continue
   if(!parts.length)offer(owner+'.'+table,'Table')
   if(parts.length===1&&parts[0]===owner)offer(table,owner)
   if(!parts.length||parts.join('.')===table||parts.join('.')===owner+'.'+table)offer(column,owner+'.'+table)
  }
- editorList('Complete SQL',[...choices.values()],catalog?'No match. Use a table name instead of an alias.':'Import Data → Load Sample Schema or import a schema first.')
+ editorList('Complete SQL',[...choices.values()],catalog?'No matching table or column in this scope.':'Import Data → Load Sample Schema or import a schema first.')
 }
 $('completeSQL').onclick=completeSQL
 q.addEventListener('keydown',e=>{if(e.ctrlKey&&e.code==='Space'){e.preventDefault();completeSQL()}})
