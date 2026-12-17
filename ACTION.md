@@ -4,7 +4,7 @@ Review committed Oracle SQL in pull requests on GitHub-hosted Ubuntu runners wit
 
 ## Add a workflow
 
-Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL001–OL030. The older v0.1.0 Desktop release does not contain action.yml.
+Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. The example pins the revision containing OL001–OL031. The older v0.1.0 Desktop release does not contain action.yml.
 
 ```yaml
 name: Review changed Oracle SQL
@@ -35,7 +35,7 @@ jobs:
           fail-on-findings: 'false'
 ```
 
-Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. 25 checks run without a schema, including OL026–OL028.
+Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. 26 checks run without a schema, including OL026–OL028.
 
 With a full checkout, the action compares the pull request head to the merge base with the target branch. It reviews each changed SQL file in full. Pre-existing issues in that file can be reported. Deleted paths, submodules, symlinks, untracked files and local edits are excluded. Outside pull requests, omit the base to scan all tracked SQL files in HEAD.
 

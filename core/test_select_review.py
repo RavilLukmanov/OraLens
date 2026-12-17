@@ -31,3 +31,21 @@ class SelectReview(unittest.TestCase):
                     'select (select count(*) from items a where a.id=a.id) from items a',
                     "select '(select count(*) from items b where b.id=a.id)' from items a"):
             self.assertNotIn('OL030', [r.code for r in analyze(sql)], sql)
+
+    def test_grouped_distinct(self):
+        self.example('grouped_distinct', 'OL031', 8)
+        for sql in ('select distinct b.y, b.x, sum(b.n) from t b group by b.x,b.y',
+                    'select distinct x as key_col from t where id>1 group by x',
+                    'select distinct x from t group by x order by x'):
+            self.assertEqual([r.code for r in analyze(sql)], ['OL031'], sql)
+        for sql in ('select distinct x from t group by x,y',
+                    'select distinct y as x from t group by x,y',
+                    'select distinct upper(x) from t group by x',
+                    'select distinct count(*) from t group by x',
+                    'select distinct a.id from t a join u b on a.id=b.id group by b.id',
+                    'select distinct x from t group by rollup(x)',
+                    'select distinct x from t group by grouping sets ((x),())',
+                    'select distinct x from t group by x, cube(y)',
+                    'select distinct x from t group by x+1',
+                    'select x from t group by x'):
+            self.assertNotIn('OL031', [r.code for r in analyze(sql)], sql)

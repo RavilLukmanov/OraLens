@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL030 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL031 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -281,3 +281,9 @@ In [tagged_union.sql](tagged_union.sql), OL029 marks UNION at 2:1. Both branches
 [scalar_review.sql](scalar_review.sql) flags the inner SELECT at 2:9. The aggregate depends on the outer alias. Inspect plan starts and row counts before changing it. The optimizer may transform the query. If testing a grouped join, preserve unmatched rows and check zero versus NULL for COUNT.
 
 This review covers a direct scalar aggregate in the SELECT list with one explicitly aliased table per scope and a single equality connecting the two aliases. It skips unqualified keys, shadowed aliases, multiple sources, grouped subqueries and EXISTS. The independent count in the example is a control with different semantics.
+
+## OL031 · DISTINCT over complete grouping keys
+
+[grouped_distinct.sql](grouped_distinct.sql) marks DISTINCT at 2:8. Projecting each grouping key directly keeps groups distinguishable. Verify output and plan before simplifying. The second SELECT retains only COUNT(*). Different groups can have identical counts, so DISTINCT may be necessary.
+
+Only simple column keys with matching qualifiers in a flat SELECT are checked. Aliases do not substitute for missing columns. Expressions, ROLLUP, CUBE, GROUPING SETS and partial key projections are skipped.

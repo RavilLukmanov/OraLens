@@ -134,7 +134,39 @@ def scalar_review(sql):
             yield block[0][1]
 
 
+def grouped_distinct(sql):
+    if not re.match(r'\s*SELECT\s+DISTINCT\b', sql, FLAGS) or not re.search(r'\bGROUP\s+BY\b', sql, FLAGS):
+        return
+    tree = query_tree.parse_statement(sql)
+    if not tree or any(g.operator or (g.parent is not None and g.select) for g in tree.groups):
+        return
+    root = tree.groups[0]
+    if not root.select:
+        return
+    words = [word for word, _ in root.tokens]
+    if words.count('GROUP') != 1 or words[1] != 'DISTINCT':
+        return
+    group = words.index('GROUP')
+    if words[group+1:group+2] != ['BY']:
+        return
+    projected = {(ref.qualifier, ref.name) for ref in root.select.columns}
+    key = []
+    for word in words[group+2:] + [';']:
+        if word not in (',', 'HAVING', 'ORDER', 'FETCH', 'OFFSET', ';'):
+            key.append(word)
+            continue
+        if len(key) not in (1, 3):
+            return
+        match = re.fullmatch(COLUMN, ' '.join(key), FLAGS)
+        if not match or match.groups() not in projected:
+            return
+        if word != ',':
+            return root.tokens[1][1]
+        key = []
+
+
 MESSAGES = {
+    'OL031': 'DISTINCT includes every simple GROUP BY key. Verify whether duplicate elimination is needed and compare the plans.',
     'OL030': 'A scalar aggregate references an outer row. Check plan starts and actual row counts before considering a grouped join.',
     'OL029': 'Distinct branches have different numeric tags. Check output types and the plan before considering UNION ALL. Keep duplicate removal within each branch.',
     'OL028': 'An ungrouped aggregate may return a single NULL on empty or all-null input. Check how NOT IN should handle that result.',
@@ -191,6 +223,9 @@ def hints(source, catalog):
         owners.setdefault(table, set()).add(owner)
     for statement in re.finditer(r'[^;]+', source.masked):
         sql = statement[0]
+        distinct = grouped_distinct(sql)
+        if distinct is not None:
+            yield 'OL031', statement.start() + distinct
         for pos in scalar_review(sql):
             yield 'OL030', statement.start() + pos
         tag = tagged_union(sql)

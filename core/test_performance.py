@@ -55,9 +55,10 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(self.codes('select distinct max(b.book_id) as n from books b'), ['OL013'])
         for sql in ['select count(distinct book_id) from books', 'select distinct title from books',
                     'select distinct count(*) from books group by title',
-                    'select distinct count(*) over () from books',
-                    'select distinct count(*), title from books group by title']:
+                    'select distinct count(*) over () from books']:
             self.assertFalse(self.codes(sql))
+        self.assertEqual(self.codes('select distinct count(*), title from books group by title'),
+                         ['OL031'])
 
     def test_mask_and_scope(self):
         for sql in ["select q'[where title like '%a']' from dual", 'select 1 from dual -- cross join t',

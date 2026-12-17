@@ -191,8 +191,15 @@ def scalar_review():
             yield 30, sql.format(link), sql.format(link.replace('a.id', ':id'))
 
 
+def grouped_distinct():
+    for agg in ('count(*)', 'max(qty)', 'min(qty)', 'avg(qty)', 'sum(qty)'):
+        for keys in ('id', 'id, category'):
+            sql = f'select distinct {{}}{agg} from items group by {keys}'
+            yield 31, sql.format(keys + ', '), sql.format('')
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']
