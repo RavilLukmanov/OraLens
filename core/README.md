@@ -195,7 +195,7 @@ Run `python3 core/oralens.py core/plsql_loop.sql` without a schema. The syntheti
 | 8:9 | OL017 | SELECT runs inside a loop. Review expected iterations and whether grouping or batching preserves the result. |
 | 9:38 | OL018 | The divisor is a literal zero. Decide which result is appropriate for the zero case. |
 
-OL017 looks for direct SELECT, INSERT, UPDATE, DELETE and MERGE statements at common statement boundaries inside completed loops. A cursor FOR header is outside its own loop body. Nested SELECTs within a statement and MERGE branches do not produce separate notices. Calls, dynamic SQL, FORALL, labels and WITH-prefixed statements are outside this check. A finding does not establish a performance problem.
+OL017 looks for direct SELECT, INSERT, UPDATE, DELETE and MERGE statements at common statement boundaries inside completed loops. A cursor FOR header is outside its own loop body. Nested SELECTs within a statement and MERGE branches do not produce separate notices. WITH-prefixed statements, OPEN c FOR SELECT and inline cursor FOR queries inside an existing loop are checked. Calls, dynamic SQL, FORALL and labels are outside this check. A finding does not establish a performance problem.
 
 OL018 also runs on standalone SQL. It recognizes decimal zero literals, optionally signed or wrapped in one pair of parentheses. It does not evaluate variables, binds, arithmetic or path reachability. A slash on its own line is treated as a script separator. Verify the execution path before changing the expression.
 

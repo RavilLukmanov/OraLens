@@ -66,3 +66,16 @@ class RoutineReview(unittest.TestCase):
     def test_no_body(self):
         self.assertFalse(analyze('create package p as procedure q(a number); end;'))
         self.assertFalse(analyze('procedure q(a number) is begin null;'))
+
+    def test_reopened_query(self):
+        for body in ('for r in (select id from t) loop null; end loop;',
+                     'open c for select id from t;',
+                     'with x as (select id from t) select id into v from x;',
+                     'for r in (with x as (select id from t) select * from x) loop null; end loop;'):
+            with self.subTest(body=body):
+                sql = 'begin loop\n  ' + body + '\nend loop; end;'
+                self.assertEqual([(x.code, x.line) for x in analyze(sql)], [('OL017', 2)])
+                self.assertNotIn('OL017', self.codes('begin '+body+' end;'))
+        for body in ('open c for sql_text;', 'for i in 1..10 loop null; end loop;',
+                     "v := 'open c for select x from t';", 'open c; close c;'):
+            self.assertNotIn('OL017', self.codes('begin loop '+body+' end loop; end;'))

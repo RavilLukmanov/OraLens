@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OL017 recognizes nested inline cursor queries, static OPEN FOR queries and WITH inside loops.
+
 - Added OL035 for repeated projection functions and simple scalar aggregates, with ten paired regression cases.
 
 - OL009 covers seven additional single-argument functions and more WHERE operators.

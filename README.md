@@ -133,7 +133,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL014 | Is the local variable referenced? | [PL/SQL](core/plsql_review.sql) |
 | OL015 | Does WHEN OTHERS silently exit with NULL, RETURN or ROLLBACK? | [Exception examples](core/oracle_review.sql) |
 | OL016 | Is a commit inside a loop intentional? | [PL/SQL](core/plsql_review.sql) |
-| OL017 | Does a SQL statement need to run in every iteration? | [Routine](core/plsql_loop.sql) |
+| OL017 | Does a SQL statement or inner cursor query need to run in every iteration? | [Routine](core/plsql_loop.sql) |
 | OL018 | Is the divisor a literal zero? | [Routine](core/plsql_loop.sql) |
 | OL019 | Is an input parameter referenced? | [Routine](core/plsql_loop.sql) |
 | OL020 | Could a grouped or combined SELECT INTO return multiple rows? | [Procedure](core/plsql_dynamic.sql) |

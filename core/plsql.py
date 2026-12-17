@@ -171,6 +171,18 @@ def fixed_status(words, start):
     return (value in ('TRUE', 'FALSE', 'NULL') or value.isdecimal()) and words[start+1:start+3] == [';', 'END']
 
 
+def loop_query(words, i):
+    """Locate a query started by a statement inside an existing loop."""
+    if words[i] in SQL_START or words[i] == 'WITH':
+        return i
+    if words[i] == 'FOR' and NAME.fullmatch(words[i+1]) and words[i+2:i+4] == ['IN', '(']:
+        if words[i+4] in ('SELECT', 'WITH'):
+            return i + 4
+    if words[i] == 'OPEN' and NAME.fullmatch(words[i+1]) and words[i+2] == 'FOR':
+        if words[i+3] in ('SELECT', 'WITH'):
+            return i + 3
+
+
 def review_unit(text, base, original):
     tokens = [(m[0].upper(), base + m.start()) for m in oracle_lexer.MASKED.finditer(text)]
     words = [w for w, _ in tokens] + [''] * 6
@@ -275,10 +287,12 @@ def review_unit(text, base, original):
             record_handler(parent, words, i, pos)
         elif word == ';':
             parent.in_sql = False
-        elif parent.loops and not parent.in_sql and word in SQL_START and words[i-1] in BOUNDARY:
+        elif (parent.loops and not parent.in_sql and words[i-1] in BOUNDARY
+              and (query := loop_query(words, i)) is not None):
             # MERGE branches can contain THEN UPDATE and THEN INSERT.
-            parent.in_sql = True
-            parent.pending.append(('OL017', pos))
+            # A cursor header has no semicolon before the nested loop body.
+            parent.in_sql = word != 'FOR'
+            parent.pending.append(('OL017', tokens[query][1]))
         elif word == 'COMMIT' and parent.loops and nxt in (';', 'WORK', 'WRITE', 'COMMENT', 'FORCE'):
             parent.pending.append(('OL016', pos))
         elif NAME.fullmatch(word):

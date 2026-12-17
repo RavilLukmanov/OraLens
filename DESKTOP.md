@@ -93,6 +93,8 @@ Review the actual execution plan and any function-based index before editing SQL
 
 OL035 points to repeated projection expressions in the same example. Compare the highlighted output with the earlier expression.
 
+OL017 marks the inner cursor query in plan_review.sql. The outer cursor header is outside its own loop.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.
