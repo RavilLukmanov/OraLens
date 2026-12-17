@@ -299,6 +299,20 @@ class ColumnSourceTests(unittest.TestCase):
             rows = review(dict(sql=sql, sample=sample))['findings']
             self.assertEqual([(r['code'], r['line']) for r in rows], [('OL033', 2)])
 
+    def test_parameter_simulation(self):
+        from desktop import review
+        sql = "begin open c for 'select ''{{N}} :skip'' from t where id='||n||' and x=:a or y=:a' using v; end;"
+        args = dict(sql=sql, action='dynamic_simulate', index=0)
+        data = review(dict(args, values={'N':'NULL'}))
+        self.assertIn("{{N}} :skip", data['text'])
+        self.assertEqual(data['bindings'], dict(positions=2, arguments=1))
+        self.assertIn('OL005', [f['code'] for f in data['findings']])
+        for bad in [{}, {'N':''}, {'X':'1'}, {'N':2}, {'N':'1'*1025}, {'N':'1; delete from t'}]:
+            with self.assertRaises(ValueError):
+                review(dict(args, values=bad))
+        self.assertIsNone(review(dict(args, sql=sql.replace('using v','using f(v)'), values={'N':'1'}))['bindings'])
+        self.assertEqual(review(dict(sql=sql))['dynamic'][0]['status'], 'Partial')
+
     def test_dynamic_preview(self):
         from desktop import review
         sql = "begin open c for 'select :v from dual where id='||arg using 1; end;"

@@ -109,3 +109,11 @@ decoded offsets and source positions. Literal text that resembles a marker
 is never interpreted as an operand. Partial statements (up to 512 spans)
 are excluded from automatic findings. Function calls and unsupported
 expressions stay unresolved.
+
+The loopback preview endpoint reconstructs a requested site on demand.
+Simulation derives the same spans from source, permits exactly the expected
+parameter names and caps each input at 1,024 characters and output at 250,000.
+The review runs once without recursive dynamic analysis. Only the preview
+dialog receives simulated text and findings. For OPEN FOR SELECT or WITH
+with a simple USING list, masked tokens count repeated bind positions
+individually. Expressions in USING skip this check.

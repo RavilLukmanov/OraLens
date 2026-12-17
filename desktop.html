@@ -162,6 +162,10 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #dynamicDialog .dynamicBody{padding:0 16px 16px}
 #dynamicContent{position:static;inset:auto;pointer-events:auto;user-select:text;max-height:48vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:var(--soft);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:13px/1.6 Menlo,monospace}
 #dynamicContent mark{background:#ffdf89;color:#442600;border-radius:3px}
+#dynamicFields{display:flex;flex-wrap:wrap;gap:10px;max-height:22vh;overflow:auto}
+#dynamicFields input{padding:6px;max-width:100%}
+#simulateSQL{background:var(--blue);color:white;margin:10px 0}
+#simulationResult{max-height:18vh;overflow:auto;margin-bottom:8px;overflow-wrap:anywhere}
 </style>
 <header><strong><svg aria-hidden="true" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="19" stroke="#76e4cf" stroke-width="5"/><path d="M41 41L55 55" stroke="#76e4cf" stroke-width="6"/><path d="M23 21L17 27L23 33M31 21L37 27L31 33" stroke="#fff" stroke-width="4"/></g></svg>Ora<span>Lens</span></strong><small>Oracle SQL workspace</small><small class="push" style="color:#76e4cf">● Local only</small><button id="theme">Dark mode</button></header>
 <nav>
@@ -280,6 +284,10 @@ WHERE author_id = NULL;</textarea></div>
 <dialog id="dynamicDialog" aria-labelledby="dynamicTitle">
 <div class="row"><h2 id="dynamicTitle">Dynamic SQL</h2><button class="push" id="dynamicClose">Close</button></div>
 <div class="dynamicBody"><p class="note" role="status" id="dynamicNote"></p>
+<div id="dynamicSimulation" hidden>
+<p>Enter synthetic text exactly as concatenated. Existing SQL quotes and binds stay in place. Nothing is executed or saved.</p>
+<div id="dynamicFields"></div><button id="simulateSQL" disabled>Review test values</button>
+<div id="simulationResult" role="status"></div></div>
 <pre id="dynamicContent" tabindex="0" aria-label="Recovered SQL"></pre></div>
 </dialog>
 <dialog id="editorList" aria-labelledby="editorTitle">
@@ -1488,6 +1496,10 @@ const dynamicDialog=$('dynamicDialog'),dynamicContent=$('dynamicContent')
 let dynamicRequest=0
 function clearDynamic(){
  dynamicRequest++
+ $('dynamicSimulation').hidden=true
+ $('dynamicFields').replaceChildren()
+ $('simulationResult').replaceChildren()
+ $('simulateSQL').onclick=null
  dynamicContent.replaceChildren()
  $('dynamicNote').textContent=''
 }
@@ -1498,6 +1510,43 @@ function paintTemplate(parts){
  for(const part of parts){
   if(part.parameter)dynamicContent.append(el('mark','{{'+part.parameter+'}}'))
   else dynamicContent.append(part.text)
+ }
+}
+function configureSimulation(parts,index,doc,sql){
+ const fields=$('dynamicFields'),names=[...new Set(parts.filter(p=>p.parameter).map(p=>p.parameter))]
+ if(!names.length)return
+ $('dynamicSimulation').hidden=false
+ const controls=names.map(name=>{
+  const label=el('label',name+' '),input=el('input','')
+  input.maxLength=1024;input.autocomplete='off';input.spellcheck=false
+  input.oninput=()=>{
+   dynamicRequest++
+   paintTemplate(parts)
+   $('simulationResult').textContent=''
+   $('simulateSQL').disabled=controls.some(c=>!c.input.value.length)
+  }
+  label.append(input);fields.append(label)
+  return {name,input}
+ })
+ $('simulateSQL').disabled=true
+ $('simulateSQL').onclick=async()=>{
+  const id=++dynamicRequest,values=Object.fromEntries(controls.map(c=>[c.name,c.input.value]))
+  const output=$('simulationResult')
+  output.textContent='Reviewing sample…'
+  try{
+   const payload={...catalog?.payload,action:'dynamic_simulate',index,sql,values}
+   const r=await localPost(JSON.stringify(payload)),data=await r.json()
+   if(id!==dynamicRequest||!dynamicDialog.open||doc!==active||sql!==q.value)return
+   if(data.error)throw Error(data.error)
+   dynamicContent.textContent=data.text
+   output.replaceChildren(el('strong','Simulation only · '+data.total+' findings · Positions refer to this preview'))
+   if(data.bindings){
+    const {positions,arguments:args}=data.bindings
+    output.append(el('div',(positions===args?'Bind counts match':'Check bind count')+' · '+positions+' positions · '+args+' USING arguments',positions===args?'note':'notice'))
+   }
+   for(const f of data.findings)output.append(el('div','L'+f.line+' · Col '+f.column+' · '+f.code+' · '+f.message))
+   if(data.total>data.findings.length)output.append(el('div','Showing first 100 findings.'))
+  }catch(e){if(id===dynamicRequest)output.textContent=e.message}
  }
 }
 async function previewDynamic(index,site){
@@ -1512,7 +1561,8 @@ async function previewDynamic(index,site){
   if(id!==dynamicRequest||!dynamicDialog.open||doc!==active||sql!==q.value)return
   if(data.error)throw Error(data.error)
   paintTemplate(data.parts)
-  $('dynamicNote').textContent=site.status==='Partial'?'Highlighted names require runtime values. This template has not been reviewed.':'Recovered text · No SQL execution'
+  configureSimulation(data.parts,index,doc,sql)
+  $('dynamicNote').textContent=site.status==='Partial'?'Partial template · Test values affect only this preview.':'Recovered text · No SQL execution'
  }catch(e){if(id===dynamicRequest)$('dynamicNote').textContent=e.message}
 }
 $('run').onclick=run

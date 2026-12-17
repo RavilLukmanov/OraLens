@@ -15,7 +15,7 @@ from core.aliases import complete_alias, declarations
 from core.logic_tree import conditions
 from core.query_tree import parse_statement
 from core.dependencies import dependencies
-from core.dynamic_sql import preview as dynamic_preview
+from core.dynamic_sql import preview as dynamic_preview, simulate, supported
 from core.plans import plans
 from core.formatter import format_script
 from core.metadata import load_metadata
@@ -172,6 +172,21 @@ def review(data):
     if data.get('action') == 'dependencies':
         return dict(dependencies(data['sql']), example=(ROOT / 'core/dependencies.sql').read_text(encoding='utf-8'))
     source = Source(data['sql'])
+    if data.get('action') == 'dynamic_simulate':
+        template = dynamic_preview(source, data.get('index'))
+        text = simulate(template['parts'], data.get('values'))
+        inner = Source(text)
+        if not supported(inner):
+            raise ValueError('Expected one supported SQL statement.')
+        issues = analyze_source(inner, catalog, scan_dynamic=False)
+        bindings = None
+        if template['using_count'] is not None and re.match(r'\s*(SELECT|WITH)\b', inner.masked, re.I):
+            from core.oracle_lexer import MASKED
+            count = sum(t[0].startswith(':') and len(t[0]) > 1 and t[0] != ':='
+                        for t in MASKED.finditer(inner.masked))
+            bindings = dict(positions=count, arguments=template['using_count'])
+        return dict(text=text, total=len(issues), bindings=bindings,
+                    findings=[f._asdict() for f in issues[:100]])
     if data.get('action') == 'dynamic_preview':
         return dynamic_preview(source, data.get('index'))
     if data.get('action') == 'complete':

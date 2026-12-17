@@ -112,6 +112,21 @@ Select Preview SQL under a recognized call to see its text locally.
 Partial templates highlight unknown simple operands. Bind placeholders
 inside SQL remain unchanged. Closing the dialog clears its preview.
 
+### Try runtime values
+
+Open [dynamic_preview.sql](core/dynamic_preview.sql), choose Analyze SQL and
+expand Dynamic SQL. Select Preview SQL on the Partial call. Both highlighted
+CATEGORY_ID markers share one input. Enter 42 and choose Review test values.
+The preview keeps :minimum and shows one bind position and one USING argument.
+Change 42 to NULL and review again to see OL005 in the simulation.
+
+Use synthetic data only. Values are inserted as raw text without escaping
+or added quotes. For example, enter an unquoted date when the concatenation
+already includes its quotes. Only the local analyzer receives these values.
+No query is executed. Editing a value clears prior results. Closing the dialog
+clears the inputs. Simulated findings refer to the preview and stay out of the
+main review and exports. A matching bind count does not verify order or types.
+
 ## Column sources
 
 Load the sample schema, paste this query, click Analyze SQL and expand Column sources in Review.

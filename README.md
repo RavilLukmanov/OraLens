@@ -171,6 +171,7 @@ Twenty-nine rules work from SQL alone. OL002, OL006–OL008 and OL010 need colum
 ## Scope and privacy
 
 - Core uses targeted pattern checks. It can miss issues or flag intentional SQL. A clean report does not establish correctness. OraLens never compiles PL/SQL or executes queries. It reviews [constant dynamic SQL](core/dynamic_review.sql) in EXECUTE IMMEDIATE and OPEN FOR when the SQL text can be recovered.
+- **Dynamic SQL preview** highlights unknown concatenated operands and reviews [synthetic test values](core/dynamic_preview.sql) separately. See the [Desktop walkthrough](DESKTOP.md#try-runtime-values).
 - **Find and replace** supports literal text and regular expressions in the active tab.
 - **Snippets** inserts Oracle examples or personal templates and supports local JSON import and export.
 - **Complete** suggests tables and columns from the loaded schema and resolves supported query aliases.

@@ -321,3 +321,11 @@ Findings point into the defining literal. PL/SQL blocks inside strings are
 not recursively analyzed. Runtime expressions, control flow and interrupted
 assignment sequences may leave the query unresolved. Bind values are never
 substituted. OL021 still checks the outer concatenation independently.
+
+### Partial templates
+
+Desktop can preview unknown simple identifiers in concatenations. CLI and CI
+skip checks on incomplete text. [Try the example](dynamic_preview.sql) using
+the [Desktop guide](../DESKTOP.md#try-runtime-values). Test substitutions
+replace marked positions only. Repeated names use one input. SQL bind
+placeholders remain unchanged. No runtime values are inferred.

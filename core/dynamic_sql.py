@@ -21,6 +21,7 @@ class Site(NamedTuple):
     kind: str
     offset: int
     value: Optional[Value]
+    using_count: Optional[int] = None
 
 
 def literal(raw, start):
@@ -142,7 +143,16 @@ def sites(source):
             continue
         end = next((j for j in range(start, len(stmt))
                     if stmt[j][0] in ('INTO', 'BULK', 'USING', 'RETURNING')), len(stmt))
-        yield Site(kind, pos, expression(stmt[start:end], source, values, budget))
+        using_count = None
+        if kind == 'OPEN FOR':
+            if end == len(stmt):
+                using_count = 0
+            elif stmt[end][0] == 'USING':
+                args = [t[0] for t in stmt[end+1:]]
+                if (len(args) % 2 and all(t == ',' for t in args[1::2])
+                        and all(NAME.fullmatch(t) or t.isdecimal() or t.startswith('?') for t in args[::2])):
+                    using_count = (len(args)+1)//2
+        yield Site(kind, pos, expression(stmt[start:end], source, values, budget), using_count)
         values.clear()
 
 
@@ -157,8 +167,7 @@ def review_sites(source, catalog, analyze_inner, reports):
         elif value is not None:
             inner = type(source)(value.text)
             status = 'Unsupported'
-            if (re.match(r'\s*(SELECT|WITH|INSERT|DELETE|UPDATE|MERGE)\b', inner.masked, re.I)
-                    and ';' not in inner.masked.rstrip().removesuffix(';')):
+            if supported(inner):
                 status = 'Reviewed'
                 for finding in analyze_inner(inner, catalog, scan_dynamic=False):
                     pos = inner.starts[finding.line-1] + finding.column - 1
@@ -190,5 +199,28 @@ def preview(source, index):
             parts.append(dict(parameter=name))
             last = end
         parts.append(dict(text=value.text[last:]))
-        return dict(parts=parts)
+        return dict(parts=parts, using_count=site.using_count)
     raise ValueError('No preview available for this call.')
+
+
+def simulate(parts, values):
+    """Substitute only marked operands. Values are literal text fragments."""
+    required = {p['parameter'] for p in parts if 'parameter' in p}
+    if not required or not isinstance(values, dict) or set(values) != required:
+        raise ValueError('Provide exactly one test value per parameter.')
+    if any(not isinstance(v, str) or not v or len(v) > 1024 for v in values.values()):
+        raise ValueError('Use 1 to 1,024 characters per test value.')
+    result = []
+    size = 0
+    for part in parts:
+        fragment = part['text'] if 'text' in part else values[part['parameter']]
+        size += len(fragment)
+        if size > 250_000:
+            raise ValueError('Simulated SQL exceeds the preview limit.')
+        result.append(fragment)
+    return ''.join(result)
+
+
+def supported(inner):
+    return (re.match(r'\s*(SELECT|WITH|INSERT|DELETE|UPDATE|MERGE)\b', inner.masked, re.I)
+            and ';' not in inner.masked.rstrip().removesuffix(';'))
