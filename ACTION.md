@@ -30,7 +30,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@46434643c50b9911fc5dcf4f81ba3606895216a5483fd178a3a847a676df9495
+      - uses: user/OraLens@bd59c9a27498025d03ea9897f52015617162b8cb252ba59e0c0759b662080db3
         with:
           fail-on-findings: 'false'
 ```
@@ -50,6 +50,10 @@ SELECT title FROM books WHERE author_id = NULL;
 Expect OL005 in the job log and one finding in the job summary. Replace `= NULL` with `IS NULL` and push again. Expect zero findings for this file. GitHub may show annotations directly on changed lines. Review the Actions job for the full count.
 
 To verify OL026, use [dml_scope.sql](core/dml_scope.sql) as the only changed SQL file in a review-only test repository. Never execute it or include it in a deployment. Expect four OL026 annotations at lines 2, 3, 10 and 11. The messages omit SQL text. The action reads committed files only.
+
+Change only [dynamic_review.sql](core/dynamic_review.sql) to verify OL005 at
+line 7, column 37 in the defining literal. Runtime-dependent SQL is skipped.
+Annotations contain static rule descriptions and source locations.
 
 Change only [plan_review.sql](core/plan_review.sql) to check OL009 on line 2, OL035 on lines 6 and 8, and OL017 on line 14.
 
