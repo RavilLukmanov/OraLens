@@ -2,6 +2,10 @@ name: OraLens tests
 
 on:
   workflow_call:
+    inputs:
+      package:
+        type: boolean
+        default: false
   push:
     branches-ignore: [main, 'release/**']
     tags: ['**']
@@ -19,7 +23,7 @@ jobs:
   tests:
     name: ${{ matrix.os }} / Python ${{ matrix.python }} / ${{ matrix.mode }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -27,6 +31,10 @@ jobs:
         python: ['3.13']
         mode: [xlsx]
         include:
+          - os: macos-latest
+            target: macOS-arm64
+          - os: windows-latest
+            target: Windows-x64
           - os: ubuntu-24.04
             python: '3.9'
             mode: standard
@@ -56,3 +64,15 @@ jobs:
         env:
           PYTHONPATH: .
         run: python packaging/launch.py --self-test
+      - name: Install packaging tools
+        if: inputs.package && matrix.target != ''
+        run: python -m pip install pyinstaller==6.16.0
+      - name: Build and verify ${{ matrix.target }} archive
+        if: inputs.package && matrix.target != ''
+        run: python packaging/build.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.package && matrix.target != ''
+        with:
+          name: OraLens-${{ matrix.target }}
+          path: OraLens-*.zip
+          if-no-files-found: error

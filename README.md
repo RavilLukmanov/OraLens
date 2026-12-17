@@ -189,7 +189,7 @@ Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic co
 
 There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases, 60 constraint cases and 40 grouped outer join cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 
-The **OraLens tests** workflow runs on pushes and pull requests. For pushes to `main` and `release/**`, **Package OraLens** calls the same tests before building archives. It checks Python 3.13 with XLSX support on Linux, macOS and Windows, plus Python 3.9 without optional packages on Linux. See **Actions** for individual results.
+The **OraLens tests** workflow runs on pushes and pull requests. For pushes to `main` and `release/**`, **Package OraLens** runs the same matrix. Each native archive is built on its test runner when packaging is required. It checks Python 3.13 with XLSX support on Linux, macOS and Windows, plus Python 3.9 without optional packages on Linux. See **Actions** for individual results.
 
 ```sh
 python3 -m unittest discover -s core -v
