@@ -164,7 +164,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -1348,6 +1348,37 @@ function completeSQL(){
 }
 $('completeSQL').onclick=completeSQL
 q.addEventListener('keydown',e=>{if(e.ctrlKey&&e.code==='Space'){e.preventDefault();completeSQL()}})
+function outlineSQL(text){
+ const tokens=[],entries=[]
+ const re=/--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(?:n?q)'([^\s])|"(?:[^"]|"")*(?:"|$)|'(?:[^']|'')*(?:'|$)|[a-z0-9_$#]+|[^\s]/gi
+ let m,line=1,pos=0
+ while((m=re.exec(text))){
+  if(m[1]){
+   const end=text.indexOf(({'[':']','(':')','{':'}','<':'>'}[m[1]]||m[1])+"'",re.lastIndex)
+   if(end<0)break
+   re.lastIndex=end+2;continue
+  }
+  if(/^(--|\/\*|')/.test(m[0]))continue
+  while(pos<m.index)if(text[pos++]==='\n')line++
+  tokens.push({word:m[0].toUpperCase(),raw:m[0],start:m.index,line})
+ }
+ let depth=0
+ for(let i=0;i<tokens.length;i++){
+  const t=tokens[i],next=tokens[i+1],word=t.word
+  if(word==='(')depth++
+  if(word===')')depth=Math.max(0,depth-1)
+  let label=''
+  if(['SELECT','INSERT','MERGE','UPDATE','DELETE'].includes(word))label=word
+  if(['FUNCTION','PROCEDURE'].includes(word)&&next&&/^[A-Z_"]/.test(next.word)){
+   label=word+' '+next.raw
+   if(tokens[i+2]?.word==='.')label+='.'+(tokens[i+3]?.raw||'')
+  }
+  if(['WITH',','].includes(tokens[i-1]?.word)&&next?.word==='AS'&&tokens[i+2]?.word==='(')label='CTE '+t.raw
+  if(label)entries.push({label:'L'+t.line+' · '+(depth?'↳ '.repeat(Math.min(depth,6)):'')+label,use:()=>revealOffset(t.start,t.start+t.raw.length)})
+ }
+ return entries
+}
+$('outlineSQL').onclick=()=>editorList('SQL outline',outlineSQL(q.value),'No statements or declarations found.')
 $('run').onclick=run
 q.onkeydown=e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();run()}}
 addDoc('Example.sql',q.value);run()

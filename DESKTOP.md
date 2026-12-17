@@ -154,6 +154,14 @@ Enter accepts the first filtered item. Arrow keys navigate. Suggestions use
 uppercase unquoted catalog identifiers and explicit table names. Aliases and
 SQL scope are not resolved. A bare prefix searches across the catalog.
 
+## Outline
+
+Choose Outline and filter by name, statement keyword or line number.
+The list indexes SELECT and DML keywords, FUNCTION and PROCEDURE names,
+and simple name AS (...) CTEs. It skips comments and quoted literals.
+This lexical index can include keywords such as FOR UPDATE and omits CTEs
+with explicit column lists. Arrows indicate parenthesis depth.
+
 ## Format SQL
 
 Open Example.sql and choose Format SQL. Both statements should appear in the

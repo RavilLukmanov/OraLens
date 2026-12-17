@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Outline jumps to statements, CTEs and PL/SQL declarations.
+
 - Complete suggests tables and columns from the loaded schema.
 
 - Snippets inserts Oracle examples or personal templates and supports local JSON import and export.
