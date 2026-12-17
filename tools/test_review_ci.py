@@ -89,6 +89,13 @@ class ReviewCI(unittest.TestCase):
         log = self.check_run(0)
         self.assertEqual(log.count('OL014'), 6)
 
+    def test_disconnected_annotation(self):
+        (self.root / 'sample.sql').write_text('select * from private_a a, private_b b where a.id=1')
+        self.commit()
+        log = self.check_run(1, ORALENS_STRICT='true')
+        self.assertIn('OL025', log)
+        self.assertNotIn('private_a', log)
+
     def test_constraint_annotations(self):
         sql = 'select 1 from t where private_id=1 and private_id=2 and y>2 and y>1 and z not in (1,null)'
         (self.root / 'sample.sql').write_text(sql)

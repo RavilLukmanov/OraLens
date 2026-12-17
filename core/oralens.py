@@ -189,7 +189,7 @@ def analyze(sql: str, catalog=None):
     return analyze_source(Source(sql), catalog)
 
 
-RULES = ('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES) + tuple(plsql.MESSAGES) + tuple(constraints.MESSAGES)
+RULES = tuple(sorted(('OL001', 'OL002', 'OL003', 'OL004', 'OL005', 'OL006', 'OL007', 'OL008') + tuple(MESSAGES) + tuple(plsql.MESSAGES) + tuple(constraints.MESSAGES)))
 BASIC_RULES = tuple(code for code in RULES if code not in ('OL002', 'OL006', 'OL007', 'OL008', 'OL010'))
 COLUMN_MESSAGES = {
     'OL006': '{} was not found in the loaded columns for this source. Verify the spelling and catalog coverage.',

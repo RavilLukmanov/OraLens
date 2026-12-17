@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL024 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL025 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -243,3 +243,11 @@ Run `python3 core/oralens.py core/grouped_conflicts.sql`. The [first query](grou
 OL022 can combine multiple OR groups in a conjunction. It reports the outer AND only if all alternatives conflict. An unresolved alternative such as `x = :v` cannot prove a conflict on its own. Local warnings still apply inside individual branches. Group analysis skips incomplete proofs after 64 alternatives per group or 2,048 total node visits and predicate replays per condition.
 
 Nested queries and CASE arms are checked separately. General negations, other functions, bind values and string comparisons are skipped. Redundancy is reported at most once per name per branch. Overlapping ranges may require both predicates. OL024 covers explicit scalar NULL list members. OL002 separately reviews nullable columns in subqueries using metadata. Neither check rewrites SQL.
+
+## OL025 · Disconnected FROM sources
+
+Run `python3 core/oralens.py core/disconnected.sql`. The [first query](disconnected.sql) filters books but pairs each qualifying book with every author. OL025 points to the first disconnected source at line 3, column 20. The second query connects both aliases and stays quiet. No catalog is required.
+
+For flat SELECTs with comma-separated tables and a WHERE clause, each direct comparison between qualified columns links two aliases. Indirect connections count. Two separate groups still trigger one finding even if each group has internal joins. Check the intended relationship before editing. A connected graph cannot establish that the join keys are correct.
+
+The check accepts simple AND-separated comparisons, literal and bind filters, and qualified IS NULL or IS NOT NULL tests. It skips ambiguous or unsupported syntax such as OR, functions, unqualified columns, nested queries, (+), grouped predicates and mixed JOIN syntax. OL012 handles explicit CROSS JOIN and a simple comma-separated pair without WHERE.

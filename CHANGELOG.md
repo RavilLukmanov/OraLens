@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL025 for disconnected comma-separated sources with simple WHERE filters. Added ten paired cases and a [runnable example](core/disconnected.sql).
+
 - Added bounded OL022 checks for nested AND/OR groups, with a [pair of examples](core/grouped_conflicts.sql).
 
 - Extended OL022 and OL023 to explicit TO_DATE calls with seven numeric date masks and four-digit years.

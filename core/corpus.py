@@ -140,8 +140,18 @@ def constraints():
             yield code, base.format(hit), base.format(clean)
 
 
+def disconnected():
+    for clause in ('b.book_id=2', 'a.author_id>0', 'b.title is null',
+                   'b.book_id=:id', "a.name='Demo'"):
+        base = 'select b.title from demo.books b, demo.authors a where ' + clause
+        yield 25, base, base + ' and b.author_id=a.author_id'
+        base = ('select b.title from demo.books b, demo.authors a, demo.books c '
+                'where b.author_id=a.author_id and ' + clause)
+        yield 25, base, base + ' and c.author_id=a.author_id'
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

@@ -49,3 +49,7 @@ OL001 walks each group in source order. OL005 checks direct NULL operands of equ
 Run `python3 -m unittest discover -s core -p test_logic_tree.py` for precedence, clause isolation, positions and depth tests.
 
 [Constraint checks](core/constraints.py) traverse the boolean tree iteratively. AND shares limits by qualified name. OR starts independent branches for local checks. A second OL022 pass replays predicates into fresh limits for each alternative of a grouped conjunction. It reports at the outer AND only when every path conflicts. The pass stops at 64 alternatives per group or 2,048 node visits and predicate replays per condition. Incomplete proofs produce no group warning. Numeric IN sets hold up to 64 distinct values. Decimal and Gregorian date endpoints record strictness in separate domains. NULL requirements and excluded values are tracked separately. OL022–OL024 use fixed messages so CI annotations omit SQL text. See the [limits and examples](core/README.md).
+
+## Source connectivity
+
+[OL025](core/performance.py) builds an undirected graph for a flat comma-separated FROM list with simple WHERE filters. Each alias is a vertex. Direct comparisons between qualified columns add edges. An iterative traversal from the first source identifies the first unreachable source in SQL order. Unsupported terms abandon the check for that statement. The graph uses linear space in the number of sources and links. The [example](core/disconnected.sql) is checked in Core and Desktop.

@@ -20,7 +20,64 @@ FUNC = re.compile(rf'{PREFIX}(TRUNC|LOWER|UPPER)\s*\(\s*{COLUMN}\s*\)\s*(?:[=<>]
 NUMBER = re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*[+-]?[0-9]+(?:\.[0-9]+)?{END}', FLAGS)
 LIKE = re.compile(rf'{PREFIX}{COLUMN}\s+(?P<like>LIKE)\s*(?P<value>\?+){END}', FLAGS)
 
+# Only compare direct columns and literals. An opaque expression could hide a link.
+OPERAND = rf'(?:{IDENT}\s*\.\s*{IDENT}|:[\w$#]+|[+-]?\d+(?:\.\d+)?|\?+)'
+PREDICATE = re.compile(
+    rf'\s*(?P<lhs>{OPERAND})\s*(?:(?:<>|!=|<=|>=|=|<|>)\s*(?P<rhs>{OPERAND})'
+    rf'|\bIS\s+(?:NOT\s+)?NULL)\s*', FLAGS)
+AND = re.compile(r'(?<![\w$#:])AND(?![\w$#])', FLAGS)
+QUALIFIER = re.compile(rf'({IDENT})\s*\.', FLAGS)
+
+
+def disconnected(relations, clause, raw):
+    """Return the first source outside the first component, or skip unknown syntax."""
+    positions = {}
+    start = 0
+    for part in relations.split(','):
+        match = TABLE.fullmatch(part)
+        if not match:
+            return
+        alias = (match['alias'] or match['table']).upper()
+        if alias in positions:
+            return
+        positions[alias] = start + len(part) - len(part.lstrip())
+        start += len(part) + 1
+
+    graph = {name: set() for name in positions}
+    start = 0
+    for term in AND.split(clause):
+        match = PREDICATE.fullmatch(term)
+        if not match:
+            return
+        refs = []
+        for side in ('lhs', 'rhs'):
+            operand = match[side] or ''
+            if operand.startswith('?') and raw[start + match.start(side)] != "'":
+                return
+            qualifier = QUALIFIER.match(operand)
+            if qualifier:
+                name = qualifier[1].upper()
+                if name not in graph:
+                    return
+                refs.append(name)
+        if len(refs) == 2:
+            left, right = refs
+            graph[left].add(right)
+            graph[right].add(left)
+        start += len(term) + 3  # AND
+
+    pending = [next(iter(graph))]
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name not in seen:
+            seen.add(name)
+            pending.extend(graph[name] - seen)
+    return next((pos for name, pos in positions.items() if name not in seen), None)
+
+
 MESSAGES = {
+    'OL025': 'Disconnected FROM sources. Filters leave separate groups of tables. Check for a missing join condition or confirm that every combination is intended.',
     'OL009': 'Function on a filtered column. Check the access plan and any matching function-based index.',
     'OL010': 'Character column compared with a numeric literal. Check intended types and possible conversion of nonnumeric values.',
     'OL011': 'Leading LIKE wildcard. Check whether a prefix search would preserve the intended matches.',
@@ -62,6 +119,10 @@ def hints(source, catalog):
         stop = TAIL.search(sql, tail.end())
         clause = sql[tail.end():stop.start() if stop else None]
         offset = base + tail.end()
+        if ',' in relations and clause.strip():
+            pos = disconnected(relations, clause, source.text[offset:offset + len(clause)])
+            if pos is not None:
+                yield 'OL025', base + frm.end() + pos
         for m in FUNC.finditer(clause):
             if m['col'].upper() not in ('SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'NULL', 'USER'):
                 yield 'OL009', offset + m.start(1)

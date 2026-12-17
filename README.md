@@ -2,7 +2,7 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. The current source includes 24 SQL and PL/SQL checks. Nineteen run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
+Review Oracle SQL locally before running it. The current source includes 25 SQL and PL/SQL checks. Twenty run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for simple SELECT statements.
 
 No Oracle client or database connection required.
 
@@ -58,7 +58,7 @@ On Windows, use `py -3` in place of `python3`. If the browser does not open, cop
 
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
 
-The screenshot below shows the 0.1.0 interface. Current source runs 19 of 24 rules without a schema.
+The screenshot below shows the 0.1.0 interface. Current source runs 20 of 25 rules without a schema.
 
 ![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
 
@@ -139,6 +139,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL022 | Can any OR alternative satisfy the surrounding AND filters? Also checks numeric lists and date bounds. | [Conditions](core/constraints.sql) · [Grouped filters](core/grouped_conflicts.sql) |
 | OL023 | Is a condition repeated or implied by another? | [Conditions](core/constraints.sql) |
 | OL024 | Does a scalar NOT IN list contain NULL? | [Conditions](core/constraints.sql) |
+| OL025 | Are comma-separated sources disconnected despite WHERE filters? | [Missing join](core/disconnected.sql) |
 
 ## Use the command line
 
@@ -151,7 +152,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Nineteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Twenty rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 
@@ -162,7 +163,7 @@ Nineteen rules work from SQL alone. OL002, OL006–OL008 and OL010 need column d
 
 ## Run the tests
 
-Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 250 pairs covering all 24 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 260 pairs covering all 25 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
 
 There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases, 60 constraint cases and 40 grouped outer join cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 
