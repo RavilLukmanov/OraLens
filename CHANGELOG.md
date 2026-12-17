@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a per-tab SQL Health dashboard and a rule filter that works with severity and pagination.
+
 - Added Desktop severity filters, filtered pagination and severity in Desktop JSON exports.
 
 - Added OL034 for [review select into exceptions](core/select_scope.sql) with ten paired regression cases.

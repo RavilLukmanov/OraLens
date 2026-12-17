@@ -91,7 +91,16 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #sideHead{padding:0 6px;flex-shrink:0;flex-wrap:wrap}
 #sideHead button{font-size:13px;padding:7px}
 #sideHead button[aria-pressed=true]{border-radius:0;border-bottom:2px solid var(--blue)}
-#count:not(:empty){padding:10px 16px 0;background:var(--paper);font-weight:600;color:var(--muted)}
+#ruleRow:not([hidden]),.healthHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#ruleRow{padding:9px 13px 0}#ruleFilter{flex:1;min-width:0;width:0;padding:5px 6px;border:1px solid var(--line);border-radius:5px;color:var(--fg);background:var(--paper);font:12px system-ui}
+#count{font-size:12px;color:var(--muted)}.healthHead b{font-size:15px}
+.healthBar{height:6px;display:flex;margin:12px 0 7px;border-radius:4px;overflow:hidden;background:var(--line)}
+.healthBar span{background:var(--amber)}.healthBar span+span{background:var(--blue)}
+.healthMeta{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
+.healthMeta span:first-child{color:var(--amber)}.healthMeta span:nth-child(2){color:var(--blue)}
+#levels button[data-level=warning][aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
+#summary .stats{margin:12px 0 6px}
+#summary details{margin-top:5px}
 #depPanel{padding:14px;min-width:0}
 .depFilters,.depPager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .depFilters>*{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--fg);font:inherit;min-width:0;max-width:100%}
@@ -170,11 +179,11 @@ WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
 <aside>
 <div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled>Export JSON</button></div>
-<div id="reviewPanel"><div id="count"></div><div id="summary"></div><div id="levels" role="group" aria-label="Filter by severity" hidden>
+<div id="reviewPanel"><div id="summary"></div><div id="levels" role="group" aria-label="Filter by severity" hidden>
 <button data-level="all" title="Show every finding">All</button>
 <button data-level="warning" title="Check possible correctness or data risks first">Warnings</button>
 <button data-level="review" title="Inspect context-dependent findings">Review</button>
-</div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
+</div><div id="ruleRow" hidden><select id="ruleFilter" aria-label="Filter by rule"></select><span id="count" aria-live="polite"></span></div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
 <div id="depPanel" hidden>
  <div class="depFilters"><input type="search" aria-label="Filter dependencies" id="depSearch" placeholder="Find an object or routine"><select id="depOp" aria-label="Operation"><option value="">All operations</option></select></div>
  <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button></div>
@@ -349,7 +358,7 @@ function position(){
 function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
- $('levels').hidden=true
+ $('levels').hidden=true;$('ruleRow').hidden=true;$('ruleFilter').replaceChildren()
  $('findingPages').hidden=true
  clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('export').disabled=true
@@ -944,10 +953,35 @@ function jump(line,column){
  }
  sync();position()
 }
+function health(data,summary){
+ const total=data.findings.length,counts=new Map()
+ let warnings=0
+ for(const f of data.findings){
+  counts.set(f.code,(counts.get(f.code)||0)+1)
+  if(f.severity==='warning')warnings++
+ }
+ const head=el('div','','healthHead'),bar=el('div','','healthBar'),meta=el('div','','healthMeta')
+ head.append(el('b','SQL Health'),el('small',data.overview.kind==='SQL'?'Oracle SQL':'PL/SQL · '+data.overview.kind))
+ bar.setAttribute('aria-hidden','true')
+ for(const n of [warnings,total-warnings]){
+  const segment=el('span','');segment.style.width=(total?100*n/total:0)+'%';bar.append(segment)
+ }
+ meta.append(el('span',warnings+' warning'+(warnings===1?'':'s')),el('span',(total-warnings)+' for review'),el('span',counts.size+' rule'+(counts.size===1?'':'s')+' matched'))
+ summary.replaceChildren(head,bar,meta)
+ const select=$('ruleFilter')
+ select.replaceChildren(new Option('All rules',''))
+ for(const [code,n] of [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))){
+  select.add(new Option(code+' · '+names[code]+' ('+n+')',code))
+ }
+ select.value=active.rule||''
+ select.disabled=!total
+ select.onchange=()=>{active.rule=select.value;showFindings(0)}
+ $('ruleRow').hidden=false
+}
 function show(data){
  active.report=data;$('export').disabled=false
  const o=data.overview,summary=$('summary'),stats=el('div','','stats'),details=el('details','')
- summary.replaceChildren(el('b',o.kind==='SQL'?'Oracle SQL':'PL/SQL · '+o.kind),stats)
+ health(data,summary);summary.append(stats)
  for(const [key,value] of Object.entries({Lines:o.lines,SELECT:o.selects,JOIN:o.joins,Rules:data.rules.length+'/'+Object.keys(names).length})){
   const cell=el('div','');cell.append(el('b',value),el('small',key));stats.append(cell)
  }
@@ -986,15 +1020,15 @@ let firstFinding=0
 function showFindings(start){
  const data=active.report
  if(!data)return
- const rows=active.level==='all'?data.findings:data.findings.filter(f=>f.severity===active.level)
+ const rows=data.findings.filter(f=>(active.level==='all'||f.severity===active.level)&&(!active.rule||f.code===active.rule))
  for(const button of $('levels').children)button.setAttribute('aria-pressed',String(button.dataset.level===active.level))
- $('count').textContent=rows.length+' of '+data.findings.length+' findings'
+ $('count').textContent=rows.length+' of '+data.findings.length
  firstFinding=start
  $('findingPages').hidden=rows.length<=pageSize
  $('findingRange').textContent=rows.length?(start+1)+'–'+Math.min(start+pageSize,rows.length)+' of '+rows.length:''
  $('findingBack').disabled=start===0
  $('findingForward').disabled=start+pageSize>=rows.length
- items.textContent=rows.length?'':data.findings.length?'No findings at this level. Choose All to reset.':'No matches for the active rules.'
+ items.textContent=rows.length?'':data.findings.length?'No matches. Choose All and All rules to reset.':'No matches for the active rules.'
  for(const f of rows.slice(start,start+pageSize)){
   const review=f.severity==='review',btn=el('button','','issue'+(review?' review':''))
   btn.append(el('small','Ln '+f.line+' · Col '+f.column),el('b',f.code+' · '+(review?'Review':'Warning')),el('strong',names[f.code]),f.message)
@@ -1008,7 +1042,7 @@ function turnFindings(direction){
 $('findingBack').onclick=()=>turnFindings(-1)
 $('findingForward').onclick=()=>turnFindings(1)
 async function run(){
- active.level='all';active.report=null;reset()
+ active.rule='';active.level='all';active.report=null;reset()
  const id=++version, payload={sql:q.value}
  items.textContent='Analyzing…';$('count').textContent=''
  try{

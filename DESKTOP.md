@@ -210,3 +210,7 @@ Open [select_scope.sql](core/select_scope.sql). OL034 highlights SELECT on line 
 ## Filter review findings
 
 After **Analyze SQL**, select **Warnings** for possible correctness or data risks, **Review** for context-dependent checks, or **All** to reset. Each count covers the whole tab. Filters restart pagination and keep the original line and column. Rerunning analysis resets the filter. Export JSON includes every finding with a severity field, regardless of filter. These levels do not change GitHub Action strict mode.
+
+## SQL Health
+
+The dashboard counts warnings, review items and distinct rules matched across the active tab. The bar shows the distribution of findings. It is not a quality score. Select a severity and a rule to narrow the list. Rules are ordered by match count. The visible count changes with the filters. The totals above remain unchanged. Choose **All** and **All rules** to clear both filters. Zero findings does not validate SQL.
