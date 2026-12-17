@@ -71,7 +71,12 @@ Open [plsql_loop.sql](core/plsql_loop.sql) to review a procedure. Expect OL019, 
 
 ## Performance checks on main
 
-Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 19 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect fourteen active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
+Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 34 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect 29 active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
+
+With the sample schema, analyze [oracle_review.sql](core/oracle_review.sql).
+OL010 checks text versus numeric literals in either order and direct
+column comparisons in a single-table WHERE or a two-table JOIN ON.
+The warning describes a conversion risk. Actual values are never read.
 
 ## Column sources
 

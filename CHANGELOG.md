@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OL010 covers reversed numeric literals and direct text-to-number column comparisons.
+
 - JSON exports use an explicit field list and exclude output lineage.
 
 - SQL complexity breaks down structural scores by SELECT statement.

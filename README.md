@@ -126,7 +126,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL007 | Does the column occur in multiple sources? | [Column checks](core/column_validation.sql) |
 | OL008 | Is the table qualifier undeclared? | [Column checks](core/column_validation.sql) |
 | OL009 | Function on a filtered column | [Performance review](core/performance.sql) |
-| OL010 | Possible implicit conversion | [Performance review](core/performance.sql) |
+| OL010 | Text compared to numeric literals or columns | [Conversion checks](core/oracle_review.sql) |
 | OL011 | Leading LIKE wildcard | [Performance review](core/performance.sql) |
 | OL012 | Cartesian product | [Performance review](core/performance.sql) |
 | OL013 | DISTINCT on an ungrouped aggregate | [Performance review](core/performance.sql) |

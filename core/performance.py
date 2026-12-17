@@ -25,6 +25,45 @@ FUNC = re.compile(rf'{PREFIX}(TRUNC|LOWER|UPPER)\s*\(\s*{COLUMN}\s*\)\s*(?:[=<>]
 NUMBER = re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*[+-]?[0-9]+(?:\.[0-9]+)?{END}', FLAGS)
 LIKE = re.compile(rf'{PREFIX}{COLUMN}\s+(?P<like>LIKE)\s*(?P<value>\?+){END}', FLAGS)
 
+NUMERIC_LITERAL = r'[+-]?[0-9]+(?:\.[0-9]+)?'
+REVERSED = re.compile(rf'{PREFIX}{NUMERIC_LITERAL}\s*(?P<op><>|!=|>=|<=|[=<>])\s*{COLUMN}{END}', FLAGS)
+FIELD = rf'(?:{IDENT}\s*\.\s*)?{IDENT}'
+FIELDS = re.compile(rf'{PREFIX}({FIELD})\s*(<>|!=|>=|<=|[=<>])\s*({FIELD}){END}', FLAGS)
+TWO_TABLES = re.compile(
+    rf'\s*({PLAIN})\s+(?:(?:LEFT|RIGHT|FULL|INNER)\s+(?:OUTER\s+)?)?JOIN\s+({PLAIN})\s+ON\s+(.+)', FLAGS | re.S)
+TEXT_TYPES = {'VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR'}
+NUMBER_TYPES = {'NUMBER', 'FLOAT', 'BINARY_FLOAT', 'BINARY_DOUBLE', 'INTEGER', 'DECIMAL'}
+
+
+def field_conversions(tables, predicate, owners, catalog):
+    scope = {}
+    for table in tables:
+        name = table['table'].upper()
+        alias = (table['alias'] or name).upper()
+        candidates = owners.get(name, set())
+        owner = (table['owner'] or '').upper()
+        if alias in scope or (not owner and len(candidates) != 1):
+            return
+        scope[alias] = (owner or next(iter(candidates)), name)
+
+    def family(field):
+        parts = re.split(r'\s*\.\s*', field.upper())
+        if len(parts) == 1 and len(scope) != 1:
+            return
+        target = scope.get(parts[0]) if len(parts) == 2 else next(iter(scope.values()))
+        column = target and catalog.get((*target, parts[-1]))
+        if column:
+            kind = column.data_type.upper().split('(')[0].strip()
+            if kind in TEXT_TYPES:
+                return 'text'
+            if kind in NUMBER_TYPES:
+                return 'number'
+
+    for match in FIELDS.finditer(predicate):
+        if {family(match[1]), family(match[3])} == {'number', 'text'}:
+            yield match.start(2)
+
+
 # Only compare direct columns and literals. An opaque expression could hide a link.
 OPERAND = rf'(?:{IDENT}\s*\.\s*{IDENT}|:[\w$#]+|[+-]?\d+(?:\.\d+)?|\?+)'
 PREDICATE = re.compile(
@@ -173,7 +212,7 @@ MESSAGES = {
     'OL027': 'Possible zero aggregate divisor. Check empty inputs and zero totals. Consider NULLIF only if a NULL result is appropriate.',
     'OL025': 'Disconnected FROM sources. Filters leave separate groups of tables. Check for a missing join condition or confirm that every combination is intended.',
     'OL009': 'Function on a filtered column. Check the access plan and any matching function-based index.',
-    'OL010': 'Character column compared with a numeric literal. Check intended types and possible conversion of nonnumeric values.',
+    'OL010': 'Character and numeric values are compared. Check for nonnumeric text before implicit conversion (ORA-01722).',
     'OL011': 'Leading LIKE wildcard. Check whether a prefix search would preserve the intended matches.',
     'OL012': 'Cartesian product. Confirm that every combination of rows is intended.',
     'OL013': 'DISTINCT on a single ungrouped aggregate. Check whether DISTINCT can be removed.',
@@ -248,6 +287,11 @@ def hints(source, catalog):
                 yield 'OL027', base + divisor.start()
         tail = TAIL.search(sql, frm.end())
         relations = sql[frm.end():tail.start() if tail else None]
+        joined = TWO_TABLES.fullmatch(relations) if catalog else None
+        if joined:
+            tables = [TABLE.fullmatch(joined[i]) for i in (1, 2)]
+            for pos in field_conversions(tables, joined[3], owners, catalog):
+                yield 'OL010', base + frm.end() + joined.start(3) + pos
         cross = CROSS.search(relations)
         pair = PAIR.fullmatch(relations) if ',' in relations else None
         if cross:
@@ -283,9 +327,11 @@ def hints(source, catalog):
             continue
         owner = owner.upper() if owner else next(iter(candidates))
         alias = (relation['alias'] or table).upper()
-        for m in NUMBER.finditer(clause):
+        for pos in field_conversions([relation], clause, owners, catalog):
+            yield 'OL010', offset + pos
+        for m in (match for pattern in (NUMBER, REVERSED) for match in pattern.finditer(clause)):
             if m['qual'] and m['qual'].upper() != alias:
                 continue
             field = catalog.get((owner, table, m['col'].upper()))
-            if field and field.data_type.upper() in ('VARCHAR2', 'NVARCHAR2', 'CHAR', 'NCHAR'):
+            if field and field.data_type.upper().split('(')[0].strip() in TEXT_TYPES:
                 yield 'OL010', offset + m.start('op')
