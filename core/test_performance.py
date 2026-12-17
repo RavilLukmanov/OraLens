@@ -75,3 +75,13 @@ class PerformanceTests(unittest.TestCase):
                 self.assertFalse(self.codes(base + fn + '(sysdate) = :v'))
         self.assertFalse(self.codes('select * from books where round(book_id, 2)=1'))
         self.assertEqual(self.codes('select * from books where trim(title) is null'), ['OL009'])
+
+    def test_repeated_outputs(self):
+        for expr in ('upper(b.title)', '(select count(*) from books)',
+                     '(select max(x.id) from t x where x.id=b.id)'):
+            sql = 'select '+expr+' a,\n  '+expr.upper()+' as second from books b'
+            self.assertEqual([(r.line, r.column) for r in analyze(sql) if r.code == 'OL035'], [(2, 3)])
+        for body in ['f(id), f(id)', "upper('A'),upper('B')", 'upper(a),upper(b)',
+                     'upper(a), upper(a)||b', '(select max(x) from t),(select max(y) from t)',
+                     'upper(a) from t; select upper(a)', 'upper(a) from t union select upper(a)']:
+            self.assertNotIn('OL035', self.codes('select '+body+' from t'))

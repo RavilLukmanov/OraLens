@@ -332,7 +332,7 @@ const names={OL001:'Mixed AND / OR',OL002:'Nullable NOT IN',OL003:'Midnight cuto
  OL014:'Unreferenced local variable',OL015:'Silent WHEN OTHERS handler',OL016:'COMMIT inside loop',
  OL017:'SQL inside loop',OL018:'Literal zero divisor',OL019:'Unreferenced input parameter',
  OL020:'Potential multi-row SELECT INTO',OL021:'Concatenated dynamic SQL',
- OL022:'Conflicting conditions',OL023:'Redundant condition',OL024:'NULL in NOT IN list',OL025:'Disconnected FROM sources',OL026:'Unrestricted data change',OL027:'Possible zero aggregate divisor',OL028:'Nullable aggregate in NOT IN',OL029:'Duplicate removal across tagged branches',OL030:'Correlated scalar aggregate',OL031:'DISTINCT over complete grouping keys',OL032:'Fixed status in WHEN OTHERS',OL033:'Explicit cursor without a visible CLOSE',OL034:'Review SELECT INTO exceptions'}
+ OL022:'Conflicting conditions',OL023:'Redundant condition',OL024:'NULL in NOT IN list',OL025:'Disconnected FROM sources',OL026:'Unrestricted data change',OL027:'Possible zero aggregate divisor',OL028:'Nullable aggregate in NOT IN',OL029:'Duplicate removal across tagged branches',OL030:'Correlated scalar aggregate',OL031:'DISTINCT over complete grouping keys',OL032:'Fixed status in WHEN OTHERS',OL033:'Explicit cursor without a visible CLOSE',OL034:'Review SELECT INTO exceptions',OL035:'Repeated SELECT expression'}
 let version=0,catalog=null,active,docs=[],size=14,serial=0
 function el(tag,text,cls=''){const node=document.createElement(tag);node.textContent=text;node.className=cls;return node}
 function tabs(){
@@ -450,7 +450,7 @@ function reset(){
  $('findingPages').hidden=true
  clearDependencies()
  version++;items.textContent='Analyze SQL to refresh findings.';$('count').textContent='';$('summary').replaceChildren();$('exportHtml').disabled=$('export').disabled=true
- $('status').textContent=catalog?'Schema loaded · 34 rules available':'29 rules available · Import Data enables OL002, OL006–OL008 and OL010'
+ $('status').textContent=catalog?'Schema loaded · 35 rules available':'30 rules available · Import Data enables OL002, OL006–OL008 and OL010'
 }
 function layout(){
  paint.style.width=q.clientWidth+'px';paint.style.height=nums.style.height=q.clientHeight+'px'

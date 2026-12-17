@@ -71,7 +71,7 @@ Open [plsql_loop.sql](core/plsql_loop.sql) to review a procedure. Expect OL019, 
 
 ## Performance checks on main
 
-Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 34 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect 29 active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
+Choose **Import Data → Load Sample Schema**. Close the dialog, open [performance.sql](core/performance.sql), then select **Analyze SQL**. Expect 35 active rules and five Review cards, OL009 through OL013. Remove the schema and analyze again. Expect 30 active rules and four cards. OL010 requires a known column type. The original 0.1.0 release predates these checks.
 
 With the sample schema, analyze [oracle_review.sql](core/oracle_review.sql).
 OL010 checks text versus numeric literals in either order and direct
@@ -90,6 +90,8 @@ full oracle_review.sql example should yield OL010 twice, OL025, OL012 and OL015.
 Open [plan_review.sql](core/plan_review.sql). OL009 highlights TRIM on a
 filtered column. Applying TRIM to a bind variable is outside this check.
 Review the actual execution plan and any function-based index before editing SQL.
+
+OL035 points to repeated projection expressions in the same example. Compare the highlighted output with the earlier expression.
 
 ## Column sources
 

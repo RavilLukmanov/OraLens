@@ -316,12 +316,12 @@ class ColumnSourceTests(unittest.TestCase):
         from desktop import review
         sql = 'select title from books;\n' * 500 + 'select b.typo from books b'
         report = review(dict(sql=sql, sample=True))
-        self.assertEqual(len(report['rules']), 34)
+        self.assertEqual(len(report['rules']), 35)
         self.assertEqual(report['findings'][0]['line'], 501)
         self.assertEqual(report['findings'][0]['code'], 'OL006')
         self.assertTrue(report['sources_truncated'])
         self.assertNotIn('issue', report['sources'][0])
-        self.assertEqual(len(review(dict(sql=sql))['rules']), 29)
+        self.assertEqual(len(review(dict(sql=sql))['rules']), 30)
 
     def test_lineage_example(self):
         from desktop import review

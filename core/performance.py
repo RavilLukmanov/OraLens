@@ -203,7 +203,60 @@ def grouped_distinct(sql):
         key = []
 
 
+REPEATABLE = {'ABS', 'ROUND', 'TRIM', 'LTRIM', 'RTRIM', 'UPPER', 'LOWER', 'TRUNC', 'TO_CHAR', 'TO_NUMBER'}
+SCALAR_AGG = re.compile(
+    rf'SELECT (?:COUNT|MIN|MAX|AVG|SUM) \(\) FROM (?:{IDENT} \. )?{IDENT}'
+    rf'(?: {IDENT})?(?: WHERE {IDENT} \. {IDENT} = {IDENT} \. {IDENT})?', FLAGS)
+
+
+def repeated_outputs(sql):
+    """Match complete projection items in one SELECT, ignoring their labels."""
+    if '(' not in sql or ',' not in sql or not SELECT.match(sql):
+        return
+    tree = query_tree.parse_statement(sql)
+    if not tree or any(g.operator for g in tree.groups):
+        return
+    root = tree.groups[0]
+    if not root.select:
+        return
+    seen = set()
+    begin = root.select.start + 1
+    if root.tokens[begin][0] in ('ALL', 'DISTINCT', 'UNIQUE'):
+        begin += 1
+    for end in range(begin, root.select.from_index + 1):
+        if end != root.select.from_index and root.tokens[end][0] != ',':
+            continue
+        item = root.tokens[begin:end]
+        begin = end + 1
+        if not item:
+            continue
+        fn, offset = item[0]
+        size = 1 if fn == '()' else 2
+        if len(item) < size or item[size-1][0] != '()':
+            continue
+        suffix = [word for word, _ in item[size:]]
+        if suffix and not (len(suffix) <= 2 and (len(suffix) == 1 or suffix[0] == 'AS')
+                           and query_tree.NAME.fullmatch(suffix[-1])):
+            continue
+        group = tree.groups[tree.openings[item[size-1][1]]].tokens
+        words = tuple(word for word, _ in group)
+        if fn == '()' and SCALAR_AGG.fullmatch(' '.join(words)):
+            args = tree.groups[tree.openings[group[2][1]]].tokens
+            fields = tuple(word for word, _ in args)
+            if fields != ('*',) and not re.fullmatch(FIELD, ' '.join(fields), FLAGS):
+                continue
+            key = (fn, words, fields)
+        elif fn in REPEATABLE and re.fullmatch(FIELD, ' '.join(words), FLAGS):
+            key = (fn, words)
+        else:
+            continue
+        if key in seen:
+            yield offset
+        seen.add(key)
+
+
 MESSAGES = {
+    'OL035': 'Repeated SELECT expression. Compare plan starts and verify that sharing the expression preserves the intended output.',
     'OL031': 'DISTINCT includes every simple GROUP BY key. Verify whether duplicate elimination is needed and compare the plans.',
     'OL030': 'A scalar aggregate references an outer row. Check plan starts and actual row counts before considering a grouped join.',
     'OL029': 'Distinct branches have different numeric tags. Check output types and the plan before considering UNION ALL. Keep duplicate removal within each branch.',
@@ -261,6 +314,8 @@ def hints(source, catalog):
         owners.setdefault(table, set()).add(owner)
     for statement in re.finditer(r'[^;]+', source.masked):
         sql = statement[0]
+        for pos in repeated_outputs(sql):
+            yield 'OL035', statement.start() + pos
         distinct = grouped_distinct(sql)
         if distinct is not None:
             yield 'OL031', statement.start() + distinct

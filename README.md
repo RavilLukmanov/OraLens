@@ -2,7 +2,7 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. The current source includes 34 SQL and PL/SQL checks. Twenty-nine run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for SELECT statements with nested queries, CTEs and CASE.
+Review Oracle SQL locally before running it. The current source includes 35 SQL and PL/SQL checks. Thirty run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for SELECT statements with nested queries, CTEs and CASE.
 
 No Oracle client or database connection required.
 
@@ -60,7 +60,7 @@ The [SQL Health dashboard](DESKTOP.md#sql-health) summarizes warnings and review
 
 The built-in example shows two findings. Click **OL004** to jump to the filter that removes authors without an available book. Click **OL005** to see why comparing a column to NULL with an equals sign misses rows.
 
-The screenshot below shows the 0.1.0 interface. Current source runs 29 of 34 rules without a schema.
+The screenshot below shows the 0.1.0 interface. Current source runs 30 of 35 rules without a schema.
 
 ![OraLens showing a filtered LEFT JOIN and a NULL comparison in the demo editor](assets/review.jpg)
 
@@ -151,6 +151,7 @@ Both queries can be intentional. OraLens points to the condition so you can deci
 | OL032 | Does an exception handler replace the error with a fixed result? | [Fixed status in WHEN OTHERS](core/handler_status.sql) |
 | OL033 | Is a locally opened cursor missing a later CLOSE? | [Explicit cursor without a visible CLOSE](core/cursor_scope.sql) |
 | OL034 | Are both zero-row and multiple-row outcomes handled? | [Review SELECT INTO exceptions](core/select_scope.sql) |
+| OL035 | Is a function or scalar aggregate repeated in the SELECT list? | [Repeated outputs](core/plan_review.sql) |
 
 The [documentation tests](core/test_documentation.py) check each example above against its rule with and without the sample catalog. They use static analysis only. Run them with `python3 -m unittest discover -s core -p test_documentation.py`.
 
@@ -183,7 +184,7 @@ Twenty-nine rules work from SQL alone. OL002, OL006–OL008 and OL010 need colum
 
 ## Run the tests
 
-Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 360 pairs covering all 34 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
+Run `python3 core/test_corpus.py` for a breakdown by category. The [synthetic corpus](core/corpus.py) contains 370 pairs covering all 35 rules. Each pair includes a query expected to produce a specific finding and a control expected to produce none. The suite compares the full list of rule codes, including duplicates. It reports exact matches per case and counts extra and missed findings separately.
 
 There are 50 cases each for joins, NULLs, dates, logical conditions, subqueries and window functions, plus 100 PL/SQL cases, 60 constraint cases and 40 grouped outer join cases. Window cases check how surrounding rules interact with analytic expressions. The tests use [sample metadata](core/columns.csv) and do not execute SQL. These template-based checks measure regressions on known inputs. They cannot estimate accuracy on independent workloads.
 

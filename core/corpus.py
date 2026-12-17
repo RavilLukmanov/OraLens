@@ -218,8 +218,15 @@ def select_scope():
         yield 34, base + 'end;', base + 'exception when no_data_found or too_many_rows then raise; end;'
 
 
+def repeated_outputs():
+    for fn in ('upper', 'lower', 'trim', 'round', 'abs'):
+        for prefix in ('', 't.'):
+            base = f'select {fn}({prefix}x) a, {fn}({prefix}'
+            yield 35, base + 'x) b from items t', base + 'y) b from items t'
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, handler_status, cursor_scope, select_scope, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, handler_status, cursor_scope, select_scope, dml_constants, repeated_outputs):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

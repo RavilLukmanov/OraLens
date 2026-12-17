@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL034 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL035 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -301,3 +301,12 @@ Only simple column keys with matching qualifiers in a flat SELECT are checked. A
 [select_scope.sql](select_scope.sql) flags SELECT at 2:3. A direct single-column SELECT INTO may return zero or multiple rows. Check NO_DATA_FOUND and TOO_MANY_ROWS, including whether the caller should receive them. Intentional propagation can be correct. The second example explicitly propagates both. Do not add a silent handler to clear a review.
 
 The check accepts handlers in the current or enclosing executable block, including WHEN OTHERS. It does not evaluate handler quality, uniqueness constraints or caller behavior. It skips SELECTs inside exception handlers, aggregates, BULK COLLECT, DUAL, explicit row limits and complex projections. OL020 covers grouped and combined queries.
+
+## OL035 · Repeated SELECT expression
+
+The second and subsequent matching outputs are marked in a simple outer SELECT.
+The check compares single-column built-ins and scalar COUNT, MIN, MAX, AVG or
+SUM subqueries over a simple table with an optional qualified equality.
+Output aliases and case are ignored. Arbitrary functions, set operations and
+literal arguments are skipped. A repeated expression does not establish how
+many times Oracle evaluates it. Compare execution plans before rewriting.

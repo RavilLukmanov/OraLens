@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL035 for repeated projection functions and simple scalar aggregates, with ten paired regression cases.
+
 - OL009 covers seven additional single-argument functions and more WHERE operators.
 
 - OL015 recognizes silent RETURN and ROLLBACK exits. OL032 detects fixed results after ROLLBACK.
