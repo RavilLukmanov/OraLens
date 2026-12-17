@@ -13,3 +13,8 @@ __pycache__/
 /private/
 # Synthetic sample required by Desktop and tests.
 !/core/columns.csv
+
+# Personal SQL templates exported by Desktop.
+snippets.json
+snippets ([0-9]*).json
+snippets [0-9]*.json
