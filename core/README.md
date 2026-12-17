@@ -73,7 +73,7 @@ does not prove that any row contains NULL. Check the data and intended
 handling of outer NULLs before changing the predicate.
 
 Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
-Without a catalog OL001, OL003–OL005, OL009 and OL011–OL026 run. OL002 recognizes a single bare column
+Without a catalog OL001, OL003–OL005, OL009 and OL011–OL027 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
 names for reliable lookup. Filters, joins and expressions are skipped.
@@ -259,3 +259,9 @@ Review [dml_scope.sql](dml_scope.sql) using `python3 core/oralens.py core/dml_sc
 Supported targets are standalone UPDATE and DELETE statements on ordinary unquoted tables with optional schema and alias. The rule skips MERGE, procedural units, dynamic SQL and inline view targets. Separate PL/SQL units with a slash on its own line. No warning does not guarantee a safe row count.
 
 OL026 also flags filters proved true by direct comparisons of signed integers with up to 15 digits. AND requires both sides to be proved true. OR requires one. Lines 10 and 11 in the example trigger the rule. Lines 14 and 15 stay quiet. In particular, `WHERE 1=1 AND book_id=:id` still limits the update. A self-comparison such as `book_id=book_id` can exclude NULLs. Subqueries, CASE, comma lists and more complex expressions can prevent a proof.
+
+## OL027 · Possible zero aggregate divisor
+
+Review [aggregate_division.sql](aggregate_division.sql). The slash at 2:12 marks a possible zero divisor. A direct SUM or AVG can be zero. COUNT can return zero when no rows or no non-null values qualify. NULLIF returns NULL instead of dividing by zero. Use it only if that result is intended.
+
+The check covers direct aggregate denominators in flat SELECT lists. It skips CASE, HAVING, analytic calls, grouped COUNT(*), arbitrary column divisors and wrapped expressions. It does not infer actual data values.

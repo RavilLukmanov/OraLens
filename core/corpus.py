@@ -163,8 +163,15 @@ def dml_constants():
             yield 26, hit, stmt + ' where (' + clause + ') and book_id=:key'
 
 
+def division():
+    for expr in ('sum(price)', 'avg(price)', 'count(*)', 'count(b.id)', 'sum(b.qty)'):
+        for numerator in ('1', '100'):
+            base = f'select {numerator} / {{}} from items b'
+            yield 27, base.format(expr), base.format(f'nullif({expr},0)')
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, dml_constants):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, dml_constants):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

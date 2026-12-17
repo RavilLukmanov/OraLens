@@ -76,7 +76,13 @@ def disconnected(relations, clause, raw):
     return next((pos for name, pos in positions.items() if name not in seen), None)
 
 
+DIVISOR = re.compile(
+    rf'/\s*(?P<fn>SUM|AVG|COUNT)\s*\(\s*(?P<arg>\*|{COLUMN})\s*\)'
+    r'(?!\s*(?:OVER|KEEP)\b)', FLAGS)
+GUARD = re.compile(r'\b(?:CASE|HAVING)\b', FLAGS)
+
 MESSAGES = {
+    'OL027': 'Possible zero aggregate divisor. Check empty inputs and zero totals. Consider NULLIF only if a NULL result is appropriate.',
     'OL025': 'Disconnected FROM sources. Filters leave separate groups of tables. Check for a missing join condition or confirm that every combination is intended.',
     'OL009': 'Function on a filtered column. Check the access plan and any matching function-based index.',
     'OL010': 'Character column compared with a numeric literal. Check intended types and possible conversion of nonnumeric values.',
@@ -89,7 +95,7 @@ MESSAGES = {
 def hints(source, catalog):
     if not catalog:
         upper = source.masked.upper()
-        if not any(key in upper for key in ('LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
+        if not any(key in upper for key in ('/', 'LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
             return
     owners = {}
     for owner, table, _ in catalog or ():
@@ -103,6 +109,12 @@ def hints(source, catalog):
         if not frm:
             continue
         base = statement.start()
+        if '/' in sql and not GUARD.search(sql):
+            grouped = re.search(r"\bGROUP\s+BY\b", sql, FLAGS)
+            for divisor in DIVISOR.finditer(sql, start.end(), frm.start()):
+                if divisor['arg'] == '*' and (divisor['fn'].upper() != 'COUNT' or grouped):
+                    continue
+                yield 'OL027', base + divisor.start()
         tail = TAIL.search(sql, frm.end())
         relations = sql[frm.end():tail.start() if tail else None]
         cross = CROSS.search(relations)

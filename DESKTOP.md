@@ -174,3 +174,7 @@ Open [disconnected.sql](core/disconnected.sql) and choose **Analyze SQL**. Click
 ## Check data changes
 
 Open [dml_scope.sql](core/dml_scope.sql) in OraLens only. Choose **Analyze SQL**. OL026 highlights the unrestricted UPDATE and DELETE on lines 2 and 3. Lines 10 and 11 also trigger OL026 because their filters always hold. Compare them with lines 14 and 15, which still restrict the target. Never run this sample against a database.
+
+## Review aggregate divisors
+
+Open [aggregate_division.sql](core/aggregate_division.sql) and select **Analyze SQL**. Expect OL027 on line 2. Compare the NULLIF guard on line 3. No sample schema is required.

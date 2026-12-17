@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added OL027 for [possible zero aggregate divisor](core/aggregate_division.sql) with ten paired regression cases.
+
 - Extended OL026 to true integer comparisons and grouped AND/OR filters. Added ten paired cases covering constant filters and restrictive controls.
 
 - Added OL026 for standalone UPDATE and DELETE without an outer WHERE. See [DML scope](core/dml_scope.sql).
