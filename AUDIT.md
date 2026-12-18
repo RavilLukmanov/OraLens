@@ -1,6 +1,6 @@
 # Release review · 18 December 2026
 
-**Decision — keep the development version.** Package run 57 passed on Windows x64, macOS arm64 and two Linux environments for 00cdbba. Interactive validation and a fresh build of the latest changes are pending. The published v0.1.0 binaries have a smaller feature set than main.
+**Decision — retain candidate status.** [Run 58](CANDIDATE.md) passed for 70513ea on Windows x64, macOS arm64 and two Linux environments. The packaged applications passed automated self-tests. Manual acceptance on both operating systems remains open.
 
 ## Evidence from macOS
 

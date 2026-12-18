@@ -1,18 +1,35 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OraLens · Try a predicate review</title>
+<title>OraLens · Local Oracle SQL and PL/SQL review</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#152f41;font:17px/1.55 system-ui}main{max-width:780px;padding:5vh 5%;margin:auto}header{font-weight:bold;letter-spacing:.1em;color:#01675e}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1}pre{white-space:pre-wrap;background:#10293c;color:#dbfff5;padding:1.3em;border-radius:12px;font-size:.94em}label{cursor:pointer;font-weight:bold}input{width:20px;height:20px;vertical-align:middle;accent-color:#006c5f}table{width:100%;text-align:left;border-collapse:collapse;background:white}td,th{padding:.65em;border-bottom:1px solid #cad6db}tr.hit{background:#d6f5eb}small{display:block;margin-top:2em}a{color:#006158}
 section{margin-top:2rem;padding-top:1rem;border-top:1px solid #bdd0d3}h2{line-height:1.2}output{display:block;margin:1em 0;color:#005448;font-weight:600}select{font:inherit;padding:.35em;max-width:100%}input[type=checkbox]{vertical-align:middle}td,th{overflow-wrap:anywhere}table{font-size:clamp(.85rem,3vw,1rem)}
+main{max-width:1000px;padding:24px clamp(14px,4vw,48px) 60px}
+body{background:#edf3f4}nav,.actions{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}
+nav{margin-bottom:20px}nav strong{font-size:1.55rem;margin-right:auto;letter-spacing:-.05em}
+nav a,.actions a{font-size:.92rem;font-weight:650;text-underline-offset:4px}
+.hero,section{border:1px solid #d4e1e4;border-radius:20px;padding:clamp(18px,4vw,36px);background:white;margin:18px 0}
+.hero{background:linear-gradient(115deg,#10293c,#104d52);color:white;border:none}
+.hero p{max-width:59ch;color:#ddf0ef}.hero header{color:#8ce5cf}h1{max-width:21ch;margin:.4em 0;letter-spacing:-.04em}
+.hero a{color:white}.hero .cta{display:inline-block;background:#93edd2;color:#12383a;padding:11px 17px;border-radius:9px;text-decoration:none}
+section header,.hero header{font-size:.8rem}h2{font-size:clamp(1.35rem,4vw,1.9rem);margin:.6em 0}
+pre{overflow-wrap:anywhere}#status,output{padding:12px;background:#edf8f6;border-left:4px solid #147260}
+:focus-visible{outline:3px solid #e18822;outline-offset:4px}
+@media(max-width:480px){nav strong{width:100%}body{font-size:16px}pre{padding:12px;font-size:.82rem}th,td{padding:7px}}
 </style>
-<main><header>OraLens / SQL REVIEW</header>
-<h1>Which books pass the filter?</h1>
+<main><nav aria-label="Examples"><strong>OraLens</strong><a href="#filters">Filters</a><a href="#nulls">NULLs</a><a href="#plans">Plans</a><a href="#start">Get started</a></nav>
+<div class="hero"><header>ORACLE SQL &amp; PL/SQL · 1.0.0-rc.1</header>
+<h1>Review Oracle SQL before you run it.</h1>
+<p>Explore 35 checks, trace dependencies and compare execution plans locally. No database connection required.</p>
+<div class="actions"><a class="cta" href="#filters">Try three examples ↓</a><a href="#start">Test the candidate</a></div></div>
+<section id="filters"><header>01 / OPERATOR PRECEDENCE</header>
+<h2>Which books pass the filter?</h2>
 <p>Find available books in History or Science. Watch the first row as you change the grouping.</p>
 <label><input type="checkbox" id="group"> Group both categories before checking availability</label>
 <pre id="query"></pre>
 <p id="status" aria-live="polite"></p>
-<table><thead><tr><th>Category</th><th>Available</th><th>Selected</th></tr></thead><tbody></tbody></table>
-<section><header>02 / NULL HANDLING</header><h2>Where did author 7 go?</h2>
+<table><thead><tr><th>Category</th><th>Available</th><th>Selected</th></tr></thead><tbody></tbody></table></section>
+<section id="nulls"><header>02 / NULL HANDLING</header><h2>Where did author 7 go?</h2>
 <p>Find authors without books. The subquery returns author IDs 2 and 5, plus an optional NULL.</p>
 <pre>SELECT author_id FROM authors
 WHERE author_id NOT IN
@@ -20,14 +37,18 @@ WHERE author_id NOT IN
 <label><input id="nullable" type="checkbox" checked> Include a book with an unknown author</label>
 <output id="nullResult" aria-live="polite"></output>
 <p>OraLens flags a nullable subquery column as OL002 when schema metadata is available. The warning describes a possibility even if no current row contains NULL.</p></section>
-<section><header>03 / EXECUTION PLANS</header><h2>How far off was the estimate?</h2>
+<section id="plans"><header>03 / EXECUTION PLANS</header><h2>How far off was the estimate?</h2>
 <p>One operation, one start, 100 estimated rows.</p>
 <label>Actual rows <select id="actual"><option>20</option><option>100</option><option selected>2000</option></select></label>
 <output id="estimate" aria-live="polite"></output>
 <p>Compare filters and data distribution before changing the query. A row ratio alone cannot tell you how long an operation took.</p></section>
-<section><h2>Try your own query locally</h2>
+<section id="start"><h2>Try your own query locally</h2>
 <p>From a source checkout with Python 3.9 or later, run the command below. Choose Open SQL for code or Import Data for column definitions.</p>
-<pre>python3 desktop.py</pre></section>
+<pre>python3 desktop.py</pre>
+<p>Prefer an archive? Sign in to GitHub for the unsigned Windows x64 or Apple silicon candidate. Extract both ZIP layers. The first-run guide includes checksums.</p>
+<div class="actions"><a hidden id="build">Get build 58</a><a hidden id="guide">First-run guide</a></div>
+<h2>Help test the first review</h2><p>Load the sample schema and open the sample NOT IN query. Did you find OL002? Tell us which step was confusing. Feedback is public. Leave out SQL, screenshots and local URLs.</p>
+<a hidden id="feedback">Share first-run feedback →</a></section>
 <small>Illustrations with fixed data. No SQL is executed. No database or network access required.</small>
 <a id="source" hidden>Try OraLens on GitHub →</a></main>
 <script>
@@ -59,5 +80,9 @@ function examples(){
 nullable.onchange=actual.onchange=examples;
 examples();
 const owner=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
-if(owner){const link=document.querySelector('#source');link.href='https://github.com/'+owner[1]+'/OraLens';link.hidden=false}
+if(owner){const link=document.querySelector('#source');link.href='https://github.com/'+owner[1]+'/OraLens';link.hidden=false;
+ for(const [id,path] of Object.entries({build:'/actions/runs/50304768968',guide:'/blob/main/CANDIDATE.md',feedback:'/issues/new?template=05-first-review.yml'})){
+  const a=document.getElementById(id);a.href=link.href+path;a.hidden=false;
+ }
+}
 </script></html>

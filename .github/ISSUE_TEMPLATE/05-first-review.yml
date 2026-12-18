@@ -1,0 +1,38 @@
+name: First review feedback
+description: Tell us how far you got with the built-in example.
+title: "[First review] "
+body:
+  - type: markdown
+    attributes:
+      value: "This issue is public. Describe only the built-in example. Omit SQL, files, local URLs, screenshots and personal information."
+  - type: dropdown
+    id: platform
+    attributes:
+      label: What did you try?
+      options:
+        - Windows x64 archive
+        - macOS arm64 archive
+        - Python source
+        - Website only
+    validations:
+      required: true
+  - type: dropdown
+    id: progress
+    attributes:
+      label: How far did you get?
+      options:
+        - Explored the website
+        - Found the download
+        - Opened the editor
+        - Loaded the sample schema
+        - Found OL002
+        - Understood the warning and compared both queries
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: Which step was clear or confusing?
+      placeholder: I expected the sample query to open as soon as I loaded the schema.
+    validations:
+      required: true
