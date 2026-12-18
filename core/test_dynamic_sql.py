@@ -81,4 +81,52 @@ class DynamicReview(unittest.TestCase):
         sql = "begin v:='delete from t' || suffix; execute immediate v; end;"
         self.assertTrue(next(sites(Source(sql))).value.slots)
         self.assertFalse(analyze(sql))
-        self.assertIsNone(next(sites(Source("open c for 'select '||get_name();"))).value)
+        partial = next(sites(Source("open c for 'select '||get_name();"))).value
+        self.assertEqual(partial.text, 'select {{@CALL_L1_C23}}')
+        self.assertFalse(analyze("open c for 'delete from t '||get_name();"))
+        self.assertIsNone(next(sites(Source("open c for get_name();"))).value)
+
+    def test_nested_accumulation(self):
+        sql = """begin s := 'select ';
+        if a then
+          if b then s := s || '1'; else s := s || '2'; end if;
+        elsif c then s := s || '3';
+        elsif d then s := s || '4';
+        else s := s || '5'; end if;
+        s := s || ' from dual';
+        open c for s; end;"""
+        paths = list(sites(Source(sql)))
+        self.assertEqual([x.branch for x in paths],
+                         ['IF / IF', 'IF / ELSE', 'ELSIF 1', 'ELSIF 2', 'ELSE'])
+        self.assertEqual([x.value.text for x in paths],
+                         [f'select {i} from dual' for i in range(1, 6)])
+
+    def test_branch_limits(self):
+        for n in (16, 17):
+            sql = "if a then s:='select 0 from dual';" + (
+                "elsif b then s:='select 1 from dual';" * (n-2)
+            ) + "else s:='select 2 from dual'; end if; open c for s;"
+            paths = list(sites(Source(sql)))
+            if n == 16:
+                self.assertEqual(len(paths), 16)
+            else:
+                self.assertEqual(len(paths), 1)
+                self.assertIsNone(paths[0].value)
+
+    def test_path_offsets(self):
+        sql = """s := 'select * from books';
+        if flag then s := s || ' where x = null';
+        elsif other then s := s || ' where y = null';
+        else s := s || ' where z is null'; end if;
+        open c for s;"""
+        rows = [r for r in analyze(sql) if r.code == 'OL005']
+        self.assertEqual([r.line for r in rows], [2, 3])
+        self.assertIn('ELSIF 1', rows[1].message)
+
+    def test_opaque_calls(self):
+        sql = """open c for 'select '||pkg.f(g(1,2), 'a'||'b')||','||pkg.f(3)||' from dual';"""
+        value = next(sites(Source(sql))).value
+        self.assertEqual(len(value.slots), 2)
+        self.assertNotEqual(value.slots[0][2], value.slots[1][2])
+        self.assertNotIn('pkg', value.text)
+        self.assertIsNone(next(sites(Source("open c for 'select '||f(x;"))).value)

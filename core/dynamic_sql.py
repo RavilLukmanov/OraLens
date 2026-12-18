@@ -50,8 +50,38 @@ def literal(raw, start):
     return Value(raw[prefix+1:-1].replace("''", "'"), tuple(offsets))
 
 
+def call_slots(tokens, source):
+    """Treat a call inside a concatenation as one unknown text fragment."""
+    if not any(t[0] == '||' for t in tokens):
+        return tokens
+    result = []
+    i = 0
+    while i < len(tokens):
+        word, pos, end = tokens[i]
+        j = i + 1
+        if NAME.fullmatch(word):
+            while j + 1 < len(tokens) and tokens[j][0] == '.' and NAME.fullmatch(tokens[j+1][0]):
+                j += 2
+            if j < len(tokens) and tokens[j][0] == '(':
+                depth = 1
+                j += 1
+                while j < len(tokens) and depth:
+                    depth += (tokens[j][0] == '(') - (tokens[j][0] == ')')
+                    j += 1
+                if depth:
+                    return []
+                line, column = source.location(pos)
+                result.append((f'@CALL_L{line}_C{column}', pos, tokens[j-1][2]))
+                i = j
+                continue
+        result.append(tokens[i])
+        i += 1
+    return result if any(t[0] == '||' for t in result) else tokens
+
+
 def expression(tokens, source, values, budget):
     """Keep unknown simple operands as spans, never infer their values."""
+    tokens = call_slots(tokens, source)
     parts = []
     depth = 0
     operand = True
@@ -66,8 +96,8 @@ def expression(tokens, source, values, budget):
             if word.startswith('?'):
                 value = literal(source.text[pos:end], pos)
             else:
-                value = values.get(word)
-                if (value is None and len(tokens) > 1 and NAME.fullmatch(word)
+                value = None if word.startswith('@') else values.get(word)
+                if (value is None and len(tokens) > 1 and (NAME.fullmatch(word) or word.startswith('@'))
                         and word not in ('NULL', 'TRUE', 'FALSE')):
                     marker = '{{' + word + '}}'
                     value = Value(marker, (pos,) * len(marker), ((0, len(marker), word),))
@@ -185,52 +215,98 @@ def bind_summary(inner, template):
     return result
 
 
-def branch_pair(history, source, budget):
-    """Recognize only adjacent IF/ELSE assignments followed by END IF."""
-    if len(history) != 3:
-        return None
-    first, second, last = history
-    if [t[0] for t in last] != ['END', 'IF'] or not second or second[0][0] != 'ELSE':
-        return None
-    if first and first[0][0] == 'BEGIN':
-        first = first[1:]
-    words = [t[0] for t in first]
-    if words[:1] != ['IF'] or words.count('THEN') != 1 or 'CASE' in words:
-        return None
-    left, right = first[words.index('THEN')+1:], second[1:]
-    if (min(len(left), len(right)) < 3 or left[0][0] != right[0][0]
-            or left[1][0] != ':=' or right[1][0] != ':='):
-        return None
-    return left[0][0], [(label, expression(body[2:], source, {}, budget))
-                        for label, body in [('IF', left), ('ELSE', right)]]
+MAX_PATHS = 16
+MAX_DEPTH = 8
+
+
+def fork(paths, label):
+    return [(f'{path} / {label}' if path else label, env.copy()) for path, env in paths]
+
+
+def empty_paths():
+    return [('', {})]
+
+
+def control(stmt, paths, stack):
+    """Split conditional prefixes and rejoin alternatives only at END IF."""
+    words = [t[0] for t in stmt]
+    if words == ['END', 'IF']:
+        if not stack:
+            return [], empty_paths()
+        frame = stack.pop()
+        if frame is None or not frame['has_else']:
+            return [], empty_paths()
+        joined = frame['done'] + paths
+        return [], joined if len(joined) <= MAX_PATHS else empty_paths()
+
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if word in ('IF', 'ELSIF', 'ELSE'):
+            if word == 'IF':
+                stack.append(dict(base=paths, done=[], count=0, has_else=False)
+                             if len(stack) < MAX_DEPTH else None)
+            frame = stack[-1] if stack else None
+            if frame is not None and word != 'IF':
+                if frame['has_else'] or len(frame['done']) + len(paths) >= MAX_PATHS:
+                    stack[-1] = frame = None
+                else:
+                    frame['done'].extend(paths)
+            if frame is None:
+                paths = empty_paths()
+            else:
+                label = word
+                if word == 'ELSIF':
+                    frame['count'] += 1
+                    label += ' ' + str(frame['count'])
+                frame['has_else'] = word == 'ELSE'
+                paths = fork(frame['base'], label)
+            i += 1
+            if word != 'ELSE':
+                while i < len(words) and words[i] != 'THEN':
+                    if words[i] == 'CASE':
+                        if stack:
+                            stack[-1] = None
+                        return [], empty_paths()
+                    i += 1
+                if i == len(words):
+                    return [], empty_paths()
+                i += 1
+        elif word in ('BEGIN', 'LOOP', 'EXCEPTION'):
+            paths = empty_paths()
+            i += 1
+        else:
+            break
+    boundary = max((j for j in range(i, len(words)) if words[j] in
+                    ('BEGIN', 'THEN', 'ELSE', 'LOOP', 'EXCEPTION')), default=-1)
+    if boundary >= 0:
+        return stmt[boundary+1:], empty_paths()
+    return stmt[i:], paths
 
 
 def sites(source):
     """Only inspect SQL operands of dynamic statements ending in semicolons."""
     if not re.search(r'\b(?:EXECUTE|OPEN)\b', source.masked, re.I):
         return
-    values = {}
+    paths = empty_paths()
+    stack = []
     budget = [500_000]
     tokens = []
-    history = []
     for m in MASKED.finditer(source.masked):
         word = m[0].upper()
         if word != ';':
             tokens.append((word, m.start(), m.end()))
             continue
         stmt, tokens = tokens, []
-        prior = history
-        history = history[-2:] + [stmt]
-        boundary = max((i for i, token in enumerate(stmt) if token[0] in
-                        ('BEGIN', 'THEN', 'ELSE', 'LOOP', 'EXCEPTION')), default=-1)
-        if boundary >= 0:
-            values.clear()
-            stmt = stmt[boundary+1:]
+        stmt, paths = control(stmt, paths, stack)
         if not stmt:
-            values.clear()
             continue
         if stmt[0][0] not in ('EXECUTE', 'OPEN'):
-            assignment(stmt, source, values, budget)
+            if len(stmt) < 3 or stmt[1][0] != ':=':
+                paths = empty_paths()
+            else:
+                for _, values in paths:
+                    assignment(stmt, source, values, budget)
             continue
         op, pos, _ = stmt[0]
         if op == 'EXECUTE' and len(stmt) > 1 and stmt[1][0] == 'IMMEDIATE':
@@ -239,18 +315,21 @@ def sites(source):
               and stmt[2][0] == 'FOR' and (len(stmt) == 3 or stmt[3][0] not in ('SELECT', 'WITH'))):
             start, kind = 3, 'OPEN FOR'
         else:
-            values.clear()
+            paths = empty_paths()
             continue
         end = next((j for j in range(start, len(stmt))
                     if stmt[j][0] in ('INTO', 'BULK', 'USING', 'RETURNING')), len(stmt))
         inputs, outputs = clauses(stmt[end:], source)
-        pair = branch_pair(prior, source, budget) if boundary < 0 and end == start+1 else None
-        if pair and stmt[start][0] == pair[0]:
-            for label, value in pair[1]:
-                yield Site(kind, pos, value, inputs, outputs, label)
-        else:
-            yield Site(kind, pos, expression(stmt[start:end], source, values, budget), inputs, outputs)
-        values.clear()
+        operand = stmt[start:end]
+        if len(paths) > 1 and (not operand or not any(
+                word in env for _, env in paths for word, _, _ in operand)):
+            paths = empty_paths()
+        if len(paths) > 1 and len(operand) == 1 and any(
+                operand[0][0] not in env for _, env in paths):
+            paths = empty_paths()
+        for label, values in paths:
+            yield Site(kind, pos, expression(operand, source, values, budget), inputs, outputs, label)
+        paths = empty_paths()
 
 
 def review_sites(source, catalog, analyze_inner, reports):

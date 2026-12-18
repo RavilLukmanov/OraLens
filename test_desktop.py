@@ -360,6 +360,24 @@ class ColumnSourceTests(unittest.TestCase):
         for changed in (sql.replace('else s','else other'), sql.replace('open c','mutate(s); open c')):
             self.assertEqual(review(dict(sql=changed))['dynamic'][0]['status'], 'Unresolved')
 
+    def test_simulate_branch_call(self):
+        from desktop import review
+        sql = """s:='select :id from dual';
+        if a then s:=s||' where n='||pkg.compute(2);
+        elsif b then s:=s||' where n=3';
+        else s:=s||' where n=4'; end if;
+        open c for s using v;"""
+        report = review(dict(sql=sql))
+        self.assertEqual([x['status'] for x in report['dynamic']], ['Partial', 'Reviewed', 'Reviewed'])
+        args = dict(sql=sql, index=0)
+        data = review(dict(args, action='dynamic_preview'))
+        name = next(part['parameter'] for part in data['parts'] if 'parameter' in part)
+        self.assertTrue(name.startswith('@CALL_L2_C'))
+        self.assertNotIn('compute', json.dumps(data))
+        sim = review(dict(args, action='dynamic_simulate', values={name: '42'}))
+        self.assertEqual(sim['text'], 'select :id from dual where n=42')
+        self.assertEqual(sim['bindings']['positions'], 1)
+
     def test_dynamic_preview(self):
         from desktop import review
         sql = "begin open c for 'select :v from dual where id='||arg using 1; end;"

@@ -107,8 +107,8 @@ operand budget bound copying. The extractor never evaluates functions.
 Simple unknown identifiers inside concatenations become typed spans with
 decoded offsets and source positions. Literal text that resembles a marker
 is never interpreted as an operand. Partial statements (up to 512 spans)
-are excluded from automatic findings. Function calls and unsupported
-expressions stay unresolved.
+are excluded from automatic findings. Calls inside concatenations become opaque slots
+keyed by source location. Standalone calls stay unresolved.
 
 The loopback preview endpoint reconstructs a requested site on demand.
 Simulation derives the same spans from source, permits exactly the expected
@@ -122,7 +122,8 @@ slots per group to original source coordinates without exposing argument
 expressions. DML output placeholders after RETURNING INTO have a separate
 target list. Quoted binds, anonymous blocks and malformed lists are skipped.
 
-A three-statement lookback recognizes IF/ELSE assignments and END IF
-immediately before a dynamic call. Each alternative uses an independent
-environment and the shared extraction budget. Reports identify the path
-without storing its SQL. Both paths count toward the 100-preview limit.
+An iterative stack forks assignment environments for IF, ELSIF and ELSE.
+Each arm starts from its parent environment. END IF joins up to 16 paths
+at a maximum tracked depth of eight. Missing ELSE, unsupported statements
+or exceeded limits discard uncertain state. The original extraction budget
+is shared across all alternatives. Each path counts toward the preview limit.

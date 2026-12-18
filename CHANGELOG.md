@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Trace nested IF and ELSIF paths, follow SQL concatenation across branches,
+  and simulate opaque function results by source location.
+
 - Separate RETURNING INTO targets from USING inputs, map bind positions
   to source locations and preview simple IF/ELSE SQL paths independently.
 

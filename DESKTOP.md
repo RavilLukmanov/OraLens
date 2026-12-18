@@ -137,10 +137,17 @@ For dynamic INSERT, UPDATE and DELETE, the preview compares output binds
 after RETURNING INTO separately from USING inputs. BULK COLLECT INTO targets
 are counted as well. Anonymous PL/SQL blocks are excluded.
 
-When IF and ELSE each assign one SQL expression to the same variable and
-the next statement opens or executes it, review both labeled paths.
-OraLens does not evaluate the condition. Nested decisions, ELSIF and
-intervening statements are outside this pattern.
+For IF / ELSIF / ELSE, open each labeled path separately. Nested conditions
+show labels such as IF / ELSE. OraLens tracks consecutive assignments,
+including a shared prefix and a suffix appended after END IF. It does not
+evaluate conditions. Joining paths requires an explicit ELSE. Review is
+bounded to eight levels and 16 alternatives. An intervening procedure
+can change the SQL variable, so it clears the recovered text.
+
+A marker such as @CALL_L4_C12 represents one function result in a
+concatenation at line 4, column 12. Supply synthetic output for the whole
+call, including any nested expressions. No functions are invoked.
+Standalone calls remain unresolved.
 
 ## Column sources
 
