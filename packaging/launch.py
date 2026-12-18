@@ -26,4 +26,4 @@ if __name__ == '__main__':
         assert rename['total'] == 2
         print('OraLens smoke test passed')
     else:
-        serve()
+        serve(open_browser=sys.argv[1:] != ['--no-browser'])

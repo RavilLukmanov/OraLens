@@ -302,13 +302,14 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(json.dumps(result).encode())
 
 
-def serve():
+def serve(open_browser=True):
     with HTTPServer(('127.0.0.1', 0), Handler) as server:
         server.address = '127.0.0.1:' + str(server.server_port)
         url = 'http://' + server.address + '/#' + TOKEN
         print('Open', url, flush=True)
         print('Press Ctrl+C to stop.')
-        webbrowser.open(url)
+        if open_browser:
+            webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

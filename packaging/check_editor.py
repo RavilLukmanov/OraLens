@@ -1,0 +1,78 @@
+"""Exercise the unpacked candidate using synthetic examples and installed Chrome."""
+from contextlib import contextmanager
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from playwright.sync_api import expect, sync_playwright
+
+
+@contextmanager
+def editor(binary, browser):
+    with subprocess.Popen([str(binary), '--no-browser'], cwd=binary.parent,
+                          stdout=subprocess.PIPE, text=True) as process:
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(error.name))
+        try:
+            line = process.stdout.readline().strip()
+            if not re.fullmatch(r'Open http://127\.0\.0\.1:[0-9]+/#[a-f0-9]{48}', line):
+                raise RuntimeError('No local editor URL')
+            page.set_default_timeout(15000)
+            try:
+                page.goto(line[5:])
+            except Exception:
+                raise RuntimeError('Editor did not open') from None
+            expect(page.locator('#sql')).to_be_visible()
+            yield page
+            assert not errors, errors
+        finally:
+            page.close()
+            process.terminate()
+            process.wait(timeout=10)
+
+
+def check(binary):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='chrome', headless=True)
+        with editor(binary, browser) as page:
+            page.locator('#importMeta').click()
+            page.locator('#sample').click()
+            expect(page.locator('#info')).to_contain_text('5 columns')
+            page.locator('#tryDemo').click()
+            findings = page.locator('#items button')
+            expect(findings).to_have_count(1)
+            expect(findings).to_contain_text('OL002')
+            findings.click()
+            assert page.locator('#sql').evaluate(
+                'q => q.value.slice(q.selectionStart,q.selectionEnd)') == 'NOT'
+            print('Sample schema, review and navigation passed')
+            page.locator('#planOpen').click()
+            page.locator('#planDemo').click()
+            cards = page.locator('#planReport .planCard')
+            expect(cards).to_have_count(2)
+            cards.last.click()
+            expect(cards.last).to_have_attribute('aria-pressed', 'true')
+            page.locator('#planClose').click()
+            print('Sample plan comparison passed')
+        with editor(binary, browser) as page:
+            expect(page.locator('#schema')).to_contain_text('No schema loaded')
+            print('Fresh launch passed')
+        browser.close()
+
+
+if __name__ == '__main__':
+    target = sys.argv[1]
+    version = Path('VERSION').read_text(encoding='ascii').strip()
+    archive = Path(f'OraLens-{version}-{target}.zip').resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        if sys.platform == 'darwin':
+            subprocess.check_call(['ditto', '-x', '-k', archive, tmp])
+            name = 'OraLens'
+        else:
+            shutil.unpack_archive(archive, tmp)
+            name = 'OraLens.exe'
+        check(Path(tmp) / 'OraLens' / name)
