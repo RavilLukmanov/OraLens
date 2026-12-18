@@ -323,3 +323,24 @@ def unit_hints(source, start, end, procedural):
         yield 'OL018', match.start()
     if procedural:
         yield from review_unit(source.masked[start:end], start, source.text)
+
+
+_RERAISE = re.compile(
+    r'WHEN\s+OTHERS\s+THEN\s+NULL\s*;\s*END\s*;\s*(?:END\s+IF\s*;\s*)?RAISE\s*;', re.I)
+_USING = re.compile(r'(?<![\w$#.:])USING(?![\w$#])', re.I)
+
+
+def review_message(code, masked, position):
+    """Describe nearby syntax without assuming intent or control flow."""
+    if code == 'OL015' and _RERAISE.match(masked, position):
+        return ('WHEN OTHERS ignores an inner error. A RAISE follows the block. '
+                'Check whether suppressing the inner failure is intentional.')
+    if code == 'OL021':
+        end = masked.find(';', position)
+        if end >= 0 and _USING.search(masked, position, end):
+            return ('EXECUTE IMMEDIATE combines concatenation with USING. '
+                    'Binds cover only placeholders. Check the source of each concatenated fragment.')
+    if code == 'OL017' and masked[position:position+6].upper() == 'INSERT':
+        return ('INSERT inside a loop. Check the row count and whether INSERT SELECT or FORALL '
+                'would preserve per-row processing and error handling.')
+    return MESSAGES[code]

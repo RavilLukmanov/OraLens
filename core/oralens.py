@@ -225,7 +225,7 @@ def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=
     for code, position in dml.hints(source):
         findings.append(Finding(code, *source.location(position), dml.MESSAGES[code]))
     for code, position in plsql.hints(source):
-        findings.append(Finding(code, *source.location(position), plsql.MESSAGES[code]))
+        findings.append(Finding(code, *source.location(position), plsql.review_message(code, source.masked, position)))
     for code, position in hints(source, catalog):
         findings.append(Finding(code, *source.location(position), MESSAGES[code]))
     findings.extend(midnight_ranges(source))

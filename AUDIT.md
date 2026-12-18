@@ -1,12 +1,12 @@
 # Release review · 18 December 2026
 
-**Decision — keep the development version.** Native package validation is pending. The published v0.1.0 binaries have a smaller feature set than main.
+**Decision — keep the development version.** Package run 56 produced Windows x64 and macOS arm64 artifacts for 5e19d1f. Interactive validation and a fresh build of the latest changes are pending. The published v0.1.0 binaries have a smaller feature set than main.
 
 ## Evidence from macOS
 
 | Check | Result | Scope |
 |---|---|---|
-| Core unit tests | 251 passed | Includes documentation checks |
+| Core unit tests | 254 passed | Includes documentation checks |
 | Desktop and CI helper tests | 97 passed | Excludes HTTP integration |
 | HTTP integration | 5 passed | Socket pairs, without binding a listening port |
 | Synthetic SQL corpus | 740 exact matches | 370 positive and control pairs across 35 rules |

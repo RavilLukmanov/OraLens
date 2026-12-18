@@ -80,3 +80,25 @@ class PlsqlReview(unittest.TestCase):
                  procedure q is begin loop commit; exit; end loop; end q;
                  end demo;'''
         self.assertEqual(self.codes(sql), ['OL014', 'OL016'])
+
+
+class ReviewContext(unittest.TestCase):
+    def message(self, sql, code):
+        return next(f.message for f in analyze(sql) if f.code == code)
+
+    def test_nested_exception(self):
+        sql = """begin null; exception when others then
+                 begin cleanup(); exception when others then null; end;
+                 /* propagate */ raise; end;"""
+        self.assertIn('inner error', self.message(sql, 'OL015'))
+        self.assertNotIn('inner error', self.message(sql.replace('raise;', 'null;'), 'OL015'))
+
+    def test_dynamic_binds(self):
+        sql = "begin execute immediate 'delete from ' || tab || ' where id=:1' using k; end;"
+        self.assertIn('USING', self.message(sql, 'OL021'))
+        other = "begin execute immediate 'using ' || tab; execute immediate stmt using k; end;"
+        self.assertNotIn('USING', self.message(other, 'OL021'))
+
+    def test_loop_insert(self):
+        sql = 'begin for i in 1..3 loop insert into demo values(i); end loop; end;'
+        self.assertIn('FORALL', self.message(sql, 'OL017'))
