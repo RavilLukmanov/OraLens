@@ -184,3 +184,11 @@ simple assignments to writable formals from literals or other formals.
 Writes to an enclosing variable, calls in the body, overloads, external
 routines and ambiguous signatures clear all tracked values. Reports include
 only the source line and mode summary for the preceding call.
+
+## Editor identifiers
+
+[Identifier lookup](core/editor.py) uses the source mask to exclude
+protected spans. The client converts code point offsets to UTF-16 ranges
+before highlighting or previewing replacements. Rename accepts only
+a single restricted anonymous block and rechecks the active document
+and source snapshot before applying the preview.

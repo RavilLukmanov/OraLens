@@ -548,6 +548,43 @@ class RewriteReviewTests(unittest.TestCase):
         self.assertNotIn('authors',json.dumps(rows).lower())
 
 
+class EditorActions(unittest.TestCase):
+    def lookup(self,sql,word,**options):
+        from desktop import review
+        return review(dict(action='identifier',sql=sql,offset=sql.rindex(word),**options))
+
+    def test_mask_and_rename(self):
+        sql="""declare
+        v_sum number := 1;
+        s varchar2(80) := q'[v_sum]';
+        begin -- v_sum
+        V_SUM := v_sum + 1;
+        end;"""
+        data=self.lookup(sql,'v_sum',replacement='v_total')
+        self.assertEqual(data['total'],3)
+        self.assertEqual(data['definitions'][0]['line'],2)
+        self.assertEqual([sql[r['start']:r['end']] for r in data['rows']],['v_sum','V_SUM','v_sum'])
+
+    def test_boundaries(self):
+        for sql in ('declare x number; v_other number; begin x:=2; end;',
+                    'declare x number; begin select id into x from t; end;',
+                    'declare x number; begin begin x:=2; end; end;',
+                    'declare x number; begin pkg.f(x); end;'):
+            with self.assertRaises(ValueError):
+                self.lookup(sql,'x',replacement='v_other')
+        self.assertEqual(self.lookup("select :x, 'x', x from t",'x')['total'],1)
+
+    def test_definitions(self):
+        for sql,name,kind in [('with src as (select 1 from dual) select * from src','src','CTE'),
+                             ('function f return number is begin return f(); end;','f','FUNCTION')]:
+            self.assertEqual(self.lookup(sql,name)['definitions'][0]['kind'],kind)
+
+    def test_spaced_alias(self):
+        from desktop import review
+        sql='select b . ti from demo.books b'
+        self.assertIn('TITLE',review(dict(action='complete',sql=sql,sample=True,dot=sql.index('.')))['names'])
+
+
 class AdvisorTests(unittest.TestCase):
     def report(self, sql):
         from desktop import review

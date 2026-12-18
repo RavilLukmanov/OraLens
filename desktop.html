@@ -189,6 +189,9 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #levels button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:var(--wash)}
 #searchPanel:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px;background:var(--soft);max-height:30vh;overflow:auto}
 #snippets{width:min(680px,95vw);padding:18px}#snippets .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}#snippetMessage{color:var(--amber)}
+::highlight(oralens){background-color:#f5bf5266;text-decoration:underline}
+#renamePreview{max-height:48vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#renameBox{width:min(720px,94vw)}
 #editorList{width:min(540px,94vw);padding:16px}#editorTitle{margin:0 0 12px}#editorFilter{width:70%}#editorChoices{overflow:auto;max-height:52vh}#editorChoices button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}#choiceStatus{margin:8px 0;color:var(--muted)}
 #dynamicDialog .dynamicBody{padding:0 16px 16px}
 #dynamicContent{position:static;inset:auto;pointer-events:auto;user-select:text;max-height:48vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:var(--soft);color:var(--fg);border:1px solid var(--line);border-radius:8px;font:13px/1.6 Menlo,monospace}
@@ -202,7 +205,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="bookmarks" title="Toggle on current line or jump to a bookmark">Bookmarks</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="definitionBtn">Definition</button><button id="renameBtn">Rename</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="bookmarks" title="Toggle on current line or jump to a bookmark">Bookmarks</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -333,6 +336,14 @@ WHERE author_id = NULL;</textarea></div>
 <div id="dynamicFields"></div><button id="simulateSQL" disabled>Review test values</button>
 <div id="simulationResult" role="status"></div></div>
 <pre id="dynamicContent" tabindex="0" aria-label="Recovered SQL"></pre></div>
+</dialog>
+<dialog id="renameBox">
+<h2>Rename local variable</h2>
+<p class="note">Simple DECLARE blocks with scalar variables and assignments only. Use a new v_ name.</p>
+<label>New name <input id="newLocal" maxlength="30"></label>
+<button id="previewLocal">Preview changes</button>
+<pre id="renamePreview"></pre>
+<button id="applyLocal" disabled>Apply changes</button><button id="cancelLocal">Cancel</button>
 </dialog>
 <dialog id="editorList" aria-labelledby="editorTitle">
 <h2 id="editorTitle"></h2><input id="editorFilter" placeholder="Filter results" aria-label="Filter results">
@@ -532,6 +543,7 @@ function layout(){
  sync();position()
 }
 function render(){
+ markSelection()
  clearSearch()
  reset()
  const s=q.value
@@ -1854,22 +1866,23 @@ function editorList(title,entries,empty){
 }
 async function completeSQL(){
  const end=q.selectionStart,head=q.value.slice(0,end)
- const token=head.match(/[a-z0-9_$#.]+$/i)?.[0]||''
+ const token=(head.slice(-512).match(/(?:[a-z0-9_$#]+\s*\.\s*){0,2}[a-z0-9_$#]*$/i)?.[0]||'').replace(/\s/g,'')
+ const relation=/\b(?:FROM|JOIN|UPDATE|INTO)\s+(?:[a-z0-9_$#]+\s*\.\s*)?[a-z0-9_$#]*$/i.test(head)
  const parts=token.toUpperCase().split('.'),prefix=parts.pop()
- const choices=new Map(),start=end-prefix.length,stop=q.selectionEnd
- function offer(value,context){
-  if(!value.toUpperCase().startsWith(prefix)||choices.has(value))return
+ const choices=new Map(),start=end-prefix.length,stop=q.selectionEnd+(q.selectionEnd===end?q.value.slice(end).match(/^[a-z0-9_$#]*/i)[0].length:0),selection=q.selectionEnd
+ function offer(value,context,match=value){
+  if(!match.toUpperCase().startsWith(prefix)||choices.has(value))return
   choices.set(value,{label:value+' · '+context,use:()=>{
    q.setRangeText(value,start,stop,'end');q.oninput();q.focus()
   }})
  }
- if(parts.length===1&&catalog?.payload){
+ if(!relation&&parts.length===1&&catalog?.payload){
   const doc=active,sql=q.value,schema=catalog
   try{
-   const dot=Array.from(head.slice(0,start)).length-1
+   const dot=Array.from(head.slice(0,start).trimEnd()).length-1
    const response=await localPost(JSON.stringify({...schema.payload,action:'complete',sql,dot}))
    const data=await response.json()
-   if(doc!==active||sql!==q.value||catalog!==schema||q.selectionStart!==end||q.selectionEnd!==stop||document.querySelector('dialog[open]'))return
+   if(doc!==active||sql!==q.value||catalog!==schema||q.selectionStart!==end||q.selectionEnd!==selection||document.querySelector('dialog[open]'))return
    if(data.error)throw Error(data.error)
    for(const name of data.names)offer(name,parts[0])
    if(data.names.length)return editorList('Complete SQL',[...choices.values()],'No matching column for this alias.')
@@ -1877,14 +1890,101 @@ async function completeSQL(){
  }
  for(const [owner,table,column] of catalog?.rows||[]){
   if(![owner,table,column].every(x=>/^[A-Z][A-Z0-9_$#]*$/.test(x)))continue
-  if(!parts.length)offer(owner+'.'+table,'Table')
+  if(!parts.length){
+   offer(owner+'.'+table,'Table / view',table)
+   offer(owner+'.'+table,'Table / view')
+  }
   if(parts.length===1&&parts[0]===owner)offer(table,owner)
-  if(!parts.length||parts.join('.')===table||parts.join('.')===owner+'.'+table)offer(column,owner+'.'+table)
+  if(!relation&&(!parts.length||parts.join('.')===table||parts.join('.')===owner+'.'+table))offer(column,owner+'.'+table)
  }
  editorList('Complete SQL',[...choices.values()],catalog?'No matching table or column in this scope.':'Import Data → Load Sample Schema or import a schema first.')
 }
 $('completeSQL').onclick=completeSQL
 q.addEventListener('keydown',e=>{if(e.ctrlKey&&e.code==='Space'){e.preventDefault();completeSQL()}})
+function localOffsets(text,rows){
+ const result=[]
+ let point=0,index=0
+ for(const row of rows){
+  while(point<row.start&&index<text.length){index+=text.codePointAt(index)>65535?2:1;point++}
+  result.push({...row,start:index,end:index+row.end-row.start})
+ }
+ return result
+}
+async function inspectName(text,start,replacement){
+ const offset=Array.from(text.slice(0,start)).length
+ const response=await localPost(JSON.stringify({action:'identifier',sql:text,offset,replacement}))
+ const data=await response.json()
+ if(data.error)throw Error(data.error)
+ data.rows=localOffsets(text,data.rows)
+ return data
+}
+let markTimer,markVersion=0
+function markSelection(){
+ clearTimeout(markTimer)
+ const version=++markVersion
+ if(!window.CSS?.highlights||!window.Highlight)return
+ CSS.highlights.delete('oralens')
+ const start=q.selectionStart,end=q.selectionEnd,text=q.value
+ if(end<=start||end-start>128||!/^[a-z][a-z0-9_$#]*$/i.test(text.slice(start,end)))return
+ markTimer=setTimeout(async()=>{
+  try{
+   const data=await inspectName(text,start)
+   if(version!==markVersion||q.value!==text||data.name!==text.slice(start,end).toUpperCase())return
+   const walker=document.createTreeWalker(paint,NodeFilter.SHOW_TEXT),marks=new Highlight()
+   let node=walker.nextNode(),base=0
+   for(const r of data.rows){
+    while(node&&base+node.length<=r.start){base+=node.length;node=walker.nextNode()}
+    if(!node||r.end>base+node.length)continue
+    const range=document.createRange()
+    range.setStart(node,r.start-base);range.setEnd(node,r.end-base);marks.add(range)
+   }
+   CSS.highlights.set('oralens',marks)
+  }catch{CSS.highlights.delete('oralens')}
+ },120)
+}
+q.addEventListener('select',markSelection)
+q.addEventListener('keyup',markSelection)
+q.addEventListener('click',markSelection)
+$('definitionBtn').onclick=async()=>{
+ const text=q.value,doc=active,start=q.selectionStart
+ try{
+  const data=await inspectName(text,start)
+  if(doc!==active||text!==q.value||document.querySelector('dialog[open]'))return
+  const entries=data.definitions.map(d=>({label:d.kind+' · '+data.name+' · L'+d.line,use:()=>jump(d.line,d.column)}))
+  if(entries.length===1)entries[0].use()
+  else editorList('Definitions',entries,'No supported declaration in this document.')
+ }catch(e){$('status').textContent=e.message}
+}
+$('renameBtn').onclick=()=>{
+ const box=$('renameBox'),preview=$('renamePreview'),input=$('newLocal'),apply=$('applyLocal')
+ const doc=active,text=q.value,start=q.selectionStart
+ let next=null,revision=0
+ input.oninput=()=>{revision++;next=null;apply.disabled=true;preview.textContent=''}
+ input.value='';input.oninput()
+ $('previewLocal').onclick=async()=>{
+  input.oninput()
+  const id=revision
+  try{
+   const data=await inspectName(text,start,input.value.trim())
+   if(revision!==id||!box.open)return
+   const parts=[],lines=new Set()
+   let pos=0
+   for(const row of data.rows){
+    parts.push(text.slice(pos,row.start),data.replacement);pos=row.end;lines.add(row.line)
+   }
+   parts.push(text.slice(pos));next=parts.join('')
+   const before=text.split('\n'),after=next.split('\n')
+   preview.textContent=data.total+' occurrences · '+data.name+' → '+data.replacement+'\n'+[...lines].map(i=>'L'+i+'  − '+before[i-1]+'\n    + '+after[i-1]).join('\n')
+   apply.disabled=false
+  }catch(e){if(id===revision)preview.textContent=e.message}
+ }
+ apply.onclick=()=>{
+  if(next===null||doc!==active||text!==q.value)return
+  box.close();q.setRangeText(next,0,text.length,'start');q.oninput();q.focus()
+ }
+ $('cancelLocal').onclick=()=>box.close()
+ box.showModal();input.focus()
+}
 function outlineSQL(text){
  const tokens=[],entries=[]
  const re=/--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(?:n?q)'([^\s])|"(?:[^"]|"")*(?:"|$)|'(?:[^']|'')*(?:'|$)|[a-z0-9_$#]+|[^\s]/gi

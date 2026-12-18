@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from core.advisor import advise
+from core.editor import identifier
 from core.aliases import complete_alias, declarations
 from core.logic_tree import conditions
 from core.query_tree import parse_statement
@@ -224,6 +225,8 @@ def review(data):
     if data.get('action') == 'dependencies':
         return dict(dependencies(data['sql']), example=(ROOT / 'core/dependencies.sql').read_text(encoding='utf-8'))
     source = Source(data['sql'])
+    if data.get('action') == 'identifier':
+        return identifier(source, data.get('offset'), data.get('replacement'))
     if data.get('action') == 'performance':
         return advise(source, analyze_source(source, catalog))
     if data.get('action') == 'dynamic_simulate':

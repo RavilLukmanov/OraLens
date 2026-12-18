@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Extend table and alias completion, highlight selected identifiers and
+  navigate declarations. Preview local variable renames in simple blocks.
+
 - Compare measured root time and I/O across plans, adjust the possible
   regression threshold, inspect changed operations and export a standalone
   HTML comparison without SQL or object names.

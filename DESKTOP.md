@@ -435,6 +435,40 @@ and invoke Complete immediately after ti. The local analyzer uses the nearest
 supported FROM or JOIN binding, including direct CTE and inline view outputs.
 Incomplete parentheses and complex projections may prevent suggestions. A bare prefix searches across the catalog.
 
+After FROM, JOIN, UPDATE or INTO, type a table or view prefix such as
+BOO to find DEMO.BOOKS without typing the owner. Relation contexts omit
+column suggestions. Spaces around the alias dot are accepted. Completion
+replaces the rest of the identifier when the caret is inside it.
+
+## Definitions and local rename
+
+Select an entire unquoted identifier to highlight up to 2,000 matching
+tokens in browsers with CSS Custom Highlight support. Comments, strings,
+quoted identifiers and bind names are skipped. This is a spelling match
+across the document, including names in different scopes.
+
+Place the caret on a name and choose **Definition**. A single supported
+declaration opens directly. For multiple candidates choose a source line.
+The lexical lookup covers simple variables, routines and name AS (...) CTEs.
+It does not resolve database objects or overloads.
+
+Choose **Rename** in a flat anonymous block such as this example.
+
+```sql
+declare
+  v_count number := 1;
+begin
+  v_count := v_count + 1;
+end;
+```
+
+With the caret on v_count, enter v_total and choose **Preview changes**.
+Review the affected lines before **Apply changes**. Only the editor buffer
+changes. Use Save copy to persist it. The initial implementation accepts
+new v_ names up to 30 ASCII characters and simple scalar assignments.
+Nested scopes, SQL, procedure calls, quoted identifiers and collisions are
+rejected. Cancel leaves the text unchanged.
+
 ## Outline
 
 Choose Outline and filter by name, statement keyword or line number.
