@@ -305,13 +305,30 @@ class ColumnSourceTests(unittest.TestCase):
         args = dict(sql=sql, action='dynamic_simulate', index=0)
         data = review(dict(args, values={'N':'NULL'}))
         self.assertIn("{{N}} :skip", data['text'])
-        self.assertEqual(data['bindings'], dict(positions=2, arguments=1))
+        self.assertEqual(data['bindings'], dict(positions=2, arguments=1, missing=[dict(position=2, name=':a')]))
         self.assertIn('OL005', [f['code'] for f in data['findings']])
         for bad in [{}, {'N':''}, {'X':'1'}, {'N':2}, {'N':'1'*1025}, {'N':'1; delete from t'}]:
             with self.assertRaises(ValueError):
                 review(dict(args, values=bad))
-        self.assertIsNone(review(dict(args, sql=sql.replace('using v','using f(v)'), values={'N':'1'}))['bindings'])
+        self.assertEqual(review(dict(args, sql=sql.replace('using v','using f(v)'), values={'N':'1'}))['bindings'], data['bindings'])
         self.assertEqual(review(dict(sql=sql))['dynamic'][0]['status'], 'Partial')
+
+    def test_bind_previews(self):
+        from desktop import review
+
+        def check(sql):
+            return review(dict(sql=sql, action='dynamic_preview', index=0))['bindings']
+
+        cursor = "open c for 'select :x, :x, :3 from dual' using "
+        result = check(cursor + "pkg.f(a, g(b,c)), 'a,b';")
+        self.assertEqual(result, dict(positions=3, arguments=2, missing=[dict(position=3, name=':3')]))
+        for tail in ('x,', ',x', 'f(x,y', 'x)', 'x,,y', 'in'):
+            self.assertIsNone(check(cursor + tail + ';'))
+        self.assertEqual(check("execute immediate 'select :x from dual' into v using in f(1,2);")['arguments'], 1)
+        self.assertEqual(check("execute immediate 'update t set x=:a' using a,b;")['arguments'], 2)
+        self.assertEqual(check("execute immediate 'delete from t where x=:a';")['arguments'], 0)
+        self.assertIsNone(check("execute immediate 'delete from t returning x into :x' returning into v;"))
+        self.assertIsNone(check("execute immediate 'begin p(:x,:x); end;' using v;"))
 
     def test_dynamic_preview(self):
         from desktop import review

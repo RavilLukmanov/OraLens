@@ -125,7 +125,12 @@ or added quotes. For example, enter an unquoted date when the concatenation
 already includes its quotes. Only the local analyzer receives these values.
 No query is executed. Editing a value clears prior results. Closing the dialog
 clears the inputs. Simulated findings refer to the preview and stay out of the
-main review and exports. A matching bind count does not verify order or types.
+main review and exports. Both recovered SQL and simulations compare bind positions with USING
+arguments for OPEN FOR queries and EXECUTE IMMEDIATE queries or DML.
+Nested function calls count as one argument. Repeated names count separately.
+The preview lists up to ten unmatched trailing positions. An omitted argument
+could occur earlier. Matching counts do not verify order or types. PL/SQL
+blocks and RETURNING clauses are excluded.
 
 ## Column sources
 

@@ -108,6 +108,51 @@ def assignment(stmt, source, values, budget):
         values[name] = value
 
 
+def count_using(tail):
+    """Count outer argument slots without evaluating expressions."""
+    if any(word in ('RETURN', 'RETURNING') for word in tail):
+        return None
+    if 'USING' not in tail:
+        return 0
+    start = tail.index('USING') + 1
+    count = depth = 0
+    for i in range(start, len(tail) + 1):
+        word = tail[i] if i < len(tail) else ','
+        if word == '(':
+            depth += 1
+        elif word == ')':
+            depth -= 1
+            if depth < 0:
+                return None
+        elif word == 'USING':
+            return None
+        elif word == ',' and depth == 0:
+            if start == i or tail[start:i] in (['IN'], ['OUT'], ['IN', 'OUT']):
+                return None
+            count += 1
+            start = i + 1
+    return None if depth else count
+
+
+def bind_summary(inner, template):
+    """Limit positional comparisons to one ordinary SQL statement."""
+    args = template['using_count']
+    sql = inner.masked
+    if args is None or not supported(inner) or re.search(r'\bRETURN(?:ING)?\b|:"|:\?', sql, re.I):
+        return None
+    if template['kind'] == 'OPEN FOR' and not re.match(r'\s*(SELECT|WITH)\b', sql, re.I):
+        return None
+    positions = 0
+    missing = []
+    for token in MASKED.finditer(sql):
+        if not re.fullmatch(r':[\w$#]+', token[0]):
+            continue
+        positions += 1
+        if positions > args and len(missing) < 10:
+            missing.append(dict(position=positions, name=inner.text[token.start():token.end()][:128]))
+    return dict(positions=positions, arguments=args, missing=missing)
+
+
 def sites(source):
     """Only inspect SQL operands of dynamic statements ending in semicolons."""
     if not re.search(r'\b(?:EXECUTE|OPEN)\b', source.masked, re.I):
@@ -143,15 +188,7 @@ def sites(source):
             continue
         end = next((j for j in range(start, len(stmt))
                     if stmt[j][0] in ('INTO', 'BULK', 'USING', 'RETURNING')), len(stmt))
-        using_count = None
-        if kind == 'OPEN FOR':
-            if end == len(stmt):
-                using_count = 0
-            elif stmt[end][0] == 'USING':
-                args = [t[0] for t in stmt[end+1:]]
-                if (len(args) % 2 and all(t == ',' for t in args[1::2])
-                        and all(NAME.fullmatch(t) or t.isdecimal() or t.startswith('?') for t in args[::2])):
-                    using_count = (len(args)+1)//2
+        using_count = count_using([t[0] for t in stmt[end:]])
         yield Site(kind, pos, expression(stmt[start:end], source, values, budget), using_count)
         values.clear()
 
@@ -199,7 +236,7 @@ def preview(source, index):
             parts.append(dict(parameter=name))
             last = end
         parts.append(dict(text=value.text[last:]))
-        return dict(parts=parts, using_count=site.using_count)
+        return dict(parts=parts, kind=site.kind, using_count=site.using_count)
     raise ValueError('No preview available for this call.')
 
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Count nested USING expressions, check EXECUTE IMMEDIATE queries and DML,
+  and show unmatched bind positions in recovered and simulated SQL.
+
 - Reuse the macOS and Windows test runners to build and verify archives, avoiding a second hosted runner queue.
 
 - Added partial reconstruction, on-demand SQL previews and isolated test values. Simulations compare bind occurrences with simple OPEN FOR USING arguments.

@@ -114,6 +114,8 @@ The loopback preview endpoint reconstructs a requested site on demand.
 Simulation derives the same spans from source, permits exactly the expected
 parameter names and caps each input at 1,024 characters and output at 250,000.
 The review runs once without recursive dynamic analysis. Only the preview
-dialog receives simulated text and findings. For OPEN FOR SELECT or WITH
-with a simple USING list, masked tokens count repeated bind positions
-individually. Expressions in USING skip this check.
+dialog receives simulated text and findings. Constant previews and completed simulations compare positional binds
+for OPEN FOR queries and EXECUTE IMMEDIATE queries or DML. Masked tokens
+exclude strings and comments. Only top-level commas separate USING arguments.
+Repeated names consume separate positions. Skip RETURNING, PL/SQL blocks,
+quoted binds and unbalanced argument lists. This is a count, not a syntax check.
