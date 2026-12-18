@@ -48,6 +48,46 @@ def category(operation):
     return ''
 
 
+def seconds(value):
+    m = re.fullmatch(r'(\d{1,8}):([0-5]\d):([0-5]\d(?:[.,]\d{1,9})?)', value)
+    if m:
+        return int(m[1])*3600 + int(m[2])*60 + float(m[3].replace(',', '.'))
+    return None
+
+
+def diagnostics(rows):
+    """Rank observed counters independently. Ancestor counters can overlap."""
+    active = [r for r in rows if not r['inactive'] and number(r['starts']) != 0]
+    by_id = {r['id']: r for r in active}
+    gaps, repeats = [], []
+    for r in active:
+        starts, actual = number(r['starts']), number(r['actual'])
+        r['per_start'] = actual / starts if starts and actual is not None else None
+        ratio = r['ratio']
+        if ratio is not None and (ratio >= 10 or ratio <= .1):
+            direction = 'Underestimate' if ratio >= 10 else 'Overestimate'
+            gaps.append(dict(id=r['id'], direction=direction))
+        elif r['expected'] == 0 and actual:
+            gaps.append(dict(id=r['id'], direction='Zero estimate with output'))
+        if starts and starts > 1:
+            parent = by_id.get(r['parent'])
+            parent_starts = number(parent['starts']) if parent else None
+            buffers = number(r['buffers'])
+            repeats.append(dict(id=r['id'], per_parent=starts/parent_starts if parent_starts else None,
+                                buffers_per_start=buffers/starts if buffers is not None else None))
+    repeats.sort(key=lambda x: -number(by_id[x['id']]['starts']))
+    metrics = {}
+    for key in ('buffers', 'reads', 'writes', 'elapsed'):
+        parse = seconds if key == 'elapsed' else number
+        measured = [(parse(r[key]), r['id']) for r in active if r is not rows[0]]
+        ranked = sorted(((value, i) for value, i in measured if value and value > 0),
+                        key=lambda pair: (-pair[0], pair[1]))
+        if ranked:
+            metrics[key] = [i for _, i in ranked[:5]]
+    return dict(gaps=gaps, repeats=repeats, metrics=metrics,
+                actuals=any(number(r['actual']) is not None for r in active))
+
+
 def parse_plan(text):
     if not isinstance(text, str) or len(text) > 1_000_000:
         raise ValueError('Use plain text up to one million characters per plan.')
@@ -60,7 +100,10 @@ def parse_plan(text):
         if HEADER.match(line):
             if columns:
                 raise ValueError('Paste only one plan in each field.')
-            columns = [s.strip().upper() for s in line.strip().strip('|').split('|')]
+            columns = [re.sub(r'\s+', ' ', s.strip().upper()) for s in line.strip()[1:].removesuffix('|').split('|')]
+            aliases = {'E ROWS':'E-ROWS', 'A ROWS':'A-ROWS', 'A TIME':'A-TIME',
+                       'DISK READS':'READS', 'DISK WRITES':'WRITES'}
+            columns = [aliases.get(k, k) for k in columns]
             if len(set(columns)) != len(columns):
                 raise ValueError('Duplicate column names. Copy the original plan header.')
             continue
@@ -105,6 +148,9 @@ def parse_plan(text):
                          parent=stack[-1][1] if stack else None, category=category(op),
                          inactive=inactive, starts=values['STARTS'], estimate=estimate,
                          actual=values['A-ROWS'], buffers=values['BUFFERS'], elapsed=values['A-TIME'],
+                         reads=fields.get('READS', '').strip(), writes=fields.get('WRITES', '').strip(),
+                         memory=fields.get('USED-MEM', '').strip(), temp=fields.get('USED-TMP', '').strip(),
+                         per_start=None,
                          cost=next((v.strip() for k,v in fields.items() if k.startswith('COST')), ''),
                          expected=expected, ratio=ratio))
         stack.append((indent, key))
@@ -113,7 +159,7 @@ def parse_plan(text):
     if flat:
         for row in rows:
             row.update(depth=0, parent=None)
-    return dict(rows=rows, hash=plan_hash, flat=flat,
+    return dict(rows=rows, hash=plan_hash, flat=flat, diagnostics=diagnostics(rows),
                 scans=sum(r['category'] == 'Full scan' and not r['inactive'] for r in rows),
                 joins=sum(r['category'] not in ('', 'Full scan') and not r['inactive'] for r in rows))
 

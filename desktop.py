@@ -17,7 +17,8 @@ from core.logic_tree import conditions
 from core.query_tree import parse_statement
 from core.dependencies import dependencies
 from core.dynamic_sql import preview as dynamic_preview, simulate, supported, bind_summary
-from core.plans import plans
+from core.plans import plans, number as plan_number
+from core.rewrite_review import sources as block_sources
 from core.formatter import format_script
 from core.metadata import load_metadata
 from core.oralens import BASIC_RULES, RULES, Source, analyze_source
@@ -138,11 +139,61 @@ def complexity(source):
     return dict(rows=rows[:100], truncated=len(rows) > 100)
 
 
+def plan_advice(report, sql):
+    """Offer candidate links only when the SQL source can be narrowed down."""
+    source = Source(sql)
+    statements = [s for s in source.masked.split(';') if s.strip()]
+    if len(statements) != 1 or not re.match(r'\s*(SELECT|WITH|UPDATE|DELETE)\b', statements[0], re.I):
+        raise ValueError('Use one SELECT, WITH, UPDATE or DELETE in the editor for plan matching.')
+    refs = dependencies(sql)
+    if refs['truncated']:
+        raise ValueError('Too many SQL references for plan matching.')
+    objects = {(r['line'], r['column']): r['name'] for r in refs['rows']
+               if r['kind'] == 'Table / view'}
+    names = set(objects.values())
+    counts = Counter(name.split('.')[-1] for name in names)
+    hints = advise(source, analyze_source(source))['rows']
+    # Scalar and EXISTS findings point to the nested SELECT, not FROM.
+    if any(h['code'] in ('OL030', 'CORRELATED') for h in hints):
+        tree = parse_statement(source.masked)
+        for group in tree.groups if tree else ():
+            relations = block_sources(group)
+            if relations and len(relations) == 1:
+                table = objects.get(source.location(relations[0][2]))
+                if table:
+                    objects[source.location(group.tokens[group.select.start][1])] = table
+    for plan in (report['a'], report['b']):
+        if not plan:
+            continue
+        links = []
+        for hint in hints:
+            name = objects.get((hint['line'], hint['column']))
+            if not name and len(names) == 1:
+                name = next(iter(names))
+            if not name or hint['code'] == 'UNUSED_CTE':
+                continue
+            short = name.split('.')[-1]
+            matches = [r['id'] for r in plan['rows'] if not r['inactive'] and plan_number(r['starts']) != 0
+                       and r['op'].startswith('TABLE ACCESS ')
+                       and (r['name'] == name and '.' in name or
+                            r['name'] == short and counts[short] == 1)]
+            if matches:
+                links.append(dict(code=hint['code'], title=hint['title'], line=hint['line'],
+                                  column=hint['column'], steps=matches[:20], total=len(matches)))
+        plan['links'] = links
+    return report
+
+
 def review(data):
     if not isinstance(data, dict):
         raise ValueError('Expected SQL text.')
     if data.get('action') == 'plans':
-        return plans(data)
+        report = plans(data)
+        if data.get('sample') is not True and 'match_sql' in data:
+            if not isinstance(data['match_sql'], str):
+                raise ValueError('Expected editor SQL.')
+            return plan_advice(report, data['match_sql'])
+        return report
     if data.get('action') == 'format':
         return format_script(data.get('sql'), data.get('scope', 'file'),
                              data.get('start', 0), data.get('end', 0),

@@ -40,7 +40,9 @@ In Plan A the BOOKS access starts 40 times with an estimate of one row per start
 
 ### Paste a plan
 
-Expand **DBMS_XPLAN input**. Clear the samples, paste one plain-text operation table in Plan A, optionally paste a second in Plan B, then select **Analyze plans**. Keep the header, lines and indentation intact. Each table needs Id and Operation as its first two columns. Paste only the table and optional plan hash. Omit SQL text, predicate details, bind values and other sensitive content. The local server receives the pasted text. Closing the dialog retains inputs until cleared or the page is reloaded. Plan data is excluded from the SQL review JSON.
+Expand **DBMS_XPLAN input**. Clear the samples, paste a plain-text
+operation table or choose a UTF-8 file for Plan A. Optionally add Plan B,
+then select **Analyze plans**. A file replaces the corresponding field. Keep the header, lines and indentation intact. Each table needs Id and Operation as its first two columns. Paste only the table and optional plan hash. Omit SQL text, predicate details, bind values and other sensitive content. The local server receives the pasted text. Closing the dialog retains inputs until cleared or the page is reloaded. Plan data is excluded from the SQL review JSON.
 
 ### Interpret the report
 
@@ -49,6 +51,34 @@ Expand **DBMS_XPLAN input**. Clear the samples, paste one plain-text operation t
 - Full scans and join methods are descriptive. A full scan can be appropriate. Root buffers, actual elapsed time and optimizer cost are displayed separately when supplied. Child timings and buffers are not added together.
 - The A → B comparison counts operation and object pairs, excluding inactive rows marked with a minus. Plan step IDs are local to each plan. Matching counts do not guarantee identical predicates, order or hierarchy. No faster plan is declared.
 - One plan per field, up to 1,000 operations and one million characters. No XML, HTML, screenshots, wrapped rows or multi-plan reports. Lost indentation can force a flat list. The parser does not resolve adaptive branches beyond explicit inactive markers.
+
+### Investigate execution statistics
+
+- **Row estimate gaps** lists large mismatches and positive output with a
+  zero estimate. Compare total expected rows with total actual rows and
+  check actual rows per start. A zero denominator has no ratio.
+- **Repeated starts** sorts operations with more than one start. Compare
+  starts per parent start, actual rows per start and buffers per start.
+  Missing parent counters stay blank. A high count alone can be normal.
+- **Resource leaders** ranks the top five positive values separately for
+  Buffers, Reads, Writes and A-Time. Root, inactive and zero-start rows
+  are excluded. Parent and child measurements can overlap. Select a step
+  to expand the tree and locate it. Used-Mem and Used-Tmp are shown when
+  supplied. Estimated Time and Cost do not stand in for observed A-Time.
+
+### Connect a plan to SQL
+
+Open a single SELECT, WITH query, UPDATE or DELETE in the editor. In the
+plan dialog enable **Compare with Performance Advisor** and analyze plans
+for that same statement. Only enable this for plans you can associate with
+the editor text. Each plan is matched independently. Sample loading leaves
+matching off. Editing the SQL clears the linked results.
+
+**Advisor matches** offers source and operation links based on table names,
+including simple correlated subqueries. The scanner skips ambiguous schema
+matches, inactive or zero-start rows and index-only operations. It cannot
+verify cursor identity, predicate equivalence or causality. Compare the
+actual predicates before acting on a candidate link.
 
 ## Performance Advisor
 

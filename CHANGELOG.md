@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Import UTF-8 execution plan files and optional I/O and memory columns.
+  Inspect estimate gaps, repeated starts and resource leaders. Follow
+  opt-in Performance Advisor links between SQL and table access steps.
+
 - Extend Performance Advisor with repeated source references, correlated
   subqueries, simple LEFT JOIN candidates, unreachable CTEs and expandable
   rewrite options with verification steps.

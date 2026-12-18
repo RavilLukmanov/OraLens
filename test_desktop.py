@@ -606,6 +606,24 @@ class DependencyPanelTests(unittest.TestCase):
         self.assertNotIn('dependencies', review(dict(sql=data['example'])))
 
 class ExecutionPlanTests(unittest.TestCase):
+    def test_advisor_plan_link(self):
+        from desktop import review
+        pair = review(dict(action='plans', sample=True))
+        def link(sql):
+            return review(dict(action='plans', **pair, match_sql=sql))
+        sql = "select * from books where upper(title)='PRIVATE_VALUE'"
+        data = link(sql)
+        self.assertEqual(data['a']['links'][0]['steps'], [3])
+        self.assertEqual(data['b']['links'][0]['steps'], [3])
+        self.assertNotIn('PRIVATE_VALUE',json.dumps(data))
+        self.assertEqual(link(sql.replace('books','other'))['a']['links'], [])
+        nested = link('select a.id from authors a where exists(select 1 from books b where b.id=a.id)')
+        self.assertEqual(nested['a']['links'][0]['steps'], [3])
+        ambiguous = link('select a.id from one.books a left join two.books b on a.id=b.id')
+        self.assertFalse(ambiguous['a']['links'])
+        with self.assertRaises(ValueError):
+            link(sql+';'+sql)
+
     def test_sample(self):
         from desktop import review
         pair = review(dict(action='plans', sample=True))

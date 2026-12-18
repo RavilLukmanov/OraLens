@@ -151,6 +151,12 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 .planActions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #plans button{border:1px solid var(--line)}
 #planAnalyze{background:#245cda;color:white}
+#planInsights{margin:12px 0}
+#planInsights summary{cursor:pointer;font-weight:650;padding:7px 0}
+#planInsights button{margin:3px;white-space:normal;text-align:left}
+#planInsights .planGrid{max-height:24vh}
+.planGrid tr.focused{background:var(--wash);outline:2px solid var(--blue);outline-offset:-2px}
+#planInput input[type=file]{display:block;max-width:100%;margin-top:5px;font-size:12px}
 #planMessage{font-size:13px;color:var(--amber);margin:8px 0}
 .planCard{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--soft);cursor:pointer;text-align:left;white-space:normal}
 .planCard span,.planCard small{display:block;margin-top:8px;font-weight:450}
@@ -247,11 +253,12 @@ WHERE author_id = NULL;</textarea></div>
  <div class="planBody">
   <details id="planInput" open>
    <summary>DBMS_XPLAN input</summary>
-   <p class="note">Paste one plain-text operation table per field. Preserve indentation. No connection to Oracle is made.</p>
+   <p class="note">Paste a plan or choose a UTF-8 text file. Use one operation table per field. Preserve indentation. No connection to Oracle is made.</p>
    <div class="planPair">
-    <label>Plan A<textarea id="planA" placeholder="| Id | Operation | Name | Rows | Cost (%CPU) |" spellcheck="false"></textarea></label>
-    <label>Plan B · optional<textarea id="planB" placeholder="Paste another plan to compare" spellcheck="false"></textarea></label>
+    <div><label for="planA">Plan A</label><input type="file" id="filePlanA" aria-label="Import Plan A" accept=".txt,.log,.plan,text/plain"><textarea aria-label="Plan A text" id="planA" placeholder="| Id | Operation | Name | Rows | Cost (%CPU) |" spellcheck="false"></textarea></div>
+    <div><label for="planB">Plan B · optional</label><input type="file" id="filePlanB" aria-label="Import Plan B" accept=".txt,.log,.plan,text/plain"><textarea aria-label="Plan B text" id="planB" placeholder="Paste another plan to compare" spellcheck="false"></textarea></div>
    </div>
+   <label><input id="matchPlan" type="checkbox"> Compare with Performance Advisor for the active SQL tab</label>
    <div class="planActions"><button id="planAnalyze">Analyze plans</button><button id="planDemo" title="Clear both fields before loading the synthetic example">Load sample plans</button><button id="planClear">Clear</button></div>
   </details>
   <div id="planMessage" role="status"></div>
@@ -492,6 +499,7 @@ function position(){
 function sync(){paint.scrollTop=nums.scrollTop=q.scrollTop;paint.scrollLeft=q.scrollLeft}
 q.onscroll=sync;q.onkeyup=q.onclick=q.onselect=position
 function reset(){
+ if($('matchPlan').checked){clearPlanReport();$('planInput').open=true;$('matchPlan').checked=false}
  $('levels').hidden=true;$('ruleRow').hidden=true;$('ruleFilter').replaceChildren()
  $('findingPages').hidden=true
  clearDependencies()
@@ -880,15 +888,93 @@ function clearPlanReport(){
  planVersion++;$('planReport').replaceChildren();$('planMessage').textContent=''
 }
 $('planA').oninput=$('planB').oninput=clearPlanReport
-$('planClear').onclick=()=>{clearPlanReport();$('planA').value=$('planB').value='';$('planA').focus()}
+$('matchPlan').onchange=clearPlanReport
+for(const key of ['A','B']){
+ const file=$('filePlan'+key),input=$('plan'+key)
+ file.onchange=async()=>{
+  const selected=file.files[0];file.value=''
+  if(!selected)return
+  const previous=input.value
+  clearPlanReport()
+  const id=planVersion
+  try{
+   if(selected.size>4000000)throw Error('Choose a smaller UTF-8 plan file.')
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer())
+   if(id!==planVersion||input.value!==previous)return
+   if(!text.trim()||text.length>1000000||text.includes('\0'))throw Error('Use a nonempty plain-text plan up to one million characters.')
+   input.value=text;clearPlanReport()
+  }catch(e){if(id===planVersion)$('planMessage').textContent='Plan '+key+' · '+e.message}
+ }
+}
+$('planClear').onclick=()=>{$('planA').value=$('planB').value='';$('matchPlan').checked=false;clearPlanReport();$('planA').focus()}
 function planTable(labels,left){
  const box=el('div','','planGrid'),table=el('table',''),head=table.createTHead().insertRow()
  labels.forEach((s,i)=>head.append(el('th',s,left.includes(i)?'left':'')))
  box.append(table)
  return [box,table.createTBody()]
 }
+function planInsights(plan,host,focus){
+ const d=plan.diagnostics,steps=new Map(plan.rows.map(r=>[r.id,r]))
+ const fmt=n=>n==null?'—':Number(n.toPrecision(4)).toLocaleString('en-US',{maximumSignificantDigits:4})
+ function group(title,open=false){
+  const block=el('details','');block.open=open
+  block.append(el('summary',title));host.append(block);return block
+ }
+ function stepLink(id){
+  const r=steps.get(id),b=el('button','#'+id+' '+r.op+(r.name?' · '+r.name:''))
+  b.onclick=()=>focus(id);return b
+ }
+ function grid(block,labels,records,cells){
+  const [box,body]=planTable(['Step',...labels],[0])
+  for(const item of records){
+   const tr=body.insertRow();tr.insertCell().append(stepLink(item.id))
+   for(const v of cells(item,steps.get(item.id)))tr.insertCell().textContent=v
+  }
+  block.append(box)
+ }
+ if(!d.actuals)host.append(el('p','No active A-Rows supplied. Row estimate comparisons need runtime statistics.','note'))
+ if(d.gaps.length){
+  const block=group('Row estimate gaps · '+d.gaps.length,true)
+  grid(block,['Estimate','Expected total','Actual total','Actual / start','Actual / expected'],d.gaps,
+   (x,r)=>[x.direction,fmt(r.expected),r.actual,fmt(r.per_start),r.ratio==null?'—':fmt(r.ratio)+'×'])
+  block.append(el('p','Check predicates, data skew and statistics. The estimate is per start. A partial fetch can also explain fewer rows.','note'))
+ }
+ if(d.repeats.length){
+  const block=group('Repeated starts · '+d.repeats.length)
+  grid(block,['Starts','Per parent start','Rows / start','Buffers / start'],d.repeats,
+   (x,r)=>[r.starts,fmt(x.per_parent),fmt(r.per_start),fmt(x.buffers_per_start)])
+  block.append(el('p','Nested loops may start a child once per outer row. Compare starts with work per start before changing the join.','note'))
+ }
+ const labels={buffers:'Buffers',reads:'Reads',writes:'Writes',elapsed:'A-Time'}
+ if(Object.keys(d.metrics).length){
+  const block=group('Resource leaders · top 5 per metric')
+  block.append(el('p','Excludes the root and inactive or zero-start steps. Branch totals can overlap. Do not sum parent and child values.','note'))
+  for(const [key,ids] of Object.entries(d.metrics)){
+   const line=el('div','');line.append(el('b',labels[key]))
+   for(const id of ids){
+    const button=stepLink(id);button.textContent='#'+id+' · '+steps.get(id)[key];button.title=steps.get(id).op
+    line.append(button)
+   }
+   block.append(line)
+  }
+ }
+ if(plan.links){
+  const block=group('Advisor matches · '+plan.links.length,true)
+  block.append(el('p','Candidate matches by object name only. Check the statement and predicates. A match does not establish a cause.','note'))
+  if(!plan.links.length)block.append(el('p','No matching table access for the supported suggestions.','note'))
+  for(const match of plan.links){
+   const row=el('div',''),b=el('button',match.code+' · '+match.title+' · SQL L'+match.line)
+   b.onclick=()=>{$('plans').close();jump(match.line,match.column)}
+   row.append(b)
+   for(const id of match.steps)row.append(stepLink(id))
+   if(match.total>match.steps.length)row.append('First 20 of '+match.total)
+   block.append(row)
+  }
+ }
+}
 function planTree(p,container){
- const [box,body]=planTable(['Id','Operation','Object','Starts','E-Rows','A-Rows','A / expected','Buffers','A-Time','Cost'],[1,2])
+ const extra=[['reads','Reads'],['writes','Writes'],['memory','Used-Mem'],['temp','Used-Tmp']].filter(([key])=>p.rows.some(r=>r[key]))
+ const [box,body]=planTable(['Id','Operation','Object','Starts','E-Rows','A-Rows','A / expected','Buffers','A-Time','Cost',...extra.map(x=>x[1])],[1,2])
  const hidden=new Set(), parents=new Set(p.rows.map(r=>r.parent))
  function draw(){
   const blocked=new Set()
@@ -897,6 +983,7 @@ function planTree(p,container){
    if(blocked.has(r.parent)){blocked.add(r.id);return}
    if(hidden.has(r.id))blocked.add(r.id)
    const tr=body.insertRow()
+   tr.dataset.operation=r.id
    if(r.inactive)tr.className='inactive'
    tr.insertCell().textContent=r.id
    const op=tr.insertCell();op.className='left'
@@ -917,10 +1004,16 @@ function planTree(p,container){
    ratio.textContent=r.ratio===null?'—':Number(r.ratio.toPrecision(3))+'×'
    if(r.expected!==null)ratio.title='Estimated total rows: '+r.expected.toLocaleString('en-US')
    if(r.ratio!==null&&(r.ratio>=10||r.ratio<=0.1))ratio.className='gap'
-   for(const v of [r.buffers,r.elapsed,r.cost])tr.insertCell().textContent=v||'—'
+   for(const v of [r.buffers,r.elapsed,r.cost,...extra.map(([key])=>r[key])])tr.insertCell().textContent=v||'—'
   })
  }
  draw();container.replaceChildren()
+ const insights=el('div','');insights.id='planInsights';container.append(insights)
+ planInsights(p,insights,id=>{
+  hidden.clear();draw()
+  const row=body.querySelector('[data-operation="'+id+'"]')
+  row.classList.add('focused');row.scrollIntoView({block:'center',inline:'nearest'})
+ })
  if(p.flat)container.append(el('p','Indentation is missing or inconsistent. Showing a flat list.','note notice'))
  container.append(box,el('p','Amber marks full table scans. Blue marks joins. A / expected = A-Rows ÷ (E-Rows × Starts). Highlighted ratios are at least 10× or at most 0.1×. Missing or zero denominators show —. Rounded counts, parallel plans and partial fetches need extra context.','note'))
 }
@@ -964,7 +1057,10 @@ async function loadPlans(sample){
    const examples=await request({sample:true});if(id!==planVersion)return
    $('planA').value=examples.a;$('planB').value=examples.b;$('planDemo').disabled=true
   }
-  const result=await request({a:$('planA').value,b:$('planB').value})
+  const payload={a:$('planA').value,b:$('planB').value}
+  if($('matchPlan').checked&&!sample)payload.match_sql=q.value
+  if(sample)$('matchPlan').checked=false
+  const result=await request(payload)
   if(id!==planVersion)return
   $('planInput').open=false
   planResult(result)

@@ -70,3 +70,35 @@ Predicate Information
     def test_no_copy_of_sql_text(self):
         sql = 'select private_text from test\n'+SAMPLE_A+'\nNotes\nprivate_text'
         self.assertNotIn('private_text', str(parse_plan(sql)))
+
+    def test_expanded_stats(self):
+        plan = parse_plan("""| Id | Operation | Starts | E Rows | A Rows | Disk Reads | Writes | A Time | Used-Mem | Used-Tmp |
+| 0 | SELECT | 1 | 1 | 1 | 999 | 999 | 01:00:00 | | |
+| 1 |  VIEW | 2 | 10 | 2 | 1K | 5 | 00:01:00,01 | 42K (0) | 2M |
+| 2 |   VIEW | 20 | 0 | 30 | 600 | 9 | 00:00:59.99 | | |""")
+        d = plan['diagnostics']
+        self.assertEqual(d['metrics'], {'reads':[1,2], 'writes':[2,1], 'elapsed':[1,2]})
+        self.assertEqual([x['direction'] for x in d['gaps']], ['Overestimate','Zero estimate with output'])
+        self.assertEqual(d['repeats'][0]['per_parent'], 10)
+        self.assertEqual(plan['rows'][2]['per_start'], 1.5)
+        self.assertEqual(plan['rows'][1]['memory'], '42K (0)')
+        self.assertEqual(plan['rows'][1]['temp'], '2M')
+
+    def test_inactive_and_never_started(self):
+        d = parse_plan("""| Id | Operation | Starts | E-Rows | A-Rows | Buffers |
+| 0 | SELECT | 1 | | | |
+|-1 |  VIEW | 20 | 1 | 50000 | 100K |
+| 2 |  VIEW | 0 | 2 | 300 | 200K |""")['diagnostics']
+        self.assertEqual(d, dict(actuals=False, metrics={}, repeats=[], gaps=[]))
+
+    def test_derived_sample_statistics(self):
+        p = parse_plan(SAMPLE_A)
+        self.assertEqual(p['rows'][3]['per_start'], 20)
+        self.assertEqual(p['diagnostics']['repeats'][0]['buffers_per_start'],120)
+        self.assertEqual([x['per_parent'] for x in p['diagnostics']['repeats']], [40,1])
+        self.assertEqual([x['id'] for x in p['diagnostics']['gaps']], [1,3,4])
+
+    def test_no_counter_inference_from_cost(self):
+        p = parse_plan('| Id | Operation | Cost | Time |\n| 0 | SELECT | 2 | 00:00:15 |\n| 1 |  VIEW | 4 | 00:00:03 |')
+        self.assertFalse(p['diagnostics']['metrics'])
+        self.assertFalse(p['diagnostics']['actuals'])

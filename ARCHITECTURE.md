@@ -26,6 +26,15 @@ Run `python3 -m benchmarks.review` from the repository root. The test measures d
 
 For a baseline comparison, run the same benchmark module with the previous engine and Desktop code. The repeated input does not represent nested queries or large schemas.
 
+## Plan diagnostics
+
+[Plan parsing](core/plans.py) retains optional I/O and memory fields and
+computes totals, per-start statistics and independent top-five rankings.
+Only explicit A-Time is converted to seconds for ordering. Plan matching
+is opt-in. The Desktop handler resolves Advisor coordinates against table
+references in one editor statement and returns source locations and up to
+20 step IDs per match. No connection to Oracle is required.
+
 ## Performance Advisor
 
 The performance request runs standard analysis and merges selected
