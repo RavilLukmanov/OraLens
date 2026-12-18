@@ -1,6 +1,6 @@
 # Release review · 18 December 2026
 
-**Decision — keep the development version.** Package run 56 produced Windows x64 and macOS arm64 artifacts for 5e19d1f. Interactive validation and a fresh build of the latest changes are pending. The published v0.1.0 binaries have a smaller feature set than main.
+**Decision — keep the development version.** Package run 57 passed on Windows x64, macOS arm64 and two Linux environments for 00cdbba. Interactive validation and a fresh build of the latest changes are pending. The published v0.1.0 binaries have a smaller feature set than main.
 
 ## Evidence from macOS
 
@@ -15,6 +15,10 @@
 | Interactive example | Passed | Node with simulated DOM, both states and reset |
 
 These checks overlap. The corpus measures agreement with curated expectations. It cannot establish precision on unseen SQL. For example, OL001 may highlight intentional precedence. Reproduce with `python3 core/oralens.py core/demo.sql` and compare the two predicates with the intended business rule.
+
+## First-run usability review
+
+The opening toolbar offered two similar file actions. A visible hint now distinguishes code from schema definitions and reminds users to save. The import dialog explains how to try the sample and where to open SQL. The guide now covers nested archives and troubleshooting. These changes are based on inspection. Independent user testing is pending.
 
 ## Before tagging 1.0
 

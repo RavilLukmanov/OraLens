@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.0.0-rc.1
+
+- Clarify the difference between opening SQL and importing schema definitions.
+- Explain nested exception handlers, concatenated SQL with binds and loop inserts in context.
+- Add interactive examples for predicate grouping, nullable subqueries and plan estimates.
+
 - Browse identifier references, return to earlier positions and undo the
   last rename per tab. Navigate formal parameters and CTE column lists.
 

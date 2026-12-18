@@ -1,6 +1,14 @@
-# OraLens 0.2.0-dev
+# OraLens 1.0.0-rc.1
 
-Development preview. See CHANGELOG.md in the source repository for unreleased changes.
+First release candidate for testing. The stable download remains v0.1.0. Candidate archives are distributed through the Package OraLens workflow artifacts.
+
+This build includes 35 review rules, local PL/SQL navigation, dependency tracing and plan comparison. Findings are advisory. Dynamic SQL and indirect references may be incomplete.
+
+## Acceptance checks
+
+On each supported system, open the extracted app and confirm that the browser opens locally. Run the sample below, click OL002 and verify the editor selects the first query. Open Execution Plans and load sample plans. Verify both plans appear. Stop the console and reopen the app to check startup again.
+
+Report the OS, version, steps, expected result and observed result with a small synthetic example. Include no private code, schema exports or execution plans.
 
 ## Local Oracle SQL review
 

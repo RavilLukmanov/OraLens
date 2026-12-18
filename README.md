@@ -8,6 +8,8 @@ Review Oracle SQL and PL/SQL locally before running it. Trace dependencies, comp
 
 **Which version should I use?** The current source includes 35 SQL and PL/SQL checks. Thirty run without a schema. The packaged v0.1.0 release includes eight checks. Use source for the examples below.
 
+**Testing 1.0.0-rc.1?** Follow the [first-run guide](DESKTOP.md) and [candidate checklist](RELEASE.md). The latest stable download remains v0.1.0.
+
 ## Try a review in two minutes
 
 From the repository root with Python 3.9+ run

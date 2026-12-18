@@ -1,4 +1,27 @@
-# OraLens Desktop preview
+# OraLens Desktop · First review
+
+## Choose a build
+
+For the candidate, open GitHub → Actions → Package OraLens. Choose a successful run for the candidate commit. Sign in to download the Windows x64 or macOS arm64 artifact. Extract the artifact and then the ZIP inside it. Keep the whole OraLens folder together. Launch OraLens.exe on Windows or OraLens from Terminal on Apple silicon. The builds are unsigned. If blocked, use the source instructions below.
+
+## A five-minute tour
+
+1. Start with the built-in editor example. Click OL004 or OL005 to inspect the highlighted location.
+2. Choose **Import Data → Load Sample Schema → Open sample NOT IN query**. A new tab opens. Expect OL002 on the first statement only. BOOKS.AUTHOR_ID allows NULL, while AUTHORS.AUTHOR_ID does not.
+3. Choose **Open SQL** for your own code. Use **Import Data** only for column definitions. For a reproducible example use core/columns.csv from the source checkout. Leave out table records.
+4. Choose **Execution Plans → Load sample plans** and compare estimated and actual rows. A mismatch suggests an investigation. It cannot establish runtime impact by itself.
+5. Use **Save copy** for edits in each tab before closing. Stop the server with Ctrl+C.
+
+## Troubleshooting
+
+| Symptom | Next step |
+|---|---|
+| No browser window | Keep the console running and copy its local URL into a browser on the same machine. |
+| Only 30 rules available | Load the sample schema and rerun the review. |
+| Missing OL002 | Check the nullable flag on the subquery column and confirm the sample schema is active. |
+| XLSX unavailable from source | Export the column definitions to UTF-8 CSV or install openpyxl in the active Python environment. |
+
+## Run from source
 
 From the repository root run `python3 desktop.py` with Python 3.9+.
 For XLSX use an environment with openpyxl installed. No packages are needed for CSV.

@@ -207,6 +207,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
 <button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="definitionBtn">Definition</button><button id="referencesBtn">References</button><button id="backBtn" disabled>Back</button><button id="undoLocal" disabled>Undo rename</button><button id="renameBtn">Rename</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="bookmarks" title="Toggle on current line or jump to a bookmark">Bookmarks</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
+<small id="firstHint">Open SQL for code · Import Data for schema definitions · Save copy before closing</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
 <div id="searchPanel" hidden>
@@ -279,6 +280,7 @@ WHERE author_id = NULL;</textarea></div>
 <div class="row"><h2 id="modalName">Import Data</h2><button class="push" id="dismiss" aria-label="Close dialog">✕</button></div>
 <div class="split">
 <div id="choices">
+<p><strong>First visit?</strong> Load Sample Schema, then choose Open sample NOT IN query.</p>
 <button id="pick">Import CSV / Excel</button>
 <button id="generate">Generate Oracle Export SQL</button>
 <button id="sample">Load Sample Schema</button>
@@ -288,7 +290,7 @@ WHERE author_id = NULL;</textarea></div>
 <div id="content">
 <div id="loadPane">
 <h3>Load a database schema</h3>
-<p>Choose a column dictionary, not a file of customer records. OraLens reads column names, data types and nullability to check NOT IN queries.</p>
+<p>Import column definitions from CSV or Excel. Leave out table records. For a .sql file, close this window and choose Open SQL.</p>
 <button class="primary" id="choose">Choose CSV or XLSX…</button>
 <p>Use UTF-8 CSV or the first Excel worksheet. Include these headers in any order.</p>
 <code>OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, NULLABLE</code>
@@ -604,6 +606,7 @@ function pane(id){
 }
 function changeCatalog(value){
  catalog=value
+ $('firstHint').hidden=!!value
  $('schema').textContent=value?value.name+' · '+value.rows.length+' columns':'No schema loaded'
  $('explore').disabled=$('remove').disabled=!value
  docs.forEach(d=>d.report=null);reset()

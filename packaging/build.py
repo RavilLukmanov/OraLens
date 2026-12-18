@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 version = Path('VERSION').read_text(encoding='ascii').strip()
-if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-dev)?', version):
+if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-dev|-rc\.[1-9][0-9]*)?', version):
     sys.exit('Invalid VERSION')
 
 target = sys.argv[1]
