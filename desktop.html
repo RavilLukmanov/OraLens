@@ -101,7 +101,12 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #levels button[data-level=warning][aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
 #summary .stats{margin:12px 0 6px}
 #summary details{margin-top:5px}
-#depPanel{padding:14px;min-width:0}
+#perfRows article{border-top:1px solid var(--line);padding:10px 0}
+#perfRows button{white-space:normal;text-align:left;font-size:12px}
+#perfRows p{margin:5px 0;font-size:13px;line-height:1.45}
+#perfRows b{color:var(--blue)}
+#perfRows .urgent{color:var(--fg);background:var(--wash);padding:3px 5px}
+#perfPanel,#depPanel{padding:14px;min-width:0}
 .depFilters,.depPager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .depFilters>*{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--fg);font:inherit;min-width:0;max-width:100%}
 #depSearch{flex:1 1 155px}
@@ -209,12 +214,18 @@ FROM demo.books
 WHERE author_id = NULL;</textarea></div>
 </section><div id="divider" tabindex="0" role="separator" aria-label="Resize editor" aria-orientation="vertical"></div>
 <aside>
-<div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="export" class="push" disabled aria-label="Export JSON">Export JSON</button><button id="exportHtml" aria-label="Export HTML" disabled>HTML</button></div>
+<div class="row" id="sideHead"><button id="reviewTab" aria-pressed="true">Review</button><button id="depTab" aria-pressed="false" title="Explore reads, writes, CTEs and calls in the active tab">Dependencies</button><button id="perfTab" aria-pressed="false">Performance</button><button id="export" class="push" disabled aria-label="Export JSON">Export JSON</button><button id="exportHtml" aria-label="Export HTML" disabled>HTML</button></div>
 <div id="reviewPanel"><div id="summary"></div><div id="levels" role="group" aria-label="Filter by severity" hidden>
 <button data-level="all" title="Show every finding">All</button>
 <button data-level="warning" title="Check possible correctness or data risks first">Warnings</button>
 <button data-level="review" title="Inspect context-dependent findings">Review</button>
 </div><div id="ruleRow" hidden><select id="ruleFilter" aria-label="Filter by rule"></select><span id="count" aria-live="polite"></span></div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
+<div id="perfPanel" hidden>
+ <div class="depPager"><strong>Performance Advisor</strong><button class="push" id="perfDemo">Open example</button></div>
+ <p class="note">Static review only. Priority suggests what to check first. No execution times or row counts are measured.</p>
+ <div class="depFilters"><select id="perfPriority" aria-label="Review priority"><option value="">All priorities</option><option value="1">P1 · Check first</option><option value="2">P2 · Investigate</option><option value="3">P3 · Review</option></select></div>
+ <p id="perfStatus" role="status" class="note"></p><div id="perfRows"></div>
+</div>
 <div id="depPanel" hidden>
  <div class="depFilters"><input type="search" aria-label="Filter dependencies" id="depSearch" placeholder="Find an object or routine"><select id="depOp" aria-label="Operation"><option value="">All operations</option></select></div>
  <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button><button id="cycleExample">Call example</button></div>
@@ -966,13 +977,17 @@ $('planDemo').onclick=()=>loadPlans(true)
 let depData=null,depFocus='',depPage=0,depRequest=0
 const depSize=40
 for(const op of ['SELECT','INSERT','UPDATE','DELETE','MERGE','CALL'])$('depOp').add(new Option(op,op))
-function panel(deps){
- $('reviewPanel').hidden=deps;$('depPanel').hidden=!deps;$('exportHtml').hidden=$('export').hidden=deps
- $('reviewTab').setAttribute('aria-pressed',String(!deps))
+let perfData=null,perfRequest=0
+function panel(deps,performanceView=false){
+ $('perfPanel').hidden=!performanceView
+ $('perfTab').setAttribute('aria-pressed',String(performanceView))
+ $('reviewPanel').hidden=deps||performanceView;$('depPanel').hidden=!deps;$('exportHtml').hidden=$('export').hidden=deps||performanceView
+ $('reviewTab').setAttribute('aria-pressed',String(!deps&&!performanceView))
  $('depTab').setAttribute('aria-pressed',String(deps))
  $('sideHead').parentElement.scrollTop=0
 }
 function clearDependencies(){
+ perfData=null;perfRequest++;$('perfRows').replaceChildren();$('perfPriority').value='';$('perfStatus').textContent=''
  $('routineReview').replaceChildren();$('callPanel').hidden=true;$('callTree').replaceChildren();$('callRoot').replaceChildren();$('callRoot').onchange=null
  $('depExample').disabled=true;depRequest++;depData=null;depFocus='';depPage=0
  $('depOp').value='';$('depSearch').value=''
@@ -1212,6 +1227,54 @@ $('depExample').onclick=()=>{
  if(!depData)return
  addDoc('dependencies.sql',depData.example)
  $('depTab').click()
+}
+function drawPerformance(){
+ if(!perfData)return
+ const filter=$('perfPriority').value,list=$('perfRows')
+ const rows=perfData.rows.filter(r=>!filter||String(r.priority)===filter)
+ list.replaceChildren()
+ $('perfStatus').textContent=perfData.total?rows.length+' of '+perfData.total+' suggestions'+(perfData.truncated?' · First 200 by priority':''):'No supported performance patterns found.'
+ function link(row,label,line,column){
+  const button=el('button',label+' · L'+line+' Col '+column)
+  button.onclick=()=>jump(line,column);row.append(button)
+ }
+ for(const item of rows){
+  const card=el('article','')
+  card.append(el('b','P'+item.priority+' · '+item.title,item.priority===1?'urgent':''),el('p',item.message))
+  link(card,item.code,item.line,item.column)
+  if(item.first)link(card,'First occurrence',...item.first)
+  list.append(card)
+ }
+}
+$('perfPriority').onchange=drawPerformance
+$('perfTab').onclick=async()=>{
+ panel(false,true)
+ if(perfData){drawPerformance();return}
+ const id=++perfRequest
+ $('perfStatus').textContent='Checking SQL…'
+ try{
+  if(!q.value.trim())throw Error('Enter SQL first.')
+  const response=await localPost(JSON.stringify({...catalog?.payload,action:'performance',sql:q.value}))
+  const result=await response.json()
+  if(id!==perfRequest)return
+  if(result.error)throw Error(result.error)
+  perfData=result;drawPerformance()
+ }catch(e){if(id===perfRequest)$('perfStatus').textContent=e.message}
+}
+$('perfDemo').onclick=()=>{
+ addDoc('performance_demo.sql',`declare
+  n number;
+begin
+  for r in (select id from authors) loop
+    select count(*) into n from books where author_id=r.id;
+  end loop;
+  select count(*) into n from books;
+  select count(*) into n from books;
+  update books set flagged=1 where trunc(published_at)=:day;
+end;
+/
+select demo.score(id) from books where demo.score(id)>10;`)
+ $('perfTab').click()
 }
 $('reviewTab').onclick=()=>panel(false)
 $('depTab').onclick=async()=>{

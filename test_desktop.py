@@ -484,6 +484,59 @@ class ColumnSourceTests(unittest.TestCase):
             self.assertEqual(report['overview']['kind'], 'Procedure')
             self.assertEqual([x['code'] for x in report['findings']], ['OL019', 'OL017', 'OL018'])
 
+class AdvisorTests(unittest.TestCase):
+    def report(self, sql):
+        from desktop import review
+        return review(dict(sql=sql, action='performance'))
+
+    def codes(self, sql):
+        return [r['code'] for r in self.report(sql)['rows']]
+
+    def test_loop_dependency(self):
+        sql = """begin for r in (select id from authors) loop
+        select count(*) into n from books b where b.author_id=r.id;
+        end loop; end;"""
+        self.assertEqual(self.codes(sql), ['N1'])
+        self.assertEqual(self.codes(sql.replace('r.id', ':id')), ['OL017'])
+        self.assertEqual(self.codes(sql.replace('r.id', 'b.r')), ['OL017'])
+
+    def test_repeat_identity(self):
+        sql = "select 'a' from books;\nSELECT /* comment */ 'a' FROM books;"
+        row, = self.report(sql)['rows']
+        self.assertEqual((row['code'], row['line'], row['first']), ('REPEAT', 2, (1, 1)))
+        self.assertFalse(self.codes(sql.replace('SELECT /* comment */', 'SELECT /*+ full(books) */')))
+        self.assertFalse(self.codes(sql.replace("'a'", "'A'", 1)))
+        self.assertFalse(self.codes("begin select 1 into n from t; end; begin select 1 into n from t; end;"))
+
+    def test_calls(self):
+        for sql in ("select pkg.score(id) from t where pkg.score(id)>1;",
+                    "begin n:=pkg.f(1) + pkg.f(1); end;",
+                    "declare function f return number is begin return 1; end; begin n:=f()+f(); end;"):
+            self.assertIn('CALL', self.codes(sql))
+        self.assertFalse(self.codes("select pkg.score('a'),pkg.score('b') from t;"))
+        self.assertFalse(self.codes("select pkg.score(id),pkg.score(other_id) from t;"))
+
+    def test_changes(self):
+        self.assertEqual(self.codes('begin delete from books; end;'), ['OL026'])
+        self.assertEqual(self.codes('update t set x=1 where 1=1;'), ['OL026'])
+        self.assertEqual(self.codes('delete from t where created<:d;'), ['RANGE'])
+        self.assertEqual(self.codes('update t set x=1 where trunc(created)=:d;'), ['FILTER'])
+        self.assertFalse(self.codes('delete from t where id=:id;'))
+        self.assertFalse(self.codes('delete from t where created>:a and created<:b;'))
+        self.assertFalse(self.codes('select * from books for update;'))
+
+    def test_priorities_limits_and_privacy(self):
+        report = self.report('delete from private_table where x>:n;' * 201 + 'delete from private_table;')
+        self.assertEqual((report['total'],len(report['rows']),report['truncated']), (202,200,True))
+        self.assertEqual(report['rows'][0]['priority'], 1)
+        self.assertNotIn('private_table',json.dumps(report))
+
+    def test_example(self):
+        html = (ROOT / 'desktop.html').read_text(encoding='utf-8')
+        demo = html.split("addDoc('performance_demo.sql',`")[1].split('`')[0]
+        self.assertEqual(self.codes(demo), ['N1','REPEAT','FILTER','CALL'])
+
+
 class DependencyPanelTests(unittest.TestCase):
     def test_sample(self):
         from desktop import review

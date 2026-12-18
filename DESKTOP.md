@@ -50,6 +50,33 @@ Expand **DBMS_XPLAN input**. Clear the samples, paste one plain-text operation t
 - The A → B comparison counts operation and object pairs, excluding inactive rows marked with a minus. Plan step IDs are local to each plan. Matching counts do not guarantee identical predicates, order or hierarchy. No faster plan is declared.
 - One plan per field, up to 1,000 operations and one million characters. No XML, HTML, screenshots, wrapped rows or multi-plan reports. Lost indentation can force a flat list. The parser does not resolve adaptive branches beyond explicit inactive markers.
 
+## Performance Advisor
+
+Select **Performance** to inspect the active document locally. Use **Open
+example** to try four patterns in a separate tab. Filter by priority, select
+a source position, or choose **First occurrence** to compare a repeated
+expression. Editing the SQL clears the results.
+
+- **P1** prioritizes unrestricted changes, Cartesian joins and possible N+1
+  lookups. N1 replaces OL017 in this panel when a loop query has a WHERE
+  reference matching an active FOR variable. Name collisions are possible.
+- **P2** includes other SQL and commits inside loops, repeated SELECTs,
+  repeated call syntax, correlated aggregates and selected function-wrapped
+  DML filters. Compare actual starts, inputs and transaction boundaries.
+- **P3** includes single-sided DML ranges and other plan review prompts.
+  A range can be selective. Check row counts and the access path.
+
+REPEAT compares static SELECT tokens, including literals, INTO targets
+and hints, within a scanned block. CALL compares qualified or locally
+declared function syntax in one SQL statement, assignment or return
+expression. It can include collection access. The first repeat links
+back to the original. Different variable values, writes and function
+side effects can make repetitions necessary.
+
+The first 200 suggestions appear in priority and source order. The
+advisor does not execute SQL, inspect runtime plans or change CI results.
+Standard Review and exports keep their existing rule set.
+
 ## Dependencies
 
 Select **Dependencies** beside Review. The active tab is analyzed locally on demand, even without a schema. **Open example** adds a new tab containing a synthetic package. The original editor stays intact.

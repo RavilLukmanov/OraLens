@@ -26,6 +26,16 @@ Run `python3 -m benchmarks.review` from the repository root. The test measures d
 
 For a baseline comparison, run the same benchmark module with the previous engine and Desktop code. The repeated input does not represent nested queries or large schemas.
 
+## Performance Advisor
+
+The performance request runs standard analysis and merges selected
+findings with Desktop-only checks in [advisor.py](core/advisor.py).
+Source offsets identify duplicates. The scanner compares static tokens
+in memory, retains original literal spelling and reuses the standalone
+DML guard for embedded statements. Responses contain fixed messages,
+priorities and coordinates. Neither SQL nor expression keys are returned.
+The panel invalidates pending requests on editor changes.
+
 ## Dependency Explorer
 
 The dependencies request is separate from review and uses only the active SQL text. It reuses the length-preserving mask and line index. The scanner records the current routine and parenthesis context, resets CTE visibility at each statement and assigns a declaration position to each CTE. Responses are capped at 2,000 references. Desktop discards stale responses when the editor changes. Map filters and pagination run locally in the page.

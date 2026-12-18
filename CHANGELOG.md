@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add Desktop Performance Advisor with priority filters, possible N+1
+  lookups, repeated SELECT and function candidates, and DML scope checks.
+
 - Trace upstream callers and downstream data access in Dependencies.
   Search the routine summary by name, compare estimated complexity and
   inspect local routines with no other detected name references.
