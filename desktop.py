@@ -186,7 +186,7 @@ def review(data):
         template = dynamic_preview(source, data.get('index'))
         if len(template['parts']) == 1:
             template['bindings'] = bind_summary(Source(template['parts'][0]['text']), template)
-        return template
+        return {key: template[key] for key in ('parts', 'kind', 'bindings') if key in template}
     if data.get('action') == 'complete':
         return dict(names=complete_alias(source, catalog or {}, int(data['dot'])))
     refs = []

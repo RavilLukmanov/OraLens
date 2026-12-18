@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Separate RETURNING INTO targets from USING inputs, map bind positions
+  to source locations and preview simple IF/ELSE SQL paths independently.
+
 - Count nested USING expressions, check EXECUTE IMMEDIATE queries and DML,
   and show unmatched bind positions in recovered and simulated SQL.
 

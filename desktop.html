@@ -1112,10 +1112,10 @@ function show(data){
   const panel=el('details','')
   const reviewed=data.dynamic.filter(s=>s.status==='Reviewed').length
   panel.open=reviewed!==data.dynamic.length
-  panel.append(el('summary','Dynamic SQL · '+reviewed+' of '+data.dynamic.length+' reviewed'+(data.dynamic_truncated?' (first 100 sites)':'')))
+  panel.append(el('summary','Dynamic SQL · '+reviewed+' of '+data.dynamic.length+' paths reviewed'+(data.dynamic_truncated?' (first 100 sites)':'')))
   panel.append(el('p','Unresolved means the complete text could not be recovered. Unsupported statements are skipped. Select a call to locate it.','note'))
   for(const [index,s] of data.dynamic.entries()){
-   const b=el('button','L'+s.line+' · '+s.kind+' · '+s.status+(s.status==='Reviewed'?' · Findings '+s.findings:''))
+   const b=el('button','L'+s.line+' · '+s.kind+(s.branch?' · '+s.branch:'')+' · '+s.status+(s.status==='Reviewed'?' · Findings '+s.findings:''))
    b.style.cssText='display:block;white-space:normal;text-align:left'
    b.onclick=()=>jump(s.line,s.column)
    panel.append(b)
@@ -1516,13 +1516,21 @@ function paintTemplate(parts){
 }
 function showBindings(output,bindings){
  if(!bindings)return
- const {positions,arguments:args,missing}=bindings
- const delta=positions-args
- const title=delta>0?'Missing arguments: '+delta:delta<0?'Extra arguments: '+(-delta):'Bind counts match'
- output.append(el('div',title+' · '+positions+' positions · '+args+' USING arguments',delta?'notice':'note'))
- if(missing.length){
-  const list=missing.map(item=>'#'+item.position+' '+item.name).join(', ')
-  output.append(el('div','Unmatched positions: '+list+(delta>missing.length?' …':''),'notice'))
+ for(const [label,group] of [['USING',bindings],['RETURNING INTO',bindings.returning]]){
+  if(!group)continue
+  const {positions,arguments:args,rows}=group
+  const delta=positions-args
+  const title=delta>0?'Missing arguments: '+delta:delta<0?'Extra arguments: '+(-delta):'Bind counts match'
+  output.append(el('div',label+' · '+title+' · '+positions+' positions · '+args+' arguments',delta?'notice':'note'))
+  if(!rows.length)continue
+  const panel=el('details','')
+  panel.open=delta!==0
+  panel.append(el('summary','Position map · original source'+(Math.max(positions,args)>rows.length?' (first 100)':'')))
+  for(const {position,name,target} of rows){
+   const location=target?'L'+target[0]+' · Col '+target[1]:'missing argument'
+   panel.append(el('div','#'+position+'  '+(name||'no placeholder')+' → '+location,name&&target?'note':'notice'))
+  }
+  output.append(panel)
  }
 }
 function configureSimulation(parts,index,doc,sql){
@@ -1562,7 +1570,7 @@ function configureSimulation(parts,index,doc,sql){
 async function previewDynamic(index,site){
  clearDynamic()
  const id=dynamicRequest,doc=active,sql=q.value
- $('dynamicTitle').textContent='Dynamic SQL · '+site.kind+' · L'+site.line
+ $('dynamicTitle').textContent='Dynamic SQL · '+site.kind+(site.branch?' · '+site.branch:'')+' · L'+site.line
  $('dynamicNote').textContent='Loading…'
  dynamicDialog.showModal()
  try{

@@ -305,7 +305,7 @@ class ColumnSourceTests(unittest.TestCase):
         args = dict(sql=sql, action='dynamic_simulate', index=0)
         data = review(dict(args, values={'N':'NULL'}))
         self.assertIn("{{N}} :skip", data['text'])
-        self.assertEqual(data['bindings'], dict(positions=2, arguments=1, missing=[dict(position=2, name=':a')]))
+        self.assertEqual(data['bindings']['missing'], [dict(position=2, name=':a')])
         self.assertIn('OL005', [f['code'] for f in data['findings']])
         for bad in [{}, {'N':''}, {'X':'1'}, {'N':2}, {'N':'1'*1025}, {'N':'1; delete from t'}]:
             with self.assertRaises(ValueError):
@@ -321,14 +321,44 @@ class ColumnSourceTests(unittest.TestCase):
 
         cursor = "open c for 'select :x, :x, :3 from dual' using "
         result = check(cursor + "pkg.f(a, g(b,c)), 'a,b';")
-        self.assertEqual(result, dict(positions=3, arguments=2, missing=[dict(position=3, name=':3')]))
+        self.assertEqual(result['missing'], [dict(position=3, name=':3')])
         for tail in ('x,', ',x', 'f(x,y', 'x)', 'x,,y', 'in'):
             self.assertIsNone(check(cursor + tail + ';'))
         self.assertEqual(check("execute immediate 'select :x from dual' into v using in f(1,2);")['arguments'], 1)
         self.assertEqual(check("execute immediate 'update t set x=:a' using a,b;")['arguments'], 2)
         self.assertEqual(check("execute immediate 'delete from t where x=:a';")['arguments'], 0)
-        self.assertIsNone(check("execute immediate 'delete from t returning x into :x' returning into v;"))
+        self.assertEqual(check("execute immediate 'delete from t returning x into :x' returning into v;")['returning']['arguments'], 1)
         self.assertIsNone(check("execute immediate 'begin p(:x,:x); end;' using v;"))
+
+    def test_returning_map(self):
+        from desktop import review
+        sql = """execute immediate q'[update books set n=:n where id=:n
+        returning id, n into :a, :b]'
+        using f(1,2), key_id returning bulk collect into ids;"""
+        def check(text):
+            return review(dict(action='dynamic_preview', sql=text, index=0))['bindings']
+        data = check(sql)
+        self.assertEqual([r['target'] for r in data['rows']], [(3, 15), (3, 23)])
+        self.assertEqual([r['name'] for r in data['rows']], [':n', ':n'])
+        self.assertEqual(data['returning']['missing'], [dict(position=2, name=':b')])
+        self.assertNotIn('key_id', json.dumps(data))
+        self.assertEqual(check(sql.split(' returning bulk')[0]+';')['returning']['arguments'], 0)
+        self.assertIsNone(check(sql.replace('into ids', 'into ids,')))
+        self.assertEqual(check(sql.replace('into ids', 'into ids, nums, more'))['returning']['rows'][2]['name'], None)
+
+    def test_dynamic_branches(self):
+        from desktop import review
+        sql = """begin if flag then s := 'select :a from dual';
+        else s := 'select :b from dual where x=null'; end if;
+        open c for s using v; end;"""
+        report = review(dict(sql=sql))
+        self.assertEqual([(r['branch'],r['findings']) for r in report['dynamic']], [('IF',0),('ELSE',1)])
+        self.assertIn('ELSE', report['findings'][0]['message'])
+        for i, name in enumerate((':a', ':b')):
+            data = review(dict(sql=sql, action='dynamic_preview', index=i))
+            self.assertEqual(data['bindings']['rows'][0]['name'], name)
+        for changed in (sql.replace('else s','else other'), sql.replace('open c','mutate(s); open c')):
+            self.assertEqual(review(dict(sql=changed))['dynamic'][0]['status'], 'Unresolved')
 
     def test_dynamic_preview(self):
         from desktop import review

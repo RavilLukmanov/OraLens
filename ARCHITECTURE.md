@@ -117,5 +117,12 @@ The review runs once without recursive dynamic analysis. Only the preview
 dialog receives simulated text and findings. Constant previews and completed simulations compare positional binds
 for OPEN FOR queries and EXECUTE IMMEDIATE queries or DML. Masked tokens
 exclude strings and comments. Only top-level commas separate USING arguments.
-Repeated names consume separate positions. Skip RETURNING, PL/SQL blocks,
-quoted binds and unbalanced argument lists. This is a count, not a syntax check.
+Repeated names consume separate positions. Each preview maps up to 100
+slots per group to original source coordinates without exposing argument
+expressions. DML output placeholders after RETURNING INTO have a separate
+target list. Quoted binds, anonymous blocks and malformed lists are skipped.
+
+A three-statement lookback recognizes IF/ELSE assignments and END IF
+immediately before a dynamic call. Each alternative uses an independent
+environment and the shared extraction budget. Reports identify the path
+without storing its SQL. Both paths count toward the 100-preview limit.

@@ -21,7 +21,9 @@ class Site(NamedTuple):
     kind: str
     offset: int
     value: Optional[Value]
-    using_count: Optional[int] = None
+    inputs: Optional[tuple] = ()
+    outputs: Optional[tuple] = ()
+    branch: str = ''
 
 
 def literal(raw, start):
@@ -108,16 +110,11 @@ def assignment(stmt, source, values, budget):
         values[name] = value
 
 
-def count_using(tail):
-    """Count outer argument slots without evaluating expressions."""
-    if any(word in ('RETURN', 'RETURNING') for word in tail):
-        return None
-    if 'USING' not in tail:
-        return 0
-    start = tail.index('USING') + 1
-    count = depth = 0
-    for i in range(start, len(tail) + 1):
-        word = tail[i] if i < len(tail) else ','
+def argument_locations(tokens, source):
+    """Expose source coordinates only, never raw argument expressions."""
+    result = []
+    start = depth = 0
+    for i, (word, pos, _) in enumerate(tokens + [(',', 0, 0)]):
         if word == '(':
             depth += 1
         elif word == ')':
@@ -127,30 +124,85 @@ def count_using(tail):
         elif word == 'USING':
             return None
         elif word == ',' and depth == 0:
-            if start == i or tail[start:i] in (['IN'], ['OUT'], ['IN', 'OUT']):
+            if i == start or [t[0] for t in tokens[start:i]] in (['IN'], ['OUT'], ['IN', 'OUT']):
                 return None
-            count += 1
+            result.append(source.location(tokens[start][1]))
             start = i + 1
-    return None if depth else count
+    return None if depth else tuple(result)
+
+
+def clauses(tail, source):
+    words = [t[0] for t in tail]
+    split = next((i for i, w in enumerate(words) if w in ('RETURN', 'RETURNING')), len(tail))
+    inputs = outputs = ()
+    if 'USING' in words[:split]:
+        inputs = argument_locations(tail[words.index('USING')+1:split], source)
+    if split < len(tail):
+        start = split + 1
+        if words[start:start+2] == ['BULK', 'COLLECT']:
+            start += 2
+        if words[start:start+1] != ['INTO']:
+            return None, None
+        outputs = argument_locations(tail[start+1:], source)
+    return inputs, outputs
+
+
+def match_positions(names, locations):
+    rows = []
+    for i in range(min(100, max(len(names), len(locations)))):
+        rows.append(dict(position=i+1, name=names[i] if i < len(names) else None,
+                         target=locations[i] if i < len(locations) else None))
+    missing = [dict(position=i+1, name=names[i])
+               for i in range(len(locations), min(len(names), len(locations)+10))]
+    return dict(positions=len(names), arguments=len(locations), missing=missing, rows=rows)
 
 
 def bind_summary(inner, template):
-    """Limit positional comparisons to one ordinary SQL statement."""
-    args = template['using_count']
     sql = inner.masked
-    if args is None or not supported(inner) or re.search(r'\bRETURN(?:ING)?\b|:"|:\?', sql, re.I):
+    if (template['inputs'] is None or template['outputs'] is None or not supported(inner)
+            or re.search(r':\s*\?', sql)):
         return None
+    dml = re.match(r'\s*(INSERT|UPDATE|DELETE)\b', sql, re.I)
     if template['kind'] == 'OPEN FOR' and not re.match(r'\s*(SELECT|WITH)\b', sql, re.I):
         return None
-    positions = 0
-    missing = []
+    inputs, outputs = [], []
+    returning = into = False
     for token in MASKED.finditer(sql):
-        if not re.fullmatch(r':[\w$#]+', token[0]):
-            continue
-        positions += 1
-        if positions > args and len(missing) < 10:
-            missing.append(dict(position=positions, name=inner.text[token.start():token.end()][:128]))
-    return dict(positions=positions, arguments=args, missing=missing)
+        word = token[0].upper()
+        if word in ('RETURN', 'RETURNING'):
+            if not dml or returning:
+                return None
+            returning = True
+        elif returning and word == 'INTO':
+            into = True
+        elif re.fullmatch(r':[\w$#]+', word):
+            (outputs if into else inputs).append(inner.text[token.start():token.end()][:128])
+    if returning and (not into or not outputs):
+        return None
+    result = match_positions(inputs, template['inputs'])
+    if returning or template['outputs']:
+        result['returning'] = match_positions(outputs, template['outputs'])
+    return result
+
+
+def branch_pair(history, source, budget):
+    """Recognize only adjacent IF/ELSE assignments followed by END IF."""
+    if len(history) != 3:
+        return None
+    first, second, last = history
+    if [t[0] for t in last] != ['END', 'IF'] or not second or second[0][0] != 'ELSE':
+        return None
+    if first and first[0][0] == 'BEGIN':
+        first = first[1:]
+    words = [t[0] for t in first]
+    if words[:1] != ['IF'] or words.count('THEN') != 1 or 'CASE' in words:
+        return None
+    left, right = first[words.index('THEN')+1:], second[1:]
+    if (min(len(left), len(right)) < 3 or left[0][0] != right[0][0]
+            or left[1][0] != ':=' or right[1][0] != ':='):
+        return None
+    return left[0][0], [(label, expression(body[2:], source, {}, budget))
+                        for label, body in [('IF', left), ('ELSE', right)]]
 
 
 def sites(source):
@@ -160,12 +212,15 @@ def sites(source):
     values = {}
     budget = [500_000]
     tokens = []
+    history = []
     for m in MASKED.finditer(source.masked):
         word = m[0].upper()
         if word != ';':
             tokens.append((word, m.start(), m.end()))
             continue
         stmt, tokens = tokens, []
+        prior = history
+        history = history[-2:] + [stmt]
         boundary = max((i for i, token in enumerate(stmt) if token[0] in
                         ('BEGIN', 'THEN', 'ELSE', 'LOOP', 'EXCEPTION')), default=-1)
         if boundary >= 0:
@@ -188,8 +243,13 @@ def sites(source):
             continue
         end = next((j for j in range(start, len(stmt))
                     if stmt[j][0] in ('INTO', 'BULK', 'USING', 'RETURNING')), len(stmt))
-        using_count = count_using([t[0] for t in stmt[end:]])
-        yield Site(kind, pos, expression(stmt[start:end], source, values, budget), using_count)
+        inputs, outputs = clauses(stmt[end:], source)
+        pair = branch_pair(prior, source, budget) if boundary < 0 and end == start+1 else None
+        if pair and stmt[start][0] == pair[0]:
+            for label, value in pair[1]:
+                yield Site(kind, pos, value, inputs, outputs, label)
+        else:
+            yield Site(kind, pos, expression(stmt[start:end], source, values, budget), inputs, outputs)
         values.clear()
 
 
@@ -212,10 +272,10 @@ def review_sites(source, catalog, analyze_inner, reports):
                         line, column = source.location(value.offsets[pos])
                         count += 1
                         yield finding._replace(line=line, column=column,
-                                               message='Dynamic SQL · ' + finding.message)
+                                               message='Dynamic SQL · ' + (site.branch + ' · ' if site.branch else '') + finding.message)
         if reports is not None and len(reports) < 101:
             line, column = source.location(site.offset)
-            reports.append(dict(kind=site.kind, line=line, column=column, status=status, findings=count,
+            reports.append(dict(kind=site.kind, branch=site.branch, line=line, column=column, status=status, findings=count,
                                 previewable=value is not None))
 
 
@@ -236,7 +296,7 @@ def preview(source, index):
             parts.append(dict(parameter=name))
             last = end
         parts.append(dict(text=value.text[last:]))
-        return dict(parts=parts, kind=site.kind, using_count=site.using_count)
+        return dict(parts=parts, kind=site.kind, inputs=site.inputs, outputs=site.outputs)
     raise ValueError('No preview available for this call.')
 
 

@@ -128,9 +128,19 @@ clears the inputs. Simulated findings refer to the preview and stay out of the
 main review and exports. Both recovered SQL and simulations compare bind positions with USING
 arguments for OPEN FOR queries and EXECUTE IMMEDIATE queries or DML.
 Nested function calls count as one argument. Repeated names count separately.
-The preview lists up to ten unmatched trailing positions. An omitted argument
-could occur earlier. Matching counts do not verify order or types. PL/SQL
-blocks and RETURNING clauses are excluded.
+Expand Position map to see the original line and column of each argument.
+The first 100 rows are shown per group. Totals cover all positions. Missing
+or extra slots expand automatically. A missing argument can shift later
+matches. The analyzer cannot verify intent, order or types.
+
+For dynamic INSERT, UPDATE and DELETE, the preview compares output binds
+after RETURNING INTO separately from USING inputs. BULK COLLECT INTO targets
+are counted as well. Anonymous PL/SQL blocks are excluded.
+
+When IF and ELSE each assign one SQL expression to the same variable and
+the next statement opens or executes it, review both labeled paths.
+OraLens does not evaluate the condition. Nested decisions, ELSIF and
+intervening statements are outside this pattern.
 
 ## Column sources
 
