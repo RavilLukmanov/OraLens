@@ -16,6 +16,14 @@ if __name__ == '__main__':
         assert plans['changes'] and plans['a']['rows'][1]['ratio'] == 20
         deps = review(dict(action='dependencies', sql=''))
         assert len(review(dict(action='dependencies', sql=deps['example']))['rows']) == 8
+        assert len(result['rules']) == 35
+        assert plans['comparison']['metrics']['elapsed']['percent'] == -50
+        advice = review(dict(action='performance',
+                             sql='select pkg.score(id) from books where pkg.score(id)>10;'))
+        assert advice['rows'][0]['code'] == 'CALL'
+        rename = review(dict(action='identifier', offset=8, replacement='v_new',
+                             sql='declare x number; begin x:=1; end;'))
+        assert rename['total'] == 2
         print('OraLens smoke test passed')
     else:
         serve()

@@ -2,9 +2,37 @@
 
 ![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
-Review Oracle SQL locally before running it. The current source includes 35 SQL and PL/SQL checks. Thirty run without a schema. The 0.1.0 downloads include eight rules. With a schema loaded, it also checks direct SELECT columns and table aliases. It compares SQL revisions and previews formatting for SELECT statements with nested queries, CTEs and CASE.
+# OraLens
 
-No Oracle client or database connection required.
+Review Oracle SQL and PL/SQL locally before running it. Trace dependencies, compare pasted execution plans and investigate risky predicates without connecting to Oracle.
+
+**Which version should I use?** The current source includes 35 SQL and PL/SQL checks. Thirty run without a schema. The packaged v0.1.0 release includes eight checks. Use source for the examples below.
+
+## Try a review in two minutes
+
+From the repository root with Python 3.9+ run
+
+```sh
+python3 core/oralens.py core/demo.sql
+```
+
+Look for **OL001** on the first statement. An unavailable History book passes this filter because AND binds more tightly than OR.
+
+```sql
+WHERE category = 'History' OR category = 'Science' AND available = 1
+```
+
+If availability applies to both categories, group them as in the second statement.
+
+```sql
+WHERE (category = 'History' OR category = 'Science') AND available = 1
+```
+
+The second statement has no OL001 warning. If History books should always pass, keep that behavior and group the Science branch explicitly. Only the author can confirm the intent.
+
+[Interactive example](docs/index.html) · [Audit and release status](AUDIT.md)
+
+Open the downloaded HTML file locally to toggle grouping and compare matching rows. The example uses three fixed records and runs offline.
 
 [Desktop guide](DESKTOP.md) · [Rule reference](core/README.md) · [Sample SQL](core/demo.sql)
 
@@ -166,7 +194,7 @@ python3 core/oralens.py core/demo.sql
 python3 core/oralens.py core/not_in.sql --metadata core/columns.csv
 ```
 
-Twenty-nine rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
+Thirty rules work from SQL alone. OL002, OL006–OL008 and OL010 need column definitions. In Desktop, choose **Import Data → Load Sample Schema → Open sample NOT IN query** to try it. For your own schema, import column definitions rather than table records. CSV works with the standard library. XLSX requires `python3 -m pip install openpyxl` in the same Python environment.
 
 ## Scope and privacy
 

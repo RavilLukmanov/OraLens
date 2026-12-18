@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OraLens · Try a predicate review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#152f41;font:17px/1.55 system-ui}main{max-width:780px;padding:5vh 5%;margin:auto}header{font-weight:bold;letter-spacing:.1em;color:#01675e}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1}pre{white-space:pre-wrap;background:#10293c;color:#dbfff5;padding:1.3em;border-radius:12px;font-size:.94em}label{cursor:pointer;font-weight:bold}input{width:20px;height:20px;vertical-align:middle;accent-color:#006c5f}table{width:100%;text-align:left;border-collapse:collapse;background:white}td,th{padding:.65em;border-bottom:1px solid #cad6db}tr.hit{background:#d6f5eb}small{display:block;margin-top:2em}a{color:#006158}
+</style>
+<main><header>OraLens / SQL REVIEW</header>
+<h1>Which books pass the filter?</h1>
+<p>Find available books in History or Science. Watch the first row as you change the grouping.</p>
+<label><input type="checkbox" id="group"> Group both categories before checking availability</label>
+<pre id="query"></pre>
+<p id="status" aria-live="polite"></p>
+<table><thead><tr><th>Category</th><th>Available</th><th>Selected</th></tr></thead><tbody></tbody></table>
+<small>Illustration with fixed data. No SQL is executed. No database or network access required.</small>
+<a id="source" hidden>Try OraLens on GitHub →</a></main>
+<script>
+const group=document.querySelector('#group');
+function render(){
+ const g=group.checked;
+ document.querySelector('#query').textContent="SELECT title FROM books\nWHERE "+(g?"(":"")+"category = 'History'\n   OR category = 'Science'"+(g?")":"")+"\n  AND available = 1;";
+ const body=document.querySelector('tbody');
+ body.replaceChildren();
+ let count=0;
+ for(const [category,available] of [['History',0],['Science',1],['Art',1]]){
+  const h=category==='History', s=category==='Science';
+  const hit=g?(h||s)&&available:h||(s&&available);
+  const row=body.insertRow();
+  if(hit){count++;row.className='hit'}
+  for(const value of [category,available,hit?'Yes':'No']) row.insertCell().textContent=value;
+ }
+ document.querySelector('#status').textContent=count+' of 3 selected. '+(g?'Both categories require availability.':'OL001 · AND binds first. History passes regardless of availability.');
+}
+group.onchange=render;render();
+const owner=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);
+if(owner){const link=document.querySelector('#source');link.href='https://github.com/'+owner[1]+'/OraLens';link.hidden=false}
+</script></html>
