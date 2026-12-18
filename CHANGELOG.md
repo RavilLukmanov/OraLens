@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compare measured root time and I/O across plans, adjust the possible
+  regression threshold, inspect changed operations and export a standalone
+  HTML comparison without SQL or object names.
+
 - Import UTF-8 execution plan files and optional I/O and memory columns.
   Inspect estimate gaps, repeated starts and resource leaders. Follow
   opt-in Performance Advisor links between SQL and table access steps.

@@ -35,6 +35,12 @@ is opt-in. The Desktop handler resolves Advisor coordinates against table
 references in one editor statement and returns source locations and up to
 20 step IDs per match. No connection to Oracle is required.
 
+The two-plan comparison uses only step 0 for root deltas. Unique active
+operation/object pairs receive counterpart IDs and numeric before/after
+counters. Repeated pairs are left ambiguous. The client applies the
+selected regression threshold and creates a script-free HTML export
+from fixed labels, numeric metrics, step IDs and coarse operation classes.
+
 ## Performance Advisor
 
 The performance request runs standard analysis and merges selected

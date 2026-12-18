@@ -151,6 +151,13 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 .planActions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #plans button{border:1px solid var(--line)}
 #planAnalyze{background:#245cda;color:white}
+#planComparison{margin:12px 0}
+#planComparison select{color:var(--fg);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:5px}
+#planComparison .verdict{padding:10px;border-left:3px solid var(--blue);background:var(--wash);font-weight:600}
+#planComparison .check{border-left-color:var(--amber)}
+.planGrid .changeMark{display:block;font-size:11px;font-weight:600;color:var(--blue);white-space:normal;max-width:320px}
+.planGrid .removed,.planGrid .more{color:var(--amber);font-weight:bold}
+.planGrid .less{color:var(--blue);font-weight:bold}
 #planInsights{margin:12px 0}
 #planInsights summary{cursor:pointer;font-weight:650;padding:7px 0}
 #planInsights button{margin:3px;white-space:normal;text-align:left}
@@ -998,6 +1005,10 @@ function planTree(p,container){
     step.dataset.step=r.id
    }
    op.append(step)
+   if(r.change){
+    const tag=el('span',operationChange(r),'changeMark'+(r.change==='Removed'?' removed':''))
+    op.append(tag)
+   }
    const name=tr.insertCell();name.className='left';name.textContent=r.name||'—'
    for(const v of [r.starts,r.estimate,r.actual])tr.insertCell().textContent=v||'—'
    const ratio=tr.insertCell()
@@ -1017,9 +1028,98 @@ function planTree(p,container){
  if(p.flat)container.append(el('p','Indentation is missing or inconsistent. Showing a flat list.','note notice'))
  container.append(box,el('p','Amber marks full table scans. Blue marks joins. A / expected = A-Rows ÷ (E-Rows × Starts). Highlighted ratios are at least 10× or at most 0.1×. Missing or zero denominators show —. Rounded counts, parallel plans and partial fetches need extra context.','note'))
 }
+const planMetrics={elapsed:'A-Time (s)',buffers:'Buffers',reads:'Reads',writes:'Writes',actual:'A-Rows',starts:'Starts'}
+function operationChange(row){
+ const fields=(row.fields||[]).map(k=>{
+  const pair=row.counters?.[k]
+  return pair?planMetrics[k]+' '+planNumber(pair[0])+' → '+planNumber(pair[1]):k
+ })
+ return row.change+(row.peer==null?'':' · peer #'+row.peer)+(fields.length?' · '+fields.join(', '):'')
+}
+function planNumber(n,signed=false){
+ if(!Number.isFinite(n))return '—'
+ return (signed&&n>0?'+':'')+n.toLocaleString('en-US',{maximumSignificantDigits:9})
+}
+function planPercent(n){
+ if(!Number.isFinite(n))return '—'
+ if(n!==0&&Math.abs(n)<0.01)return n<0?'under 0.01% decrease':'under +0.01%'
+ return (n>0?'+':'')+n.toLocaleString('en-US',{maximumFractionDigits:2})+'%'
+}
+function comparisonRows(comparison){
+ return Object.entries(planMetrics).map(([field,label])=>{
+  const m=comparison.metrics[field]
+  return [label,planNumber(m.a),planNumber(m.b),planNumber(m.delta,true),planPercent(m.percent)]
+ })
+}
+function planVerdict(comparison,threshold){
+ if(comparison.reason)return 'Inconclusive · '+comparison.reason
+ const change=comparison.metrics.elapsed.percent
+ if(change>=threshold)return 'Possible regression · A-Time '+planPercent(change)
+ if(change<=-threshold)return 'Lower observed A-Time · '+planPercent(change)
+ return 'A-Time within the '+threshold+'% threshold · '+planPercent(change)
+}
+function comparisonHtml(data,threshold){
+ const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+ const row=(cells,tag='td')=>'<tr>'+cells.map(c=>'<'+tag+'>'+escape(c)+'</'+tag+'>').join('')+'</tr>'
+ const table=(labels,rows)=>'<table><thead>'+row(labels,'th')+'</thead><tbody>'+rows.map(r=>row(r)).join('')+'</tbody></table>'
+ const changes=[]
+ for(const key of ['a','b'])for(const r of data[key].rows){
+  if(!r.change)continue
+  changes.push([key.toUpperCase(),r.id,r.category||'Other',operationChange(r)])
+ }
+ const summary=table(['Metric','Plan A','Plan B','B − A','Change'],comparisonRows(data.comparison))
+ const detail=changes.length?table(['Plan','Step','Category','Comparison'],changes):'<p>No marked changes.</p>'
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+ <title>OraLens · Execution plan comparison</title><style>
+ body{font:15px/1.5 system-ui;color:#162946;max-width:880px;margin:auto;padding:4%}
+ h1{font-size:26px}h2{font-size:19px;margin-top:28px}strong{color:#1654ad}
+ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+ th,td{padding:8px;border-bottom:1px solid #d6deea;text-align:right}th{background:#edf4ff}
+ th:first-child,td:first-child{text-align:left}p{color:#425774}tr{break-inside:avoid}
+ @media print{body{padding:0;font-size:11px}}</style></head>
+ <body><strong>OraLens</strong><h1>Execution plan comparison</h1>
+ <h2>${escape(planVerdict(data.comparison,threshold))}</h2>
+ <p>Plan A is the baseline. Review threshold ${threshold}%. Verify equivalent inputs, execution counts, fetch depth and cache conditions. A single observation cannot establish a trend.</p>
+ ${summary}<p>Statement root only. A dash means unavailable or undefined, including percentage change from zero.</p>
+ <h2>Operation changes</h2>${detail}
+ <p>Values run from A to B. Unique operation and object pairs are compared across plans. Repeated pairs may be ambiguous. Step numbers belong to their own plan. SQL, object names, hashes and predicates are omitted.</p></body></html>`
+}
+function renderComparison(data,report){
+ const host=el('section','');host.id='planComparison'
+ const actions=el('div','','planActions'),threshold=el('select','')
+ threshold.setAttribute('aria-label','A-Time review threshold')
+ for(const n of [5,10,20,25,50])threshold.add(new Option(n+'%',String(n)))
+ threshold.value='10'
+ const label=el('label','A-Time threshold ');label.append(threshold)
+ const save=el('button','Export comparison HTML','push')
+ save.onclick=()=>download('oralens-plan-comparison.html',comparisonHtml(data,Number(threshold.value)),'text/html;charset=utf-8')
+ actions.append(label,save)
+ const decision=el('div','');decision.setAttribute('role','status')
+ threshold.onchange=()=>{
+  const n=Number(threshold.value)
+  decision.textContent=planVerdict(data.comparison,n)
+  decision.className='verdict'+(!data.comparison.reason&&data.comparison.metrics.elapsed.percent>=n?' check':'')
+ }
+ threshold.onchange()
+ const [box,body]=planTable(['Root metric','Plan A','Plan B','B − A','Change'],[0])
+ comparisonRows(data.comparison).forEach((cells,i)=>{
+  const tr=body.insertRow(),delta=data.comparison.metrics[Object.keys(planMetrics)[i]].delta
+  cells.forEach((value,k)=>{
+   const td=tr.insertCell();td.textContent=value
+   if(!k)td.className='left'
+   if(k>=3&&i<4&&delta)td.className=delta>0?'more':'less'
+  })
+ })
+ host.append(actions,decision,box,el('p','Compare equivalent inputs, fetch depth and cache conditions. A dash means missing data or a zero baseline for percentages. Export omits SQL and object names.','note'))
+ report.append(host)
+}
 function planResult(data){
  const report=$('planReport'),cards=el('div','','planPair'),tree=el('div','')
- report.replaceChildren(cards,tree)
+ report.replaceChildren(cards)
+ if(data.b)renderComparison(data,report)
+ report.append(tree)
  for(const key of ['a','b']){
   const p=data[key];if(!p)continue
   const root=p.rows[0],card=el('button','','planCard')
@@ -1042,7 +1142,7 @@ function planResult(data){
    row.cells[0].className=row.cells[1].className='left'
   }
   report.append(data.changes.length?box:el('p','No changes in operation counts.','note'),
-   el('p','Counts use operation and object names, excluding inactive steps. Equal counts can hide different tree shapes. Compare timings only for equivalent runs. Cost is an estimate, not elapsed time.','note'))
+   el('p','Counts use operation and object names, excluding inactive steps. Changed marks a different parent or runtime counter. Values always run from A to B. Ambiguous pairs are not matched individually. Equal counts can hide different tree shapes. Compare timings only for equivalent runs. Cost is an estimate, not elapsed time.','note'))
  }
 }
 async function loadPlans(sample){

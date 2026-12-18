@@ -58,11 +58,15 @@ class DesktopTests(unittest.TestCase):
 
     def test_session_header_required(self):
         self.client.request('POST', '/', '{}', {'Origin': self.origin})
-        self.assertEqual(self.client.getresponse().status, 403)
+        with self.client.getresponse() as response:
+            self.assertEqual(response.status, 403)
+            response.read()
 
     def test_foreign_origin(self):
         self.client.request('POST', '/', '{}', {'Origin': 'https://example.org', 'X-OraLens': TOKEN})
-        self.assertEqual(self.client.getresponse().status, 403)
+        with self.client.getresponse() as response:
+            self.assertEqual(response.status, 403)
+            response.read()
 
 
 class OverviewTests(unittest.TestCase):

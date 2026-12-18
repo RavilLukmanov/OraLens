@@ -52,6 +52,31 @@ then select **Analyze plans**. A file replaces the corresponding field. Keep the
 - The A → B comparison counts operation and object pairs, excluding inactive rows marked with a minus. Plan step IDs are local to each plan. Matching counts do not guarantee identical predicates, order or hierarchy. No faster plan is declared.
 - One plan per field, up to 1,000 operations and one million characters. No XML, HTML, screenshots, wrapped rows or multi-plan reports. Lost indentation can force a flat list. The parser does not resolve adaptive branches beyond explicit inactive markers.
 
+### Compare measured performance
+
+Load two plans and choose **Analyze plans**. Plan A is the baseline. The
+root table compares observed A-Time in seconds, Buffers, Reads, Writes,
+A-Rows and Starts. Differences are B minus A. Percentages use A as the
+denominator. Missing values and percentages with a zero baseline show a
+dash. No missing counter is inferred from Cost or estimated Time.
+
+A possible regression is flagged when root A-Time increases by at least
+the selected percentage (10% by default). This requires step 0, positive
+baseline time and matching reported root Starts and A-Rows. Otherwise the
+verdict is inconclusive. Equal totals do not establish equal work. Verify
+binds, data, fetch depth, caching, parallelism and repeated measurements.
+
+Switch plan cards to see Added, Removed and Changed operations. Labels
+show A → B values even while viewing B. Matching uses the operation and
+object name, independent of step numbers. Repeated pairs show Ambiguous
+or Count changed. A different parent label is detected only in trees
+with indentation. Predicates, sibling order and aliases are not compared.
+
+**Export comparison HTML** saves a standalone report locally with the
+selected threshold, decision, root metrics and marked operations. It omits
+SQL, object names, plan hashes, raw operation strings and predicates.
+Review the remaining numbers and step IDs before sharing.
+
 ### Investigate execution statistics
 
 - **Row estimate gaps** lists large mismatches and positive output with a

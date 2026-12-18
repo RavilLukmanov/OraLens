@@ -102,3 +102,50 @@ Predicate Information
         p = parse_plan('| Id | Operation | Cost | Time |\n| 0 | SELECT | 2 | 00:00:15 |\n| 1 |  VIEW | 4 | 00:00:03 |')
         self.assertFalse(p['diagnostics']['metrics'])
         self.assertFalse(p['diagnostics']['actuals'])
+
+    def test_root_comparison(self):
+        result = plans(dict(a=SAMPLE_A, b=SAMPLE_B))
+        stats = result['comparison']
+        self.assertEqual(stats['reason'], '')
+        self.assertEqual(stats['metrics']['elapsed'], dict(a=.12, b=.06, delta=-.06, percent=-50))
+        self.assertAlmostEqual(stats['metrics']['buffers']['percent'], -91.286307054)
+        self.assertIsNone(stats['metrics']['reads']['percent'])
+        self.assertEqual(result['a']['rows'][2]['fields'], ['Parent'])
+        self.assertEqual(result['a']['rows'][3]['change'], 'Removed')
+        self.assertEqual(result['b']['rows'][3]['change'], 'Added')
+        reverse = plans(dict(a=SAMPLE_B,b=SAMPLE_A))
+        self.assertEqual(reverse['comparison']['metrics']['elapsed']['percent'],100)
+
+    def test_comparison_zero_and_ranges(self):
+        header = '| Id | Operation | A-Time | Starts | A-Rows | Reads | Writes |\n'
+        a = header+'| 0 | SELECT | 00:00:00 | 1 | 0 | 0 | 1K |'
+        b = header+'| 0 | SELECT | 00:00:01 | 1 | 0 | 20 | 1.5K |'
+        stats = plans(dict(a=a,b=b))['comparison']
+        self.assertTrue(stats['reason'])
+        self.assertIsNone(stats['metrics']['elapsed']['percent'])
+        self.assertEqual(stats['metrics']['reads']['delta'],20)
+        self.assertIsNone(stats['metrics']['reads']['percent'])
+        self.assertEqual(stats['metrics']['writes']['percent'],50)
+        for different in ('| 2 | 0 |', '| 1 | 9 |', '| | 0 |', '| 1 | |'):
+            self.assertTrue(plans(dict(a=b,b=b.replace('| 1 | 0 |', different)))['comparison']['reason'])
+        self.assertNotIn('comparison', plans(dict(a=a)))
+
+    def test_matching_ambiguity_and_inactivity(self):
+        a = '| Id | Operation | Name |\n| 0 | SELECT | |\n| 1 |  VIEW | X |\n| 2 |  VIEW | X |'
+        b = a.replace('| 2 |','| 7 |')
+        result = plans(dict(a=a,b=b))
+        self.assertEqual(result['a']['rows'][1]['change'],'Ambiguous')
+        self.assertNotIn('peer',result['b']['rows'][2])
+        result = plans(dict(a=a,b=b.replace('| 7 |','|-7 |')))
+        self.assertEqual(result['a']['rows'][2]['change'],'Count changed')
+        self.assertNotIn('change',result['b']['rows'][2])
+        self.assertTrue(result['comparison']['reason'])
+
+    def test_runtime_changes_ignore_step_number(self):
+        b = SAMPLE_A.replace('|*  4','|* 14')
+        result = plans(dict(a=SAMPLE_A,b=b))
+        self.assertFalse(any('change' in r for r in result['a']['rows']))
+        self.assertEqual(result['comparison']['metrics']['elapsed']['percent'],0)
+        changed = plans(dict(a=SAMPLE_A,b=b.replace('      80 |','      90 |')))
+        self.assertEqual(changed['a']['rows'][4]['peer'],14)
+        self.assertEqual(changed['a']['rows'][4]['fields'],['buffers'])

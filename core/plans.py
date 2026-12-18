@@ -164,6 +164,79 @@ def parse_plan(text):
                 joins=sum(r['category'] not in ('', 'Full scan') and not r['inactive'] for r in rows))
 
 
+METRICS = ('elapsed', 'buffers', 'reads', 'writes', 'actual', 'starts')
+
+
+def metric(row, key):
+    if row['inactive'] or number(row['starts']) == 0:
+        return None
+    return (seconds if key == 'elapsed' else number)(row[key])
+
+
+def compare_runtime(first, second):
+    """Use only the two statement roots. Never total nested counters."""
+    roots = [p['rows'][0] for p in (first, second)]
+    metrics = {}
+    for key in METRICS:
+        a, b = [metric(row, key) if row['id'] == 0 else None for row in roots]
+        diff = percent = None
+        if a is not None and b is not None:
+            diff = round(b-a, 9)
+            if a:
+                percent = round(100 * diff / a, 9)
+        metrics[key] = dict(a=a, b=b, delta=diff, percent=percent)
+    reason = ''
+    if metrics['elapsed']['percent'] is None:
+        reason = 'A positive baseline and both root A-Time values are required.'
+    elif metrics['actual']['delta'] is None:
+        reason = 'Both root A-Rows values are required.'
+    elif metrics['actual']['delta'] != 0:
+        reason = 'Root row counts differ. Check the workload and fetch depth.'
+    elif metrics['starts']['delta'] != 0:
+        reason = 'Root Starts must be present and equal.'
+    return dict(metrics=metrics, reason=reason)
+
+
+def annotate_operations(first, second):
+    """Match unique labels independently of operation IDs."""
+    def index(plan):
+        groups, labels = {}, {}
+        for row in plan['rows']:
+            if not row['inactive']:
+                key = (row['op'], row['name'])
+                labels[row['id']] = key
+                groups.setdefault(key, []).append(row)
+        return groups, labels
+
+    a, left = index(first)
+    b, right = index(second)
+    for key in a.keys() | b.keys():
+        old, new = a.get(key, []), b.get(key, [])
+        if not old or not new:
+            for row in old or new:
+                row['change'] = 'Removed' if old else 'Added'
+            continue
+        if len(old) != 1 or len(new) != 1:
+            for row in old + new:
+                row['change'] = 'Count changed' if len(old) != len(new) else 'Ambiguous'
+            continue
+        x, y = old[0], new[0]
+        changes = []
+        if not first['flat'] and not second['flat'] and left.get(x['parent']) != right.get(y['parent']):
+            changes.append('Parent')
+        counters = {}
+        for field in METRICS:
+            av, bv = metric(x, field), metric(y, field)
+            if av is not None and bv is not None and av != bv:
+                changes.append(field)
+                counters[field] = [av, bv]
+        if changes:
+            x['change'] = y['change'] = 'Changed'
+            x['fields'] = y['fields'] = changes
+            x['counters'] = y['counters'] = counters
+            x['peer'], y['peer'] = y['id'], x['id']
+
+
 def plans(data):
     if data.get('sample') is True:
         return dict(a=SAMPLE_A, b=SAMPLE_B)
@@ -180,6 +253,8 @@ def plans(data):
         def counts(plan):
             return Counter((r['op'], r['name']) for r in plan['rows'] if not r['inactive'])
 
+        result['comparison'] = compare_runtime(result['a'], result['b'])
+        annotate_operations(result['a'], result['b'])
         before, after = counts(result['a']), counts(result['b'])
         for key in sorted(before.keys() | after.keys()):
             if before[key] != after[key]:
