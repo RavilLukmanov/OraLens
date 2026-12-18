@@ -484,6 +484,66 @@ class ColumnSourceTests(unittest.TestCase):
             self.assertEqual(report['overview']['kind'], 'Procedure')
             self.assertEqual([x['code'] for x in report['findings']], ['OL019', 'OL017', 'OL018'])
 
+class RewriteReviewTests(unittest.TestCase):
+    def report(self, sql):
+        from desktop import review
+        return review(dict(sql=sql, action='performance'))['rows']
+
+    def codes(self, sql):
+        return [r['code'] for r in self.report(sql)]
+
+    def test_source_names_and_offsets(self):
+        sql = "select id from app.books\nunion all select id from APP.BOOKS"
+        row, = self.report(sql)
+        self.assertEqual((row['code'], row['line'], row['column'], row['first']),
+                         ('SOURCE', 2, 26, (1, 16)))
+        self.assertNotIn('SOURCE', self.codes(sql.replace('APP.', 'OTHER.')))
+        self.assertNotIn('SOURCE', self.codes('select * from books; select id from books;'))
+        self.assertNotIn('SOURCE', self.codes("select 'from books' from books -- from books"))
+        self.assertNotIn('SOURCE', self.codes('select 1 from dual union all select 2 from dual'))
+
+    def test_correlated_scope(self):
+        sql = 'select a.id from authors a where exists(select 1 from books b where lower(b.n)=lower(a.n))'
+        self.assertEqual(self.codes(sql).count('CORRELATED'), 1)
+        self.assertNotIn('CORRELATED', self.codes(sql.replace('books b','books a')))
+        self.assertNotIn('CORRELATED', self.codes(sql.replace('lower(a.n)','lower(b.m)')))
+        self.assertNotIn('CORRELATED', self.codes(sql.replace('lower(a.n)','a.n(b.id)')))
+        self.assertIn('CORRELATED', self.codes('begin open c for '+sql+'; end;'))
+        scalar = 'select (select count(*) from books b where b.id=a.id) from authors a'
+        row, = self.report(scalar)
+        self.assertEqual(row['code'], 'OL030')
+        self.assertTrue(row['rewrite'])
+
+    def test_left_join_scope(self):
+        query = 'select a.id from authors a left outer join profiles p on p.author_id=a.id'
+        self.assertEqual(self.codes(query), ['LEFT_ONLY'])
+        for sql in [query.replace('left outer', 'inner'), query+' where p.id is null',
+                    query.replace('a.id from', '* from'), query.replace('a.id from','p.id from'),
+                    query.replace('a.id from', 'id from'), query+' order by p.id']:
+            self.assertNotIn('LEFT_ONLY', self.codes(sql))
+
+    def test_cte_reachability(self):
+        sql = """with base(id) as (select id from books),
+        child as (select id from base),
+        used as (select id from authors)
+        select id from used"""
+        rows = self.report(sql)
+        self.assertEqual([(r['code'],r['line']) for r in rows], [('UNUSED_CTE',1),('UNUSED_CTE',2)])
+        self.assertNotIn('UNUSED_CTE', self.codes(sql+' where exists (select 1 from child)'))
+        self.assertEqual(self.codes(sql+' where exists (select 1 from app.child)').count('UNUSED_CTE'), 2)
+        self.assertNotIn('UNUSED_CTE', self.codes(sql+' union all select id from child'))
+        self.assertNotIn('UNUSED_CTE', self.codes(sql.replace('from used','from (select id from used)')))
+
+    def test_rewrite_demo(self):
+        html = (ROOT / 'desktop.html').read_text(encoding='utf-8')
+        demo = html.split("addDoc('rewrite_demo.sql',`")[1].split('`')[0]
+        rows = self.report(demo)
+        self.assertEqual([r['code'] for r in rows],
+                         ['CORRELATED','CORRELATED','SOURCE','LEFT_ONLY','UNUSED_CTE'])
+        self.assertTrue(all(r['rewrite'] and r['effect'] for r in rows))
+        self.assertNotIn('authors',json.dumps(rows).lower())
+
+
 class AdvisorTests(unittest.TestCase):
     def report(self, sql):
         from desktop import review

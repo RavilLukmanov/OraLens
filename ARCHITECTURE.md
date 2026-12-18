@@ -36,6 +36,12 @@ DML guard for embedded statements. Responses contain fixed messages,
 priorities and coordinates. Neither SQL nor expression keys are returned.
 The panel invalidates pending requests on editor changes.
 
+[Rewrite review](core/rewrite_review.py) traverses the masked SELECT tree
+and uses statement-relative offsets. Scope parents bound outer alias lookup
+to 32 levels. Top-level CTE dependencies are traversed from the main query.
+Unreachable blocks do not contribute repeated reads. Unresolved sources
+suppress unused CTE hints. Advice and expected effects are fixed text.
+
 ## Dependency Explorer
 
 The dependencies request is separate from review and uses only the active SQL text. It reuses the length-preserving mask and line index. The scanner records the current routine and parenthesis context, resets CTE visibility at each statement and assigns a declaration position to each CTE. Responses are capped at 2,000 references. Desktop discards stale responses when the editor changes. Map filters and pagination run locally in the page.

@@ -221,7 +221,7 @@ WHERE author_id = NULL;</textarea></div>
 <button data-level="review" title="Inspect context-dependent findings">Review</button>
 </div><div id="ruleRow" hidden><select id="ruleFilter" aria-label="Filter by rule"></select><span id="count" aria-live="polite"></span></div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
 <div id="perfPanel" hidden>
- <div class="depPager"><strong>Performance Advisor</strong><button class="push" id="perfDemo">Open example</button></div>
+ <div class="depPager"><strong>Performance Advisor</strong><button class="push" id="perfDemo">Open example</button><button id="rewriteDemo">Rewrite example</button></div>
  <p class="note">Static review only. Priority suggests what to check first. No execution times or row counts are measured.</p>
  <div class="depFilters"><select id="perfPriority" aria-label="Review priority"><option value="">All priorities</option><option value="1">P1 · Check first</option><option value="2">P2 · Investigate</option><option value="3">P3 · Review</option></select></div>
  <p id="perfStatus" role="status" class="note"></p><div id="perfRows"></div>
@@ -1243,6 +1243,11 @@ function drawPerformance(){
   card.append(el('b','P'+item.priority+' · '+item.title,item.priority===1?'urgent':''),el('p',item.message))
   link(card,item.code,item.line,item.column)
   if(item.first)link(card,'First occurrence',...item.first)
+  if(item.rewrite){
+   const details=el('details','')
+   details.append(el('summary','Rewrite options and checks'),el('p',item.rewrite),el('p',item.effect,'note'))
+   card.append(details)
+  }
   list.append(card)
  }
 }
@@ -1260,6 +1265,19 @@ $('perfTab').onclick=async()=>{
   if(result.error)throw Error(result.error)
   perfData=result;drawPerformance()
  }catch(e){if(id===perfRequest)$('perfStatus').textContent=e.message}
+}
+$('rewriteDemo').onclick=()=>{
+ addDoc('rewrite_demo.sql',`select a.id from authors a
+where exists (select 1 from books b where b.author_id=a.id)
+  and exists (select 1 from books c where c.author_id=a.id and c.active=1);
+
+select a.id from authors a
+left join profiles p on p.author_id=a.id;
+
+with recent as (select id from books where active=1),
+     archived as (select id from history)
+select id from recent;`)
+ $('perfTab').click()
 }
 $('perfDemo').onclick=()=>{
  addDoc('performance_demo.sql',`declare

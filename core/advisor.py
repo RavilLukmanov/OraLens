@@ -3,11 +3,13 @@ import re
 from types import SimpleNamespace
 
 from . import dml, oracle_lexer
+from .rewrite_review import GUIDANCE, review_blocks
 
 LIMIT = 200
 NAME = re.compile(r'[A-Z][A-Z0-9_$#]*')
 BOUNDARY = {';', 'BEGIN', 'THEN', 'ELSE', 'LOOP', '/'}
 TITLES = {
+    **{code: entry[0] for code, entry in GUIDANCE.items()},
     'OL009': 'Function on filtered column', 'OL010': 'Possible implicit conversion',
     'OL011': 'Leading wildcard', 'OL012': 'Cartesian product',
     'OL013': 'Redundant DISTINCT candidate', 'OL016': 'Commit inside loop',
@@ -19,7 +21,7 @@ TITLES = {
     'FILTER': 'Function on DML filter', 'RANGE': 'Open-ended DML range',
 }
 HIGH = {'OL026', 'OL025', 'OL012', 'N1'}
-MEDIUM = {'OL016', 'OL017', 'OL030', 'REPEAT', 'CALL', 'FILTER'}
+MEDIUM = {'CORRELATED', 'OL016', 'OL017', 'OL030', 'REPEAT', 'CALL', 'FILTER'}
 
 
 def repeated_calls(words, local):
@@ -75,6 +77,9 @@ def advise(source, findings):
         row = dict(code=code, title=TITLES[code], line=line, column=column,
                    priority=1 if code in HIGH else 2 if code in MEDIUM else 3,
                    message=message)
+        advice = GUIDANCE.get('CORRELATED' if code == 'OL030' else code)
+        if advice:
+            row.update(rewrite=advice[2], effect=advice[3])
         if first is not None:
             row['first'] = source.location(first)
         items[code, offset] = row
@@ -104,7 +109,10 @@ def advise(source, findings):
                     loops.append(pending)
                 pending = None
             assignment = word == ':=' or (word == 'RETURN' and prev in BOUNDARY)
-            if not assignment and (prev not in BOUNDARY or word not in
+            cursor_query = (word in ('SELECT', 'WITH') and i >= 3 and
+                            ((prev == 'FOR' and words[i-3] == 'OPEN') or
+                             (prev == 'IS' and words[i-3] == 'CURSOR')))
+            if not assignment and not cursor_query and (prev not in BOUNDARY or word not in
                                    ('SELECT', 'DELETE', 'UPDATE', 'INSERT', 'MERGE', 'WITH')):
                 continue
             pos = stream[i].start()
@@ -115,6 +123,10 @@ def advise(source, findings):
                 if hint:
                     add(hint[0], pos, hint[1])
             if word in ('SELECT', 'WITH') and 'FROM' in sql:
+                for code, offset, first in review_blocks(masked):
+                    if code == 'CORRELATED' and ('OL030', pos+offset) in items:
+                        continue
+                    add(code, pos+offset, GUIDANCE[code][1], pos+first if first is not None else None)
                 if ('OL017', pos) in items and 'WHERE' in sql:
                     predicate = sql[sql.index('WHERE')+1:]
                     active = set(loops)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Extend Performance Advisor with repeated source references, correlated
+  subqueries, simple LEFT JOIN candidates, unreachable CTEs and expandable
+  rewrite options with verification steps.
+
 - Add Desktop Performance Advisor with priority filters, possible N+1
   lookups, repeated SELECT and function candidates, and DML scope checks.
 

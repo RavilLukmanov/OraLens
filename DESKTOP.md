@@ -77,6 +77,37 @@ The first 200 suggestions appear in priority and source order. The
 advisor does not execute SQL, inspect runtime plans or change CI results.
 Standard Review and exports keep their existing rule set.
 
+### Rewrite review
+
+Choose **Performance → Rewrite example** and expand **Rewrite options and checks**.
+The example is for static review only. Its final statement deliberately
+contains an unused CTE. No text is replaced or executed.
+
+| Hint | What to check |
+| --- | --- |
+| SOURCE | Compare the first two references to a source within one statement. They may serve different roles. Repeated names do not prove repeated physical scans. |
+| CORRELATED | A nested SELECT uses an outer alias. Check plan starts and row counts. Existing OL030 scalar aggregate findings carry the same advice without a duplicate. |
+| LEFT_ONLY | A simple LEFT equijoin contributes no projected columns. Verify uniqueness of the right key before testing removal. |
+| UNUSED_CTE | No dependency path connects this top-level CTE to the main query. Inspect the entire unreachable chain. |
+
+In the first example, both EXISTS clauses read BOOKS using the same author
+key. The second requires an active book, so any matching row also satisfies
+the first. For this example, compare the original with this shorter form.
+
+```sql
+select a.id from authors a
+where exists (
+    select 1 from books c
+    where c.author_id = a.id and c.active = 1
+);
+```
+
+Compare result multiplicities and actual work on representative data. The
+same simplification is unsafe when two different rows can satisfy unrelated
+conditions. The advisor does not infer schema constraints or estimate savings.
+It skips unsupported scopes such as nested WITH, complex inline sources for
+CTE reachability, and set operations combined with WITH.
+
 ## Dependencies
 
 Select **Dependencies** beside Review. The active tab is analyzed locally on demand, even without a schema. **Open example** adds a new tab containing a synthetic package. The original editor stays intact.
