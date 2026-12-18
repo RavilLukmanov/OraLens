@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Trace upstream callers and downstream data access in Dependencies.
+  Search the routine summary by name, compare estimated complexity and
+  inspect local routines with no other detected name references.
+
 - Link PL/SQL calls to same-document definitions, navigate a bounded call
   tree, and identify possible direct and mutual recursion in Dependencies.
 

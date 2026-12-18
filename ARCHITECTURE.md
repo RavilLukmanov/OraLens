@@ -37,6 +37,14 @@ pass finds strongly connected components and self calls. The graph omits
 dynamic SQL. It describes possible calls without proving reachability or
 termination. Incomplete scans disable linking and cycle detection.
 
+References carry the owning routine ID even inside CTEs. The browser
+indexes incoming and outgoing edges once, then runs two breadth-first
+searches per selected root. Visited sets suppress cycles and duplicate
+paths. Only direct references contribute to summary counts. Decision
+tokens are counted in the current routine frame. A second masked token
+pass suppresses unused hints for ambiguous names and bare references.
+No per-root transitive closure is persisted.
+
 ## SELECT trees and scope
 
 [query_tree.py](core/query_tree.py) builds a partial abstract syntax tree for each balanced, masked statement during catalog-backed column review. The tree stores groups and set branches by index. Each SELECT records its projection width, direct column references, labels and FROM position. Source offsets are relative to the statement. Expressions stay opaque. Unbalanced statements produce no tree.

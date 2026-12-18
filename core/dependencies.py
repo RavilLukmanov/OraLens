@@ -1,5 +1,6 @@
 """Static references for Desktop. Names are lexical, not dictionary identities."""
 import re
+from collections import Counter
 if __package__:
     from . import oracle_lexer
 else:
@@ -72,10 +73,16 @@ def references(source, definitions=None):
                         line, column = source.location(stream[i+1][1])
                         definitions.append(dict(name=routine, parent=current, unit=unit,
                                                 kind=word, line=line, column=column, package=package,
+                                                complexity=1, callers=0, callees=0, unverified=0,
+                                                reads=0, writes=0,
                                                 local=bool(current is not None or
                                                            (not package and 'CREATE' not in words[:i]))))
                         current = len(definitions)-1
                 continue
+            # Count decisions in the owning routine only. LOOP covers
+            # FOR and WHILE once. END IF / END LOOP are not decisions.
+            if current is not None and prev != 'END' and word in ('IF', 'ELSIF', 'LOOP', 'WHEN'):
+                definitions[current]['complexity'] += 1
             if word == 'BEGIN':
                 if frames and frames[-1][0] == 'routine':
                     frames[-1] = ('body', *frames[-1][1:])
@@ -155,6 +162,10 @@ def references(source, definitions=None):
             line, column = source.location(stream[start][1])
             row = dict(context=context, name=name, operation=op, kind=kind,
                        line=line, column=column)
+            if definitions is not None and op != 'CALL':
+                row['owner'] = current
+                if current is not None and kind != 'CTE':
+                    definitions[current]['reads' if op == 'SELECT' else 'writes'] += 1
             if definitions is not None and op == 'CALL':
                 row['caller'] = current
                 row['unit'] = unit
@@ -197,7 +208,7 @@ def components(edges):
     return groups
 
 
-def link_calls(nodes, rows, incomplete):
+def link_calls(nodes, rows, incomplete, source):
     # Local declarations take precedence over package and standalone names.
     index = {}
     for i, node in enumerate(nodes):
@@ -239,7 +250,30 @@ def link_calls(nodes, rows, incomplete):
             row['target'] = dst
             if src is not None:
                 edges[src].add(dst)
+        elif src is not None:
+            nodes[src]['unverified'] += 1
+
+    # A bare function reference can omit parentheses. Any second lexical
+    # occurrence suppresses the unused hint, even if it is ambiguous.
+    local_names = {n['name'].split('.')[-1] for n in nodes if n['local']}
+    mentions = Counter()
+    if local_names and not incomplete:
+        previous = ''
+        for token in oracle_lexer.MASKED.finditer(source.masked):
+            word = token[0].upper()
+            if word.startswith('?') and source.text[token.start()] == '"':
+                word = source.text[token.start()+1:token.end()-1].upper()
+            if word in local_names and previous != 'END':
+                mentions[word] += 1
+            previous = word
+    for src, targets in enumerate(edges):
+        nodes[src]['callees'] = len(targets)
+        for dst in targets:
+            nodes[dst]['callers'] += 1
     for node in nodes:
+        short = node['name'].split('.')[-1]
+        node['unused_candidate'] = (not incomplete and node['local'] and
+                                    not node['callers'] and mentions[short] == 1)
         for key in ('local', 'package', 'unit', 'parent'):
             del node[key]
     return components(edges)
@@ -248,12 +282,13 @@ def link_calls(nodes, rows, incomplete):
 def dependencies(sql):
     rows, nodes = [], []
     truncated = False
-    for row in references(Source(sql), nodes):
+    source = Source(sql)
+    for row in references(source, nodes):
         if len(rows) == MAX_ROWS or len(nodes) > MAX_ROWS:
             truncated = True
             break
         rows.append(row)
     truncated = truncated or len(nodes) > MAX_ROWS
     nodes = nodes[:MAX_ROWS]
-    cycles = link_calls(nodes, rows, truncated)
+    cycles = link_calls(nodes, rows, truncated, source)
     return dict(rows=rows, truncated=truncated, routines=nodes, cycles=cycles)

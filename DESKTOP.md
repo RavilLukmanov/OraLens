@@ -74,6 +74,37 @@ unverified. Dynamic SQL, synonyms and runtime dispatch are outside the
 analysis. If the scan exceeds 2,000 references or definitions, the tree
 does not report cycles.
 
+### Reviewing a change
+
+Choose **Dependencies → PL/SQL call tree**, then select a routine.
+The following views use the active document, independently of map filters.
+
+- **Change impact** follows calls in reverse. Each caller appears once at
+  the shortest distance. Direct callers are one hop away. Script calls
+  appear separately. Select a line to inspect how a caller reaches the
+  next routine. External reports and other files are outside this view.
+- **Data access** follows outgoing calls. Counts are distinct table or
+  view names per direction. A name can be both read and written. The
+  list keeps each source reference, excludes CTE aliases and labels
+  indirect access with the owning routine. Writes mean INSERT, UPDATE,
+  DELETE or MERGE. Reads mean explicit SELECT sources. Triggers and
+  implicit reads are not inferred.
+- **Routine summary** sorts routines by estimated cyclomatic complexity
+  (CC). Search by name and select an entry to make it the root. R/W
+  counts direct read and write references, including repeated uses.
+- **Possibly unused** marks local definitions without another detected
+  use of their name. Check ambiguous references and generated SQL before
+  removing code. A missing hint does not prove that the routine runs.
+
+CC starts at one per routine and adds one for each IF, ELSIF, LOOP and
+WHEN, excluding closing keywords. FOR and WHILE count once via LOOP.
+WHEN includes CASE arms, handlers and SQL clauses. Boolean operators
+are not counted separately. Nested routine decisions belong to that
+routine alone. Use this estimate to prioritize review.
+
+Try **Call example** and select DEMO_WALK.VISIT_NODE. Its Data access
+list includes the update of DEMO_STEPS through VISIT_CHILD.
+
 ### Reference map
 
 Inputs flow toward the selected node. Outputs flow away from it. Calls are shown separately. Search and operation filters apply to the map and list. The map shows up to 12 neighbors per group. The list shows 40 references per page and reports truncation after 2,000 references.

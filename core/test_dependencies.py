@@ -102,3 +102,37 @@ class Dependencies(unittest.TestCase):
         self.assertTrue(data['truncated'])
         self.assertFalse(data['cycles'])
         self.assertIsNone(data['rows'][0]['target'])
+
+    def test_metrics_and_unused(self):
+        data = dependencies("""create procedure main is
+          procedure hidden is begin if ok then null; elsif other then null; end if; end hidden;
+          function result return number is begin return 3; end;
+          procedure run_it is begin update books set title='IF'; end;
+        begin
+          for i in 1..5 loop run_it; run_it; end loop;
+          select n into k from totals where x=result;
+          -- if when loop
+        end;""")
+        main, hidden, result, run = data['routines']
+        self.assertEqual([x['complexity'] for x in data['routines']], [2,3,1,1])
+        self.assertEqual([x['unused_candidate'] for x in data['routines']], [False,True,False,False])
+        self.assertEqual((main['reads'], main['writes'], main['callees']), (1,0,1))
+        self.assertEqual((run['writes'], run['callers']), (1,1))
+        self.assertEqual([r['owner'] for r in data['rows'] if 'owner' in r], [3,0])
+
+    def test_access_owner_and_branches(self):
+        data = dependencies("""package body p as procedure run_all is begin
+        case n when 1 then null; when 2 then null; else null; end case;
+        insert into archive with x as (select id from books) select id from x;
+        exception when others then raise; end; end;""")
+        node = data['routines'][0]
+        self.assertEqual((node['reads'],node['writes'],node['complexity']), (1,1,4))
+        self.assertFalse(node['unused_candidate'])
+        self.assertTrue(all(r['owner']==0 for r in data['rows']))
+
+    def test_unused_suppressed_for_ambiguous_or_incomplete(self):
+        sql = """declare procedure f(a number) is begin null; end;
+        procedure f(a varchar2) is begin null; end;
+        procedure g is begin null; end; begin f(1); end;"""
+        self.assertEqual([r['unused_candidate'] for r in dependencies(sql)['routines']], [False,False,True])
+        self.assertFalse(any(r['unused_candidate'] for r in dependencies(sql+'select * from t;'*2001)['routines']))

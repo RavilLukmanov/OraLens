@@ -109,6 +109,12 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 #depMap,#callPanel{padding:9px 12px;border:1px solid var(--line);background:var(--paper);border-radius:9px}
 #callPanel{margin:8px 0}
 #callPanel select{width:100%;margin:8px 0}
+#routineReview{margin:8px 0;overflow-wrap:anywhere}
+#routineReview details{padding:5px 0;border-top:1px solid var(--line)}
+#routineReview summary{cursor:pointer;font-weight:600}
+#routineReview button{display:block;text-align:left;white-space:normal;font-size:12px;max-width:100%}
+#routineReview .scrollList{max-height:24vh;overflow:auto}
+#routineReview .metrics{background:var(--wash);padding:8px;border-radius:6px;margin-bottom:6px;font-size:12px}
 #callTree{max-height:34vh;overflow:auto}
 #callTree button{white-space:normal;text-align:left;overflow-wrap:anywhere;font-size:12px}
 #callTree .branch{border-left:2px solid var(--line);margin-left:9px;padding-left:8px}
@@ -215,6 +221,7 @@ WHERE author_id = NULL;</textarea></div>
  <details id="callPanel" hidden><summary id="callSummary">PL/SQL call tree</summary>
  <div id="callNote" class="note"></div>
  <div class="depFilters"><select id="callRoot" aria-label="Call tree root"></select></div>
+ <div id="routineReview"></div>
  <div id="callTree"></div></details>
  <details id="depMap" open><summary>Dependency map</summary><div id="depGraph"></div></details>
  <div class="depPager"><b>References</b><button id="depPrev" aria-label="Previous references">←</button><span id="depPage"></span><button id="depNext" aria-label="Next references">→</button></div>
@@ -966,7 +973,7 @@ function panel(deps){
  $('sideHead').parentElement.scrollTop=0
 }
 function clearDependencies(){
- $('callPanel').hidden=true;$('callTree').replaceChildren();$('callRoot').replaceChildren();$('callRoot').onchange=null
+ $('routineReview').replaceChildren();$('callPanel').hidden=true;$('callTree').replaceChildren();$('callRoot').replaceChildren();$('callRoot').onchange=null
  $('depExample').disabled=true;depRequest++;depData=null;depFocus='';depPage=0
  $('depOp').value='';$('depSearch').value=''
  $('depRows').replaceChildren();$('depGraph').replaceChildren()
@@ -1012,9 +1019,99 @@ function drawMap(rows){
   all.onclick=()=>{depFocus='';depPage=0;drawDependencies()};graph.append(all)
  }
 }
+function routineIndex(data){
+ const incoming=data.routines.map(()=>[]),outgoing=data.routines.map(()=>[])
+ for(const row of data.rows){
+  if(row.operation!=='CALL'||row.target==null)continue
+  incoming[row.target].push(row)
+  if(row.caller!=null)outgoing[row.caller].push(row)
+ }
+ return {incoming,outgoing}
+}
+function routineReach(root,index,data){
+ const distances=new Map([[root,0]]),queue=[root],impact=[],scripts=[]
+ for(let i=0;i<queue.length;i++){
+  const id=queue[i],depth=distances.get(id)+1
+  for(const row of index.incoming[id]){
+   if(row.caller==null){scripts.push({row,depth});continue}
+   if(distances.has(row.caller))continue
+   distances.set(row.caller,depth);queue.push(row.caller)
+   impact.push({row,depth})
+  }
+ }
+ const down=new Map([[root,0]]),work=[root]
+ for(let i=0;i<work.length;i++){
+  const id=work[i]
+  for(const row of index.outgoing[id]){
+   if(down.has(row.target))continue
+   down.set(row.target,down.get(id)+1);work.push(row.target)
+  }
+ }
+ const access=[],reads=new Set(),writes=new Set()
+ let unknown=0
+ for(const row of data.rows){
+  if(row.operation==='CALL'){
+   if(row.target==null&&down.has(row.caller))unknown++
+  }else if(row.kind==='Table / view'&&down.has(row.owner)){
+   const depth=down.get(row.owner)
+   access.push({row,depth})
+   ;(row.operation==='SELECT'?reads:writes).add(row.name)
+  }
+ }
+ access.sort((a,b)=>a.depth-b.depth||a.row.line-b.row.line)
+ return {impact,scripts,access,reads:reads.size,writes:writes.size,unknown}
+}
+function showRoutineReview(root,index,data,select){
+ const host=$('routineReview'),nodes=data.routines,n=nodes[root]
+ const {impact,scripts,access,reads,writes,unknown}=routineReach(root,index,data)
+ host.replaceChildren()
+ const metrics=el('div','Estimated complexity '+n.complexity+' · '+n.callers+' callers · '+n.callees+' callees','metrics')
+ metrics.title='Base 1 plus IF, ELSIF, LOOP and WHEN tokens in this routine.'
+ host.append(metrics)
+ function section(label){
+  const box=el('details',''),body=el('div','','scrollList')
+  box.append(el('summary',label),body);host.append(box)
+  return body
+ }
+ function location(body,text,row){
+  const button=el('button',text+' · L'+row.line)
+  button.onclick=()=>jump(row.line,row.column);body.append(button)
+ }
+ const upstream=section('Change impact · '+impact.length+' routines · '+scripts.length+' script calls')
+ upstream.append(el('div','Active document only. One shortest route per caller. Select a line to inspect the call.','note'))
+ for(const {row,depth} of [...impact,...scripts]){
+  const who=row.caller==null?'Script':nodes[row.caller].name
+  location(upstream,(depth===1?'Direct':depth+' hops')+' · '+who+' → '+nodes[row.target].name,row)
+ }
+ const tables=section('Data access · '+reads+' read · '+writes+' written')
+ tables.append(el('div','Distinct objects across linked calls · '+unknown+' unverified calls excluded.','note'))
+ for(const {row,depth} of access){
+  location(tables,row.operation+' '+row.name+' · '+(depth?nodes[row.owner].name+' ('+depth+' hops)':'direct'),row)
+ }
+ const unused=nodes.filter(x=>x.unused_candidate)
+ const list=section('Routine summary · '+unused.length+' possibly unused')
+ list.append(el('div','Sorted by estimated complexity. R/W counts direct references. Check unused hints manually.','note'))
+ const order=[...nodes.keys()].sort((a,b)=>nodes[b].complexity-nodes[a].complexity||a-b)
+ const filter=el('input','')
+ filter.type='search';filter.placeholder='Filter by routine name'
+ filter.setAttribute('aria-label','Filter routine summary')
+ const results=el('div','')
+ function populate(){
+  results.replaceChildren()
+  for(const id of order){
+   const item=nodes[id]
+   if(!item.name.includes(filter.value.trim().toUpperCase()))continue
+   const b=el('button',item.name+' · L'+item.line+' · CC '+item.complexity+' · R/W '+item.reads+'/'+item.writes+(item.unused_candidate?' · Possibly unused':''))
+   b.onclick=()=>{select.value=String(id);select.onchange()}
+   results.append(b)
+  }
+ }
+ filter.oninput=populate;list.append(filter,results);populate()
+}
 function buildCallTree(data){
  const panel=$('callPanel'),select=$('callRoot'),tree=$('callTree')
  const nodes=data.routines,cycles=data.cycles
+ $('routineReview').replaceChildren()
  panel.hidden=!nodes.length
  if(panel.hidden)return
  panel.open=cycles.length>0
@@ -1027,6 +1124,7 @@ function buildCallTree(data){
   'Whole document · Choose a root. Select a line to jump to source. '+(cycles.length?'A cycle can terminate at runtime.':'Only unique static matches are linked.')
  select.hidden=data.truncated
  if(data.truncated)return
+ const index=routineIndex(data)
  const order=[...nodes.keys()].sort((a,b)=>(groups.get(a)||Infinity)-(groups.get(b)||Infinity))
  for(const id of order){
   const n=nodes[id],option=el('option',(groups.has(id)?'Cycle '+groups.get(id)+' · ':'')+n.name+' · L'+n.line)
@@ -1035,6 +1133,7 @@ function buildCallTree(data){
  function render(){
   tree.replaceChildren()
   const root=Number(select.value),seen=new Set()
+  showRoutineReview(root,index,data,select)
   let remaining=300
   function link(parent,item,text,style){
    const b=el('button',text+' · L'+item.line,style||'')
@@ -1097,6 +1196,7 @@ $('cycleExample').onclick=()=>{
   procedure visit_node(n number);
   procedure visit_child(n number) is
   begin
+    update demo_steps set visits=visits+1 where step_no=n;
     if n > 0 then visit_node(n - 1); end if;
   end;
   procedure visit_node(n number) is
