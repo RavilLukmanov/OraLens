@@ -106,7 +106,14 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 .depFilters>*{padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--fg);font:inherit;min-width:0;max-width:100%}
 #depSearch{flex:1 1 155px}
 #depStatus{font-size:12px;color:var(--muted);margin:10px 0}
-#depMap{padding:9px 12px;border:1px solid var(--line);background:var(--paper);border-radius:9px}
+#depMap,#callPanel{padding:9px 12px;border:1px solid var(--line);background:var(--paper);border-radius:9px}
+#callPanel{margin:8px 0}
+#callPanel select{width:100%;margin:8px 0}
+#callTree{max-height:34vh;overflow:auto}
+#callTree button{white-space:normal;text-align:left;overflow-wrap:anywhere;font-size:12px}
+#callTree .branch{border-left:2px solid var(--line);margin-left:9px;padding-left:8px}
+#callTree summary{cursor:pointer}
+#callTree .loop{color:var(--blue);font-weight:700}
 #depGraph{text-align:center;padding:8px 0;overflow-wrap:anywhere}
 #depGraph button,#depRows button{white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:12px}
 #depGraph .node{border:1px solid var(--line);margin:3px;color:var(--fg)}
@@ -204,7 +211,11 @@ WHERE author_id = NULL;</textarea></div>
 </div><div id="ruleRow" hidden><select id="ruleFilter" aria-label="Filter by rule"></select><span id="count" aria-live="polite"></span></div><div id="findingPages" hidden><button id="findingBack" aria-label="Previous findings">←</button><span id="findingRange"></span><button id="findingForward" aria-label="Next findings">→</button></div><div id="items" aria-live="polite"></div></div>
 <div id="depPanel" hidden>
  <div class="depFilters"><input type="search" aria-label="Filter dependencies" id="depSearch" placeholder="Find an object or routine"><select id="depOp" aria-label="Operation"><option value="">All operations</option></select></div>
- <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button></div>
+ <div class="depPager"><span id="depStatus" role="status"></span><button class="push" id="depExample" disabled>Open example</button><button id="cycleExample">Call example</button></div>
+ <details id="callPanel" hidden><summary id="callSummary">PL/SQL call tree</summary>
+ <div id="callNote" class="note"></div>
+ <div class="depFilters"><select id="callRoot" aria-label="Call tree root"></select></div>
+ <div id="callTree"></div></details>
  <details id="depMap" open><summary>Dependency map</summary><div id="depGraph"></div></details>
  <div class="depPager"><b>References</b><button id="depPrev" aria-label="Previous references">←</button><span id="depPage"></span><button id="depNext" aria-label="Next references">→</button></div>
  <div id="depRows"></div>
@@ -955,6 +966,7 @@ function panel(deps){
  $('sideHead').parentElement.scrollTop=0
 }
 function clearDependencies(){
+ $('callPanel').hidden=true;$('callTree').replaceChildren();$('callRoot').replaceChildren();$('callRoot').onchange=null
  $('depExample').disabled=true;depRequest++;depData=null;depFocus='';depPage=0
  $('depOp').value='';$('depSearch').value=''
  $('depRows').replaceChildren();$('depGraph').replaceChildren()
@@ -1000,6 +1012,65 @@ function drawMap(rows){
   all.onclick=()=>{depFocus='';depPage=0;drawDependencies()};graph.append(all)
  }
 }
+function buildCallTree(data){
+ const panel=$('callPanel'),select=$('callRoot'),tree=$('callTree')
+ const nodes=data.routines,cycles=data.cycles
+ panel.hidden=!nodes.length
+ if(panel.hidden)return
+ panel.open=cycles.length>0
+ select.replaceChildren();tree.replaceChildren()
+ const calls=nodes.map(()=>[]),groups=new Map()
+ cycles.forEach((group,i)=>group.forEach(id=>groups.set(id,i+1)))
+ for(const row of data.rows)if(row.operation==='CALL'&&row.caller!=null)calls[row.caller].push(row)
+ $('callSummary').textContent='PL/SQL call tree · '+nodes.length+' routines'+(data.truncated?' · incomplete':' · '+cycles.length+' cycle groups')
+ $('callNote').textContent=data.truncated?'Reference limit reached. Links and cycles unavailable.':
+  'Whole document · Choose a root. Select a line to jump to source. '+(cycles.length?'A cycle can terminate at runtime.':'Only unique static matches are linked.')
+ select.hidden=data.truncated
+ if(data.truncated)return
+ const order=[...nodes.keys()].sort((a,b)=>(groups.get(a)||Infinity)-(groups.get(b)||Infinity))
+ for(const id of order){
+  const n=nodes[id],option=el('option',(groups.has(id)?'Cycle '+groups.get(id)+' · ':'')+n.name+' · L'+n.line)
+  option.value=String(id);select.append(option)
+ }
+ function render(){
+  tree.replaceChildren()
+  const root=Number(select.value),seen=new Set()
+  let remaining=300
+  function link(parent,item,text,style){
+   const b=el('button',text+' · L'+item.line,style||'')
+   b.onclick=()=>jump(item.line,item.column);parent.append(b)
+  }
+  function visit(parent,id,path){
+   seen.add(id)
+   const next=new Set(path);next.add(id)
+   for(const row of calls[id]){
+    if(remaining<=0)return
+    remaining--
+    const target=row.target,box=el('div','','branch')
+    parent.append(box)
+    if(target==null){link(box,row,row.name+' · unverified');continue}
+    const node=nodes[target]
+    if(next.has(target)){
+     link(box,row,node.name+(target===id?' · self call':' · cycle back'),'loop')
+     link(box,node,'Definition')
+    }else if(!calls[target].length||seen.has(target)||next.size>=12){
+     link(box,row,node.name+(seen.has(target)?' · already shown':next.size>=12&&calls[target].length?' · depth limit':''))
+     link(box,node,'Definition')
+    }else{
+     const d=el('details',''),summary=el('summary',node.name)
+     d.open=next.size<3;d.append(summary);box.append(d)
+     link(d,row,'Call');link(d,node,'Definition')
+     visit(d,target,next)
+    }
+   }
+  }
+  link(tree,nodes[root],'Definition · '+nodes[root].name)
+  if(!calls[root].length)tree.append(el('div','No static calls found.','note'))
+  visit(tree,root,new Set())
+  if(remaining===0)tree.append(el('div','Display limit: 300 calls. Select another root to explore.','note'))
+ }
+ select.onchange=render;render()
+}
 function drawDependencies(){
  if(!depData)return
  const term=$('depSearch').value.trim().toUpperCase(),op=$('depOp').value
@@ -1021,6 +1092,22 @@ function drawDependencies(){
   btn.onclick=()=>jump(r.line,r.column);list.append(btn)
  }
 }
+$('cycleExample').onclick=()=>{
+ addDoc('calls.sql',`create or replace package body demo_walk as
+  procedure visit_node(n number);
+  procedure visit_child(n number) is
+  begin
+    if n > 0 then visit_node(n - 1); end if;
+  end;
+  procedure visit_node(n number) is
+  begin
+    if n > 0 then visit_child(n - 1); end if;
+  end;
+end demo_walk;
+/
+`)
+ $('depTab').click()
+}
 $('depExample').onclick=()=>{
  if(!depData)return
  addDoc('dependencies.sql',depData.example)
@@ -1038,7 +1125,7 @@ $('depTab').onclick=async()=>{
   const data=await res.json()
   if(id!==depRequest)return
   if(data.error)throw Error(data.error)
-  depData=data;$('depExample').disabled=false;drawDependencies()
+  depData=data;buildCallTree(data);$('depExample').disabled=false;drawDependencies()
  }catch(e){if(id===depRequest)$('depStatus').textContent=e.message}
 }
 $('depSearch').oninput=$('depOp').onchange=()=>{depFocus='';depPage=0;drawDependencies()}

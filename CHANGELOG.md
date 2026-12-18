@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Link PL/SQL calls to same-document definitions, navigate a bounded call
+  tree, and identify possible direct and mutual recursion in Dependencies.
+
 - Trace CASE alternatives, map local procedure parameter modes, and retain
   dynamic SQL across verified calls. Explain unresolved call effects by line.
 

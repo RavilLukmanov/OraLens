@@ -59,6 +59,23 @@ Select **Dependencies** beside Review. The active tab is analyzed locally on dem
 3. Choose **Show all references**. Select CALL, search for audit_log and click the remaining reference to jump to line 17.
 4. Switch to Review to see findings. Editing source clears the map. Select Dependencies again to rebuild it.
 
+### PL/SQL call tree
+
+Choose **Call example** for two routines that call each other. In the
+example each call decreases a counter, so a cycle alone does not establish
+infinite recursion. Choose a root in the dropdown. Cycle members are listed
+first and share a group number. Expand a routine and click **Call** or
+**Definition** to select the corresponding source location.
+
+The tree covers the active document, independently of reference filters.
+It stops at a repeated path, 12 levels or 300 displayed calls. Choose a
+different root to explore deeper. External or ambiguous calls remain
+unverified. Dynamic SQL, synonyms and runtime dispatch are outside the
+analysis. If the scan exceeds 2,000 references or definitions, the tree
+does not report cycles.
+
+### Reference map
+
 Inputs flow toward the selected node. Outputs flow away from it. Calls are shown separately. Search and operation filters apply to the map and list. The map shows up to 12 neighbors per group. The list shows 40 references per page and reports truncation after 2,000 references.
 
 This is a static overview of common FROM, JOIN, INSERT INTO, UPDATE, DELETE and MERGE patterns. A table and a view cannot be distinguished from their names alone. Calls are candidates based on syntax, including qualified calls and locally declared routines. OraLens cannot verify the callee or resolve overloads, synonyms, database links, quoted object names or dynamic SQL. Complex statements may produce missing or incorrect links. The map does not add names to Export JSON.

@@ -50,3 +50,55 @@ class Dependencies(unittest.TestCase):
         data = dependencies('select * from demo.t;\n'*2001)
         self.assertTrue(data['truncated'])
         self.assertEqual(len(data['rows']), 2000)
+
+    def test_package_cycle_and_self(self):
+        data = dependencies("""create or replace package body demo.books as
+        procedure a;
+        procedure b is begin a; end;
+        procedure a is begin books.b(); end;
+        function f(n number) return number is begin
+          if n>0 then return f(n-1); end if; return 0;
+        end;
+        end books;""")
+        self.assertEqual(sorted(data['cycles']), [[0, 1], [2]])
+        self.assertEqual([x['target'] for x in data['rows']], [1, 0, 2])
+        self.assertEqual(data['routines'][1]['line'], 4)
+
+    def test_nested_scope_and_ambiguity(self):
+        data = dependencies("""create procedure top_level is
+        procedure child is begin child(); end;
+        begin child(); external_pkg.child(); end;
+        /
+        create procedure elsewhere is begin child(); end;""")
+        self.assertEqual(data['cycles'], [[1]])
+        self.assertEqual([(r['caller'], r['target']) for r in data['rows']],
+                         [(1, 1), (0, 1), (0, None), (2, None)])
+        data = dependencies("""package body p as
+        procedure test(x number) is begin test(1); end;
+        procedure test(x varchar2) is begin test('a'); end; end;""")
+        self.assertFalse(data['cycles'])
+        self.assertTrue(all(r['target'] is None for r in data['rows']))
+
+    def test_package_separation_and_masking(self):
+        data = dependencies("""package body p as
+        procedure a is begin execute immediate 'a()'; -- a();
+        q.a(); end; end;
+        /
+        package body q as procedure a is begin null; end; end;
+        /
+        begin a(); end;""")
+        self.assertEqual([r['target'] for r in data['rows']], [1, None])
+        self.assertFalse(data['cycles'])
+
+    def test_long_chain(self):
+        from dependencies import components
+        edges = [{i+1} for i in range(1999)] + [set()]
+        self.assertFalse(components(edges))
+        edges[-1].add(0)
+        self.assertEqual(components(edges), [list(range(2000))])
+
+    def test_incomplete_graph(self):
+        data = dependencies('create procedure a is begin a(); end;\n/\n'+'select * from books; '*2000)
+        self.assertTrue(data['truncated'])
+        self.assertFalse(data['cycles'])
+        self.assertIsNone(data['rows'][0]['target'])

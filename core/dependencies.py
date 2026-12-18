@@ -26,9 +26,11 @@ def qualified(words, i):
     return ''.join(words[i:end]), end
 
 
-def references(source):
+def references(source, definitions=None):
     text = source.masked
     local_calls = set(re.findall(r'(?i)\b(?:FUNCTION|PROCEDURE)\s+([A-Z][A-Z0-9_$#]*)', text.upper()))
+    current = None
+    unit = 0
     routine = 'Script'
     frames = []
     package = ''
@@ -55,6 +57,8 @@ def references(source):
                 routine = context = 'Script'
                 package = ''
                 frames.clear()
+                current = None
+                unit += 1
                 continue
             if word == 'PACKAGE':
                 package, skip = qualified(words, i + 1 + (nxt == 'BODY'))
@@ -62,20 +66,27 @@ def references(source):
             if word in ('FUNCTION', 'PROCEDURE'):
                 name, skip = qualified(words, i+1)
                 if name and any(w in ('AS', 'IS') for w in words[skip:]):
-                    frames.append(('routine', routine))
+                    frames.append(('routine', routine, current))
                     routine = context = (package + '.' if package else '') + name
+                    if definitions is not None and len(definitions) <= MAX_ROWS:
+                        line, column = source.location(stream[i+1][1])
+                        definitions.append(dict(name=routine, parent=current, unit=unit,
+                                                kind=word, line=line, column=column, package=package,
+                                                local=bool(current is not None or
+                                                           (not package and 'CREATE' not in words[:i]))))
+                        current = len(definitions)-1
                 continue
             if word == 'BEGIN':
                 if frames and frames[-1][0] == 'routine':
-                    frames[-1] = ('body', frames[-1][1])
+                    frames[-1] = ('body', *frames[-1][1:])
                 else:
-                    frames.append(('body', routine))
+                    frames.append(('body', routine, current))
                 continue
             if word == 'CASE' and prev != 'END':
-                frames.append(('case', routine))
+                frames.append(('case', routine, current))
             if word == 'END' and nxt not in ('IF', 'LOOP'):
                 if frames:
-                    _, routine = frames.pop()
+                    _, routine, current = frames.pop()
                     context = routine
                 continue
             if word == 'WITH' or (word == ',' and header):
@@ -142,14 +153,107 @@ def references(source):
             else:
                 continue
             line, column = source.location(stream[start][1])
-            yield dict(context=context, name=name, operation=op, kind=kind,
+            row = dict(context=context, name=name, operation=op, kind=kind,
                        line=line, column=column)
+            if definitions is not None and op == 'CALL':
+                row['caller'] = current
+                row['unit'] = unit
+            yield row
+
+
+def components(edges):
+    """Iterative Kosaraju traversal, including direct self calls."""
+    reverse = [[] for _ in edges]
+    for src, targets in enumerate(edges):
+        for dst in targets:
+            reverse[dst].append(src)
+    visited, order = set(), []
+    for root in range(len(edges)):
+        stack = [(root, False)]
+        while stack:
+            node, closing = stack.pop()
+            if closing:
+                order.append(node)
+            elif node not in visited:
+                visited.add(node)
+                stack.append((node, True))
+                stack.extend((dst, False) for dst in edges[node] if dst not in visited)
+    visited.clear()
+    groups = []
+    for root in reversed(order):
+        if root in visited:
+            continue
+        stack = [root]
+        group = []
+        while stack:
+            node = stack.pop()
+            if node in visited:
+                continue
+            visited.add(node)
+            group.append(node)
+            stack.extend(reverse[node])
+        if len(group) > 1 or root in edges[root]:
+            groups.append(sorted(group))
+    return groups
+
+
+def link_calls(nodes, rows, incomplete):
+    # Local declarations take precedence over package and standalone names.
+    index = {}
+    for i, node in enumerate(nodes):
+        name = node['name']
+        if node['local']:
+            keys = [(node['unit'], node['parent'], name.split('.')[-1])]
+        else:
+            keys = [name]
+            if '.' in name and (not node['package'] or '.' in node['package']):
+                keys.append(name.split('.', 1)[1])
+        for key in keys:
+            index.setdefault(key, []).append(i)
+    edges = [set() for _ in nodes]
+    for row in rows:
+        if row['operation'] != 'CALL':
+            continue
+        src, unit = row['caller'], row.pop('unit')
+        name = row['name']
+        row['target'] = None
+        if incomplete:
+            continue
+        candidates = []
+        if '.' not in name:
+            scope = src
+            while scope is not None:
+                candidates = index.get((unit, scope, name))
+                if candidates:
+                    break
+                scope = nodes[scope]['parent']
+            if not candidates:
+                candidates = index.get((unit, None, name))
+            if not candidates and src is not None:
+                prefix = nodes[src]['package'] or nodes[src]['name'].rpartition('.')[0]
+                if prefix:
+                    candidates = index.get(prefix+'.'+name)
+        candidates = candidates or index.get(name, [])
+        if len(candidates) == 1:
+            dst = candidates[0]
+            row['target'] = dst
+            if src is not None:
+                edges[src].add(dst)
+    for node in nodes:
+        for key in ('local', 'package', 'unit', 'parent'):
+            del node[key]
+    return components(edges)
 
 
 def dependencies(sql):
-    rows = []
-    for row in references(Source(sql)):
-        if len(rows) == MAX_ROWS:
-            return dict(rows=rows, truncated=True)
+    rows, nodes = [], []
+    truncated = False
+    for row in references(Source(sql), nodes):
+        if len(rows) == MAX_ROWS or len(nodes) > MAX_ROWS:
+            truncated = True
+            break
         rows.append(row)
-    return dict(rows=rows, truncated=False)
+    truncated = truncated or len(nodes) > MAX_ROWS
+    nodes = nodes[:MAX_ROWS]
+    cycles = link_calls(nodes, rows, truncated)
+    return dict(rows=rows, truncated=truncated, routines=nodes, cycles=cycles)

@@ -30,6 +30,13 @@ For a baseline comparison, run the same benchmark module with the previous engin
 
 The dependencies request is separate from review and uses only the active SQL text. It reuses the length-preserving mask and line index. The scanner records the current routine and parenthesis context, resets CTE visibility at each statement and assigns a declaration position to each CTE. Responses are capped at 2,000 references. Desktop discards stale responses when the editor changes. Map filters and pagination run locally in the page.
 
+Routine definitions receive document-local IDs. Calls resolve against
+enclosing routines, slash-delimited units, package names and standalone
+definitions. Ambiguous matches never form edges. An iterative Kosaraju
+pass finds strongly connected components and self calls. The graph omits
+dynamic SQL. It describes possible calls without proving reachability or
+termination. Incomplete scans disable linking and cycle detection.
+
 ## SELECT trees and scope
 
 [query_tree.py](core/query_tree.py) builds a partial abstract syntax tree for each balanced, masked statement during catalog-backed column review. The tree stores groups and set branches by index. Each SELECT records its projection width, direct column references, labels and FROM position. Source offsets are relative to the statement. Expressions stay opaque. Unbalanced statements produce no tree.
