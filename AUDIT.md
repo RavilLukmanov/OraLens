@@ -1,6 +1,6 @@
 # Release review · 18 December 2026
 
-**Decision — retain candidate status.** [Run 58](CANDIDATE.md) passed for 70513ea on Windows x64, macOS arm64 and two Linux environments. The packaged applications passed automated self-tests. Manual acceptance on both operating systems remains open.
+**Decision — retain candidate status.** [Run 60](CANDIDATE.md) passed for 8e7ebdd on Windows x64, macOS arm64 and two Linux environments. The packaged applications passed automated self-tests. Manual acceptance on both operating systems remains open.
 
 ## Evidence from macOS
 
@@ -22,8 +22,9 @@ The opening toolbar offered two similar file actions. A visible hint now disting
 
 ## Before tagging 1.0
 
-- Verify clean Windows and macOS package jobs and run the packaged self-test on both systems.
-- Open each packaged app, load the sample schema, navigate a declaration and compare sample plans. Check the browser review panel in a real browser.
+- [x] Verify Windows and macOS package jobs and run both extracted self-tests.
+- [x] Test sample import, OL002 navigation, plan switching and restart in Chrome on both packaged platforms.
+- [ ] Verify declaration navigation and normal OS browser launch manually.
 - Classify warnings on independent examples against author intent. Add minimal synthetic regressions for reproducible errors.
 - Reconcile VERSION, changelog and download instructions with the verified artifacts.
 
