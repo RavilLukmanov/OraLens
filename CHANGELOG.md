@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Trace CASE alternatives, map local procedure parameter modes, and retain
+  dynamic SQL across verified calls. Explain unresolved call effects by line.
+
 - Trace nested IF and ELSIF paths, follow SQL concatenation across branches,
   and simulate opaque function results by source location.
 

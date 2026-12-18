@@ -122,8 +122,19 @@ slots per group to original source coordinates without exposing argument
 expressions. DML output placeholders after RETURNING INTO have a separate
 target list. Quoted binds, anonymous blocks and malformed lists are skipped.
 
-An iterative stack forks assignment environments for IF, ELSIF and ELSE.
+An iterative stack forks assignment environments for IF, ELSIF and CASE.
 Each arm starts from its parent environment. END IF joins up to 16 paths
 at a maximum tracked depth of eight. Missing ELSE, unsupported statements
 or exceeded limits discard uncertain state. The original extraction budget
 is shared across all alternatives. Each path counts toward the preview limit.
+
+A single CASE expression with ELSE expands at its original token offsets.
+Nested CASE expressions and excess alternatives are left unresolved.
+
+Procedure resolution accepts one flat declaration scope with distinct local
+procedures and simple scalar formals. Only simple identifier arguments,
+positional or named, are mapped. A verified body contains only NULL or
+simple assignments to writable formals from literals or other formals.
+Writes to an enclosing variable, calls in the body, overloads, external
+routines and ambiguous signatures clear all tracked values. Reports include
+only the source line and mode summary for the preceding call.

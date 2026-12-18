@@ -144,6 +144,30 @@ evaluate conditions. Joining paths requires an explicit ELSE. Review is
 bounded to eight levels and 16 alternatives. An intervening procedure
 can change the SQL variable, so it clears the recovered text.
 
+CASE statements and single CASE expressions show one path per WHEN plus
+ELSE. This includes a CASE expression inside a concatenation. For example,
+the following preview has two alternatives. Only the first has a bind.
+
+```sql
+declare
+  s varchar2(500);
+  c sys_refcursor;
+  filtered boolean := true;
+  book_id number := 1;
+begin
+  s := 'select title from books' ||
+       case when filtered then ' where id=:id' else ' order by title' end;
+  open c for s using book_id;
+end;
+```
+
+For a simple procedure call immediately before a dynamic statement, the
+panel shows the call line and parameter modes in argument order when
+verified. Unspecified modes default to IN. OUT and IN OUT invalidate the
+corresponding variables, including aliases. A call whose effects cannot
+be verified clears the recovered SQL. The analyzer never calls a procedure
+or retrieves its definition from a database.
+
 A marker such as @CALL_L4_C12 represents one function result in a
 concatenation at line 4, column 12. Supply synthetic output for the whole
 call, including any nested expressions. No functions are invoked.

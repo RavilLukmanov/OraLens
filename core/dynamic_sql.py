@@ -24,6 +24,7 @@ class Site(NamedTuple):
     inputs: Optional[tuple] = ()
     outputs: Optional[tuple] = ()
     branch: str = ''
+    note: str = ''
 
 
 def literal(raw, start):
@@ -227,14 +228,136 @@ def empty_paths():
     return [('', {})]
 
 
+def case_paths(tokens, paths):
+    """Expand one complete CASE expression without evaluating predicates."""
+    words = [t[0] for t in tokens]
+    if 'CASE' not in words:
+        return [(label, env, tokens) for label, env in paths]
+    if words.count('CASE') != 1 or words.count('END') != 1 or words.count('ELSE') != 1:
+        return []
+    start, other, end = map(words.index, ('CASE', 'ELSE', 'END'))
+    whens = [i for i, word in enumerate(words) if word == 'WHEN']
+    if (not whens or not start < whens[0] <= whens[-1] < other < end
+            or (len(whens)+1) * len(paths) > MAX_PATHS):
+        return []
+    arms = []
+    for n, (a, b) in enumerate(zip(whens, whens[1:] + [other]), 1):
+        if words[a+1:b].count('THEN') != 1:
+            return []
+        then = words.index('THEN', a+1, b)
+        if then == a+1 or then+1 == b:
+            return []
+        arms.append((f'CASE WHEN {n}', tokens[then+1:b]))
+    if other+1 == end:
+        return []
+    arms.append(('CASE ELSE', tokens[other+1:end]))
+    return [(label, env, tokens[:start]+body+tokens[end+1:])
+            for name, body in arms for label, env in fork(paths, name)]
+
+
+def local_procedures(source):
+    """Restrict resolution to one block with flat, unambiguous declarations."""
+    sql = source.masked.upper()
+    if not re.search(r'\bPROCEDURE\b', sql):
+        return {}
+    if (len(re.findall(r'\bDECLARE\b', sql)) > 1 or
+            re.search(r'\bPACKAGE\b|(?:^|\n)\s*/\s*\n\s*\S', sql)):
+        return {}
+    if re.match(r'\s*DECLARE\b', sql):
+        prefix = 0
+    elif re.match(r'\s*(?:CREATE\s+(?:OR\s+REPLACE\s+)?)?(?:PROCEDURE|FUNCTION)\b', sql):
+        prefix = 1
+    else:
+        return {}
+    heads = list(re.finditer(r'\b(PROCEDURE|FUNCTION)\b', sql))
+    begins = list(re.finditer(r'\bBEGIN\b', sql))
+    if (len(begins) != len(heads)-prefix+1 or len(heads) > 64
+            or any(h.start() > b.start() for h, b in zip(heads[prefix:], begins))):
+        return {}
+    result = {}
+    seen = set()
+    for head, begin in zip(heads[prefix:], begins):
+        if head[1] != 'PROCEDURE':
+            return {}
+        header = sql[head.end():begin.start()]
+        match = re.fullmatch(r'\s*([A-Z][\w$#]*)\s*\(([^();]*)\)\s*(?:AS|IS)\s*', header)
+        if not match or match[1] in seen:
+            return {}
+        seen.add(match[1])
+        modes = {}
+        for param in match[2].split(','):
+            spec = re.fullmatch(r'\s*([A-Z][\w$#]*)\s+(?:(IN\s+OUT|IN|OUT)\s+)?'
+                                r'(?:NOCOPY\s+)?[A-Z][\w$#.%]*\s*', param)
+            if not spec or spec[1] in modes:
+                return {}
+            modes[spec[1]] = ' '.join((spec[2] or 'IN').split())
+        # An IN formal alone cannot exclude writes to enclosing variables.
+        stop = re.compile(r'\bEND\b').search(sql, begin.end())
+        if not stop:
+            return {}
+        body = sql[begin.end():stop.start()].split(';')
+        if not body[-1].strip() and all(safe_statement(line.strip(), modes) for line in body[:-1]):
+            result[match[1]] = (begins[-1].start(), modes)
+    return result
+
+
+def safe_statement(line, modes):
+    if line == 'NULL':
+        return True
+    match = re.fullmatch(r'([A-Z][\w$#]*)\s*:=\s*([\w$#]+|\?+)', line)
+    return bool(match and modes.get(match[1]) in ('OUT', 'IN OUT') and
+                (match[2] in modes or match[2].isdigit() or match[2].startswith('?') or match[2] == 'NULL'))
+
+
+def procedure_call(stmt, signatures, paths, source):
+    words = [t[0] for t in stmt]
+    if len(words) < 4 or words[1] != '(' or words[-1] != ')' or not NAME.fullmatch(words[0]):
+        return None
+    line = source.location(stmt[0][1])[0]
+    unknown = (empty_paths(), f'L{line} · Cannot verify procedure effects.')
+    start, modes = signatures.get(words[0], (0, {}))
+    if not modes or stmt[0][1] < start:
+        return unknown
+    names = list(modes)
+    actuals = {}
+    named = False
+    i = 2
+    while i < len(words)-1:
+        if len(actuals) >= len(names):
+            return unknown
+        if words[i+1] == '=>':
+            named = True
+            formal = words[i]
+            i += 2
+        elif not named:
+            formal = names[len(actuals)]
+        else:
+            return unknown
+        if (formal not in modes or formal in actuals or i >= len(words)-1
+                or not NAME.fullmatch(words[i]) or words[i+1] not in (',', ')')):
+            return unknown
+        actuals[formal] = words[i]
+        if words[i+1] == ')' and i+1 != len(words)-1:
+            return unknown
+        i += 2
+    if len(actuals) != len(names) or i != len(words):
+        return unknown
+    for _, env in paths:
+        for formal, actual in actuals.items():
+            if modes[formal] != 'IN':
+                env.pop(actual, None)
+    summary = ', '.join(modes[key] for key in actuals)
+    return paths, f'L{line} · Local procedure modes: {summary}.'
+
+
 def control(stmt, paths, stack):
     """Split conditional prefixes and rejoin alternatives only at END IF."""
     words = [t[0] for t in stmt]
-    if words == ['END', 'IF']:
+    if words in (['END', 'IF'], ['END', 'CASE']):
         if not stack:
             return [], empty_paths()
         frame = stack.pop()
-        if frame is None or not frame['has_else']:
+        if frame is None or not frame['has_else'] or frame['case'] != (words[1] == 'CASE'):
             return [], empty_paths()
         joined = frame['done'] + paths
         return [], joined if len(joined) <= MAX_PATHS else empty_paths()
@@ -242,9 +365,16 @@ def control(stmt, paths, stack):
     i = 0
     while i < len(words):
         word = words[i]
+        is_case = word == 'CASE'
+        if is_case:
+            word = 'IF'
+            while i < len(words) and words[i] != 'WHEN':
+                i += 1
+        elif word == 'WHEN' and stack and stack[-1] and stack[-1]['case']:
+            word = 'ELSIF'
         if word in ('IF', 'ELSIF', 'ELSE'):
             if word == 'IF':
-                stack.append(dict(base=paths, done=[], count=0, has_else=False)
+                stack.append(dict(base=paths, done=[], count=0, has_else=False, case=is_case)
                              if len(stack) < MAX_DEPTH else None)
             frame = stack[-1] if stack else None
             if frame is not None and word != 'IF':
@@ -259,6 +389,8 @@ def control(stmt, paths, stack):
                 if word == 'ELSIF':
                     frame['count'] += 1
                     label += ' ' + str(frame['count'])
+                if frame['case']:
+                    label = 'CASE ELSE' if word == 'ELSE' else f"CASE WHEN {frame['count']+1}"
                 frame['has_else'] = word == 'ELSE'
                 paths = fork(frame['base'], label)
             i += 1
@@ -277,6 +409,9 @@ def control(stmt, paths, stack):
             i += 1
         else:
             break
+    if ('CASE' in words[i:] and i < len(words) and
+            (words[i] in ('OPEN', 'EXECUTE') or words[i+1:i+2] == [':='])):
+        return stmt[i:], paths
     boundary = max((j for j in range(i, len(words)) if words[j] in
                     ('BEGIN', 'THEN', 'ELSE', 'LOOP', 'EXCEPTION')), default=-1)
     if boundary >= 0:
@@ -290,6 +425,8 @@ def sites(source):
         return
     paths = empty_paths()
     stack = []
+    signatures = local_procedures(source)
+    note = ''
     budget = [500_000]
     tokens = []
     for m in MASKED.finditer(source.masked):
@@ -298,15 +435,23 @@ def sites(source):
             tokens.append((word, m.start(), m.end()))
             continue
         stmt, tokens = tokens, []
+        previous_note, note = note, ''
         stmt, paths = control(stmt, paths, stack)
         if not stmt:
             continue
         if stmt[0][0] not in ('EXECUTE', 'OPEN'):
-            if len(stmt) < 3 or stmt[1][0] != ':=':
+            call = procedure_call(stmt, signatures, paths, source)
+            if call:
+                paths, note = call
+            elif len(stmt) < 3 or stmt[1][0] != ':=':
                 paths = empty_paths()
             else:
-                for _, values in paths:
-                    assignment(stmt, source, values, budget)
+                alternatives = case_paths(stmt[2:], paths)
+                paths = []
+                for label, values, rhs in alternatives:
+                    assignment(stmt[:2]+rhs, source, values, budget)
+                    paths.append((label, values))
+                paths = paths or empty_paths()
             continue
         op, pos, _ = stmt[0]
         if op == 'EXECUTE' and len(stmt) > 1 and stmt[1][0] == 'IMMEDIATE':
@@ -327,8 +472,11 @@ def sites(source):
         if len(paths) > 1 and len(operand) == 1 and any(
                 operand[0][0] not in env for _, env in paths):
             paths = empty_paths()
-        for label, values in paths:
-            yield Site(kind, pos, expression(operand, source, values, budget), inputs, outputs, label)
+        alternatives = case_paths(operand, paths)
+        if not alternatives:
+            yield Site(kind, pos, None, inputs, outputs)
+        for label, values, rhs in alternatives:
+            yield Site(kind, pos, expression(rhs, source, values, budget), inputs, outputs, label, previous_note)
         paths = empty_paths()
 
 
@@ -355,7 +503,7 @@ def review_sites(source, catalog, analyze_inner, reports):
         if reports is not None and len(reports) < 101:
             line, column = source.location(site.offset)
             reports.append(dict(kind=site.kind, branch=site.branch, line=line, column=column, status=status, findings=count,
-                                previewable=value is not None))
+                                previewable=value is not None, note=site.note))
 
 
 def preview(source, index):

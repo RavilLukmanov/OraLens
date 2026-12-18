@@ -378,6 +378,16 @@ class ColumnSourceTests(unittest.TestCase):
         self.assertEqual(sim['text'], 'select :id from dual where n=42')
         self.assertEqual(sim['bindings']['positions'], 1)
 
+    def test_procedure_effects_note(self):
+        from desktop import review
+        sql = """s := 'select 1 from dual';
+        unknown_call(s);
+        open c for s;"""
+        row = review(dict(sql=sql))['dynamic'][0]
+        self.assertEqual(row['status'], 'Unresolved')
+        self.assertIn('L2', row['note'])
+        self.assertNotIn('unknown_call', json.dumps(row))
+
     def test_dynamic_preview(self):
         from desktop import review
         sql = "begin open c for 'select :v from dual where id='||arg using 1; end;"

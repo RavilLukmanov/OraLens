@@ -130,3 +130,46 @@ class DynamicReview(unittest.TestCase):
         self.assertNotEqual(value.slots[0][2], value.slots[1][2])
         self.assertNotIn('pkg', value.text)
         self.assertIsNone(next(sites(Source("open c for 'select '||f(x;"))).value)
+
+    def test_case_expression_and_statement(self):
+        for body in [
+            "s := 'select ' || case k when 1 then 'a' when 2 then 'b' else 'c' end || ' from t';",
+            """s := 'select ';
+            case when k=1 then s:=s||'a';
+                 when k=2 then s:=s||'b';
+                 else s:=s||'c'; end case;
+            s:=s||' from t';""",
+        ]:
+            rows = list(sites(Source("begin "+body+" open c for s; end;")))
+            self.assertEqual([x.branch for x in rows], ['CASE WHEN 1', 'CASE WHEN 2', 'CASE ELSE'])
+            self.assertEqual([x.value.text for x in rows], ['select '+c+' from t' for c in 'abc'])
+
+    def test_case_offsets_and_limits(self):
+        sql = """execute immediate case when flag then 'delete from books'
+            else 'select * from books where id=null' end;"""
+        self.assertEqual([(r.code, r.line) for r in analyze(sql)], [('OL026', 1), ('OL005', 2)])
+        for body in ["when x then 'x'", "when x then case when y then 'y' else 'z' end else 'n'",
+                     "when x then 'x' " * 16 + "else 'y'"]:
+            self.assertIsNone(next(sites(Source('open c for case '+body+' end;'))).value)
+
+    def test_local_modes(self):
+        def probe(params, args, body='null', extra=''):
+            sql = f"""declare s varchar2(200); v varchar2(200);
+                procedure inspect({params}) is begin {body}; end;
+                {extra}
+                begin s:='select 1 from dual'; inspect({args}); open c for s; end;"""
+            return next(sites(Source(sql)))
+
+        for mode in ('', 'in'):
+            row = probe('a '+mode+' varchar2', 's')
+            self.assertEqual(row.value.text, 'select 1 from dual')
+            self.assertIn('IN', row.note)
+        params = 'a in varchar2, b out nocopy varchar2'
+        self.assertEqual(probe(params, 'b=>v, a=>s', 'b:=a').value.text, 'select 1 from dual')
+        for args in ('v,s', 's,s', 's', 'b=>s,a=>v', 's, v,', 's, f(v)', 'a=>s,a=>v'):
+            self.assertIsNone(probe(params, args).value)
+        for mode in ('out', 'in out'):
+            self.assertIsNone(probe('a '+mode+' varchar2', 's').value)
+        for body in ("s:='delete from t'", 'mutate(s)'):
+            self.assertIsNone(probe('a varchar2', 's', body).value)
+        self.assertIsNone(probe('a varchar2', 's', extra='procedure inspect(a number) is begin null; end;').value)

@@ -1119,6 +1119,7 @@ function show(data){
    b.style.cssText='display:block;white-space:normal;text-align:left'
    b.onclick=()=>jump(s.line,s.column)
    panel.append(b)
+   if(s.note)panel.append(el('div',s.note,'note'))
    if(s.previewable){
     const preview=el('button','Preview SQL')
     preview.title='Inspect recovered text locally'
