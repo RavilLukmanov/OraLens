@@ -6,6 +6,39 @@ IDENT = re.compile(r'[A-Z][A-Z0-9_$#]*')
 TYPES = {'NUMBER','VARCHAR2','DATE','PLS_INTEGER','INTEGER','BOOLEAN','TIMESTAMP','CHAR','CLOB'}
 
 
+def declaration_headers(words):
+    """Index routine parameters at depth one and CTE column lists."""
+    found = {}
+    for i, word in enumerate(words):
+        if word in ('FUNCTION', 'PROCEDURE'):
+            j = i + 2
+            if words[j:j+1] == ['.']:
+                j += 2
+            if words[j:j+1] != ['(']:
+                continue
+            depth = 1
+            j += 1
+            while j < len(words) and depth and words[j] != ';':
+                if words[j] == '(':
+                    depth += 1
+                elif words[j] == ')':
+                    depth -= 1
+                elif depth == 1 and words[j-1] in ('(', ',') and IDENT.fullmatch(words[j]):
+                    modes = words[j+1:j+3]
+                    mode = 'IN OUT' if modes == ['IN', 'OUT'] else 'OUT' if modes[:1] == ['OUT'] else 'IN'
+                    found[j] = 'Parameter ' + mode
+                j += 1
+        elif word in ('WITH', ',') and words[i+2:i+3] == ['(']:
+            j = i + 3
+            while j < len(words) and IDENT.fullmatch(words[j]):
+                if words[j+1:j+4] == [')', 'AS', '(']:
+                    found[i+1] = 'CTE'
+                if words[j+1:j+2] != [',']:
+                    break
+                j += 2
+    return found
+
+
 def identifier(source, offset, replacement=None):
     if type(offset) is not int or not 0 <= offset <= len(source.text):
         raise ValueError('Place the caret on an identifier.')
@@ -17,13 +50,16 @@ def identifier(source, offset, replacement=None):
         raise ValueError('Select an unquoted identifier outside strings and comments.')
     name = words[index]
     matches = [i for i, w in enumerate(words) if w == name]
+    headers = declaration_headers(words)
     definitions = []
     locals_found = []
     for i in matches:
         prev = words[i-1] if i else ''
         after = words[i+1:i+3]
         kind = None
-        if prev in ('FUNCTION','PROCEDURE'):
+        if i in headers:
+            kind = headers[i]
+        elif prev in ('FUNCTION','PROCEDURE'):
             kind = prev
         elif prev in ('WITH', ',') and after == ['AS','(']:
             kind = 'CTE'
@@ -34,7 +70,8 @@ def identifier(source, offset, replacement=None):
             line, column = source.location(tokens[i].start())
             definitions.append(dict(kind=kind, line=line, column=column))
     rows = [dict(start=tokens[i].start(), end=tokens[i].end(),
-                 line=source.location(tokens[i].start())[0]) for i in matches[:2000]]
+                 line=source.location(tokens[i].start())[0],
+                 column=source.location(tokens[i].start())[1]) for i in matches[:2000]]
     result = dict(name=name, rows=rows, total=len(matches), definitions=definitions[:100])
     if replacement is None:
         return result

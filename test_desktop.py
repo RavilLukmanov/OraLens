@@ -585,6 +585,27 @@ class EditorActions(unittest.TestCase):
         self.assertIn('TITLE',review(dict(action='complete',sql=sql,sample=True,dot=sql.index('.')))['names'])
 
 
+    def test_formal_modes(self):
+        sql = """procedure p(a number, b out varchar2, c in out nocopy t,
+                 d in number default round(2,1)) is begin null; end;"""
+        for name, mode in [('a','IN'),('b','OUT'),('c','IN OUT'),('d','IN')]:
+            from desktop import review
+            info = review(dict(action='identifier',sql=sql,offset=sql.index(name+' ',sql.index('('))))
+            self.assertEqual(info['definitions'][0]['kind'], 'Parameter '+mode)
+
+    def test_cte_with_explicit_columns(self):
+        sql = 'with a(id) as (select 1 from dual), b(x,y) as (select id,id from a) select x from b'
+        data = self.lookup(sql,'b')
+        self.assertEqual(data['definitions'][0]['kind'],'CTE')
+        self.assertEqual([x['column'] for x in data['rows']],[sql.index('b(')+1,len(sql)])
+        self.assertFalse(self.lookup(sql,'x')['definitions'])
+
+    def test_reference_positions(self):
+        sql = "select x, 'x', :x, X from t -- x\nwhere x=1"
+        data = self.lookup(sql,'x')
+        self.assertEqual([(r['line'],r['column']) for r in data['rows']],[(1,8),(1,20),(2,7)])
+
+
 class AdvisorTests(unittest.TestCase):
     def report(self, sql):
         from desktop import review

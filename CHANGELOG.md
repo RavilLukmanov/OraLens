@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Browse identifier references, return to earlier positions and undo the
+  last rename per tab. Navigate formal parameters and CTE column lists.
+
 - Extend table and alias completion, highlight selected identifiers and
   navigate declarations. Preview local variable renames in simple blocks.
 

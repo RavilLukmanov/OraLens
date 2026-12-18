@@ -469,6 +469,21 @@ new v_ names up to 30 ASCII characters and simple scalar assignments.
 Nested scopes, SQL, procedure calls, quoted identifiers and collisions are
 rejected. Cancel leaves the text unchanged.
 
+### References and navigation
+
+Choose **References** for a searchable list of matching tokens with line
+and column numbers. The list includes declarations and same-spelling names
+in other scopes. Narrow the first 2,000 matches with the filter. Select a
+result to jump there. **Back** restores the last selection before a
+References or Definition jump. Each tab keeps 50 positions until edited.
+
+Definition also recognizes simple CTE column lists and routine parameters
+with IN, OUT and IN OUT modes. An omitted mode displays as IN.
+
+**Undo rename** restores the buffer before the most recent applied rename
+in the current tab. Switching tabs preserves it. A further edit invalidates
+it to avoid overwriting newer work.
+
 ## Outline
 
 Choose Outline and filter by name, statement keyword or line number.

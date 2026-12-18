@@ -205,7 +205,7 @@ th,td{border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}th{posi
 <nav>
 <input hidden id="file" type="file" multiple accept=".sql,.txt,.pks,.pkb,.pls,.plsql,.prc,.fnc"><input hidden id="meta" type="file" accept=".csv,.xlsx">
 <button id="openSql"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8z"/></svg> Open SQL</button>
-<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="definitionBtn">Definition</button><button id="renameBtn">Rename</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="bookmarks" title="Toggle on current line or jump to a bookmark">Bookmarks</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
+<button id="save">Save copy</button><button id="format">Format SQL</button><button id="completeSQL" title="Complete a schema identifier (Ctrl + Space)">Complete</button><button id="definitionBtn">Definition</button><button id="referencesBtn">References</button><button id="backBtn" disabled>Back</button><button id="undoLocal" disabled>Undo rename</button><button id="renameBtn">Rename</button><button id="outlineSQL" title="Jump to statements and declarations">Outline</button><button id="bookmarks" title="Toggle on current line or jump to a bookmark">Bookmarks</button><button id="findOpen" title="Find and replace in this tab (Ctrl or Cmd + F)">Find</button><button id="snippetsOpen" title="Insert an Oracle example or personal template">Snippets</button><button id="compare">Compare SQL</button><button id="planOpen" title="Inspect or compare DBMS_XPLAN text locally">Execution Plans</button><button id="importMeta"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg> Import Data</button>
 <small id="schema">No schema loaded</small>
 <button class="push" id="run" title="Command or Control + Enter">▶ &nbsp; Analyze SQL</button></nav>
 <main><section><div class="row"><div id="tabs"></div><button id="add" title="New query">＋</button><button id="close" title="Close active tab">×</button><button id="smaller" title="Smaller text">A−</button><button id="larger" title="Larger text">A+</button><button id="wrap" aria-pressed="false">Wrap</button></div>
@@ -543,6 +543,8 @@ function layout(){
  sync();position()
 }
 function render(){
+ $('undoLocal').disabled=!active.renameUndo||active.renameUndo.after!==q.value
+ $('backBtn').disabled=!active.locations?.length
  markSelection()
  clearSearch()
  reset()
@@ -557,7 +559,7 @@ function render(){
  }
  paint.append(s.slice(pos)+'\n ');layout()
 }
-q.oninput=()=>{adjustMarks();active.report=null;if(!active.dirty){active.dirty=true;tabs()}render()}
+q.oninput=()=>{active.renameUndo=null;active.locations=[];adjustMarks();active.report=null;if(!active.dirty){active.dirty=true;tabs()}render()}
 $('theme').onclick=()=>{$('theme').textContent=document.body.classList.toggle('dark')?'Light mode':'Dark mode'}
 $('wrap').onclick=()=>{$('wrap').setAttribute('aria-pressed',document.body.classList.toggle('wrap'));layout()}
 function zoom(delta){size=Math.max(11,Math.min(24,size+delta));document.body.style.setProperty('--font',size+'px');layout()}
@@ -1945,12 +1947,42 @@ function markSelection(){
 q.addEventListener('select',markSelection)
 q.addEventListener('keyup',markSelection)
 q.addEventListener('click',markSelection)
+function rememberPosition(){
+ const stack=active.locations||(active.locations=[])
+ stack.push([q.selectionStart,q.selectionEnd])
+ if(stack.length>50)stack.shift()
+ $('backBtn').disabled=false
+}
+$('backBtn').onclick=()=>{
+ const location=active.locations?.pop()
+ if(location)revealOffset(...location)
+ $('backBtn').disabled=!active.locations?.length
+}
+$('referencesBtn').onclick=async()=>{
+ const text=q.value,doc=active,start=q.selectionStart
+ try{
+  const data=await inspectName(text,start)
+  if(doc!==active||text!==q.value||document.querySelector('dialog[open]'))return
+  const lines=text.split('\n')
+  const entries=data.rows.map(r=>({
+   label:'L'+r.line+' · Col '+r.column+' · '+lines[r.line-1].trim().slice(0,130),
+   use:()=>{rememberPosition();revealOffset(r.start,r.end)}
+  }))
+  editorList(data.name+' · '+data.total+' matches'+(data.total>entries.length?' (first 2000)':''),entries,'No matches.')
+ }catch(e){$('status').textContent=e.message}
+}
+$('undoLocal').onclick=()=>{
+ const undo=active.renameUndo
+ if(!undo||q.value!==undo.after)return
+ q.setRangeText(undo.before,0,q.value.length,'start')
+ q.oninput();active.dirty=undo.dirty;tabs();revealOffset(undo.start,undo.start)
+}
 $('definitionBtn').onclick=async()=>{
  const text=q.value,doc=active,start=q.selectionStart
  try{
   const data=await inspectName(text,start)
   if(doc!==active||text!==q.value||document.querySelector('dialog[open]'))return
-  const entries=data.definitions.map(d=>({label:d.kind+' · '+data.name+' · L'+d.line,use:()=>jump(d.line,d.column)}))
+  const entries=data.definitions.map(d=>({label:d.kind+' · '+data.name+' · L'+d.line,use:()=>{rememberPosition();jump(d.line,d.column)}}))
   if(entries.length===1)entries[0].use()
   else editorList('Definitions',entries,'No supported declaration in this document.')
  }catch(e){$('status').textContent=e.message}
@@ -1980,7 +2012,9 @@ $('renameBtn').onclick=()=>{
  }
  apply.onclick=()=>{
   if(next===null||doc!==active||text!==q.value)return
-  box.close();q.setRangeText(next,0,text.length,'start');q.oninput();q.focus()
+  const undo={before:text,after:next,dirty:doc.dirty,start}
+  box.close();q.setRangeText(next,0,text.length,'start');q.oninput()
+  doc.renameUndo=undo;$('undoLocal').disabled=false;q.focus()
  }
  $('cancelLocal').onclick=()=>box.close()
  box.showModal();input.focus()
