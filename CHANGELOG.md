@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the local server running if the browser launcher reports a failure. Show a manual opening hint.
+- Check Definition, Back and normal restart on extracted Windows and macOS builds.
+
 ## 1.0.0-rc.1
 
 - Clarify the difference between opening SQL and importing schema definitions.

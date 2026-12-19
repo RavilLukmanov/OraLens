@@ -1,13 +1,13 @@
-# Release review · 18 December 2026
+# Release review · 19 December 2026
 
-**Decision — retain candidate status.** [Run 60](CANDIDATE.md) passed for 8e7ebdd on Windows x64, macOS arm64 and two Linux environments. The packaged applications passed automated self-tests. Manual acceptance on both operating systems remains open.
+**Decision — retain candidate status.** [Run 62](CANDIDATE.md) passed for 81310ea on Windows x64, macOS arm64 and two Linux environments. The packaged applications passed automated self-tests. Manual acceptance on both operating systems remains open.
 
 ## Evidence from macOS
 
 | Check | Result | Scope |
 |---|---|---|
 | Core unit tests | 254 passed | Includes documentation checks |
-| Desktop and CI helper tests | 97 passed | Excludes HTTP integration |
+| Desktop and CI helper tests | 98 passed | Excludes HTTP integration |
 | HTTP integration | 5 passed | Socket pairs, without binding a listening port |
 | Synthetic SQL corpus | 740 exact matches | 370 positive and control pairs across 35 rules |
 | Editor navigation, plan comparison, routine reachability | Passed | Node scripts |
@@ -24,7 +24,8 @@ The opening toolbar offered two similar file actions. A visible hint now disting
 
 - [x] Verify Windows and macOS package jobs and run both extracted self-tests.
 - [x] Test sample import, OL002 navigation, plan switching and restart in Chrome on both packaged platforms.
-- [ ] Verify declaration navigation and normal OS browser launch manually.
+- [x] Verify declaration navigation, return selection and server availability on a normal restart.
+- [ ] Confirm that the default browser opens visibly on both systems.
 - Classify warnings on independent examples against author intent. Add minimal synthetic regressions for reproducible errors.
 - Reconcile VERSION, changelog and download instructions with the verified artifacts.
 
