@@ -2,7 +2,7 @@
 
 ## Choose a build
 
-For the candidate, open GitHub → Actions → Package OraLens. Choose a successful run for the candidate commit. Sign in to download the Windows x64 or macOS arm64 artifact. Extract the artifact and then the ZIP inside it. Keep the whole OraLens folder together. Launch OraLens.exe on Windows or OraLens from Terminal on Apple silicon. The builds are unsigned. If blocked, use the source instructions below.
+Open GitHub → Releases → v1.0.0. Choose Windows x64 or macOS arm64. Verify the archive using SHA256SUMS.txt and extract the ZIP. Keep the whole OraLens folder together. Launch OraLens.exe on Windows or OraLens from Terminal on Apple silicon. The builds are unsigned. If blocked, use the source instructions below.
 
 ## A five-minute tour
 

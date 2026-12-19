@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.0 · 2026-12-19
+
+- Include the 35 checks, plan comparison, dependency explorer and navigation from the release candidate.
+- Verify that the default browser completes the first authenticated review before automated Chrome navigation.
+
 - Keep the local server running if the browser launcher reports a failure. Show a manual opening hint.
 - Check Definition, Back and normal restart on extracted Windows and macOS builds.
 

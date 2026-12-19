@@ -1,14 +1,14 @@
 ![OraLens — Local review for Oracle SQL](assets/banner.svg)
 
-![v0.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
+![v1.0.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
 # OraLens
 
 Review Oracle SQL and PL/SQL locally before running it. Trace dependencies, compare pasted execution plans and investigate risky predicates without connecting to Oracle.
 
-**Which version should I use?** The current source includes 35 SQL and PL/SQL checks. Thirty run without a schema. The packaged v0.1.0 release includes eight checks. Use source for the examples below.
+**OraLens 1.0.0** includes 35 SQL and PL/SQL checks. Thirty run without a schema. Choose **Releases** for Windows x64 or Apple silicon. Use the Python source for other systems.
 
-**Testing 1.0.0-rc.1?** Start with the [candidate downloads and five-minute walkthrough](CANDIDATE.md). Follow the [first-run guide](DESKTOP.md) and [candidate checklist](RELEASE.md). The latest stable download remains v0.1.0.
+[First-run guide](DESKTOP.md) · [Release notes](RELEASE.md) · [Five-minute walkthrough](CANDIDATE.md)
 
 ## Try a review in two minutes
 
@@ -50,7 +50,7 @@ Choose **Execution Plans → Load sample plans** in Desktop. Expand an operation
 
 ![Two synthetic execution plans with row estimates and operation counts](assets/plans.jpg)
 
-The [Desktop guide](DESKTOP.md#execution-plans) explains the row ratios and limits. This feature is available from source and is not included in the v0.1.0 download.
+The [Desktop guide](DESKTOP.md#execution-plans) explains the row ratios and limits.
 
 ## Dependency Explorer on main
 
@@ -58,19 +58,19 @@ Run Desktop from source. Choose **Dependencies → Open example** to explore a s
 
 ![OraLens dependency map with reads, writes and possible calls](assets/dependencies.jpg)
 
-See [scope and limitations](DESKTOP.md#dependencies) and the [sample package](core/dependencies.sql). No schema or Oracle connection is required. The v0.1.0 download predates this panel.
+See [scope and limitations](DESKTOP.md#dependencies) and the [sample package](core/dependencies.sql). No schema or Oracle connection is required.
 
 ## PL/SQL review on main
 
-Open [plsql_review.sql](core/plsql_review.sql) in Desktop or run `python3 core/oralens.py core/plsql_review.sql`. The example demonstrates a local variable with no references, a commit inside a loop and a silent exception handler. No schema is needed. The v0.1.0 packages predate these rules.
+Open [plsql_review.sql](core/plsql_review.sql) in Desktop or run `python3 core/oralens.py core/plsql_review.sql`. The example demonstrates a local variable with no references, a commit inside a loop and a silent exception handler. No schema is needed.
 
 For a second exercise, open [plsql_loop.sql](core/plsql_loop.sql). Check the unused input on line 3, the repeated SELECT on line 8 and the literal zero divisor on line 9. These examples are for static review only.
 
 ## Performance review on main
 
-Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization. Use the source checkout for these rules. The 0.1.0 packages contain the original eight rules.
+Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization.
 
-## Run OraLens 0.1.0
+## Run OraLens 1.0.0
 
 Open **Releases** on the repository page. Download the Windows x64 or macOS Apple silicon ZIP and extract the whole folder. Launch `OraLens.exe` on Windows or `OraLens` on macOS. Leave the console open while reviewing SQL. Press Ctrl+C to stop.
 
