@@ -300,6 +300,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, csv.Error, OSError) as exc:
             return self.reply(json.dumps(dict(error=str(exc))).encode(), status=400)
         self.reply(json.dumps(result).encode())
+        if not getattr(self.server, 'editor_connected', False):
+            self.server.editor_connected = True
+            print('Editor connected.', flush=True)
 
 
 def serve(open_browser=True):

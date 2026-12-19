@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event, Thread
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -22,6 +23,20 @@ def editor(binary, browser, normal=False):
             line = process.stdout.readline().strip()
             if not re.fullmatch(r'Open http://127\.0\.0\.1:[0-9]+/#[a-f0-9]{48}', line):
                 raise RuntimeError('No local editor URL')
+            if normal:
+                # The automation tab is still blank. Only the OS browser has the URL.
+                connected = Event()
+
+                def wait_for_review():
+                    for message in process.stdout:
+                        if message.strip() == 'Editor connected.':
+                            connected.set()
+                            return
+
+                Thread(target=wait_for_review, daemon=True).start()
+                if not connected.wait(40):
+                    raise RuntimeError('No authenticated review from the default browser')
+                print('Default browser completed initial review')
             page.set_default_timeout(15000)
             try:
                 page.goto(line[5:])

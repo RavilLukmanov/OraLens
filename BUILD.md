@@ -18,7 +18,7 @@ For existing branches, pushes that leave the application, bundled files, packagi
 
 With Google Chrome installed, run `python -m pip install playwright==1.51.0` after packaging. Then run `python packaging/check_editor.py macOS-arm64` or `python packaging/check_editor.py Windows-x64` from the repository root. CI performs this step before uploading archives.
 
-The first run uses `--no-browser` and verifies sample import, OL002, plan switching, declaration selection and return navigation in Chrome. The second runs the executable without flags and checks the fresh server from a separate Chrome session. Confirm the system browser window separately when testing interactively. Keep the printed session link private.
+The first run uses `--no-browser` and verifies sample import, OL002, plan switching, declaration selection and return navigation in Chrome. The second starts without flags. Before automated Chrome navigates, the default browser must complete an authenticated request within 40 seconds. This checks automatic startup without asserting window focus. Chrome then checks the fresh session. Keep the printed session link private.
 
 ## Local builds
 

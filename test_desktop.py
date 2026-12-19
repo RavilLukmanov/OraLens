@@ -80,6 +80,21 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(result['columns'], 5)
         self.assertEqual(result['findings'][0]['code'], 'OL002')
 
+    def test_connection_notice(self):
+        from unittest.mock import patch
+        headers = {'Origin': self.origin, 'X-OraLens': TOKEN}
+        with patch('builtins.print') as output:
+            for body, auth, status in [('{}', {}, 403), ('{', headers, 400),
+                                       ('{"sql":"select 1 from dual"}', headers, 200),
+                                       ('{"sql":"select 2 from dual"}', headers, 200)]:
+                self.client.request('POST', '/', body, auth)
+                with self.client.getresponse() as response:
+                    response.read()
+                    self.assertEqual(response.status, status)
+                if status != 200:
+                    output.assert_not_called()
+            output.assert_called_once_with('Editor connected.', flush=True)
+
     def test_session_header_required(self):
         self.client.request('POST', '/', '{}', {'Origin': self.origin})
         with self.client.getresponse() as response:
