@@ -18,7 +18,7 @@ Extract both ZIP layers. Keep the application folder intact. Open OraLens.exe on
 ## Five-minute walkthrough
 
 1. Choose **Import Data → Load Sample Schema**. Check that five columns appear.
-2. Choose **Open sample NOT IN query**. Click **OL002**. The first statement should be selected at the finding.
+2. Choose **Open sample NOT IN query**. Click **OL002**. The editor should select NOT in the first statement.
 3. Compare the subquery columns. BOOKS.AUTHOR_ID allows NULL. AUTHORS.AUTHOR_ID does not. A single NULL can exclude otherwise unmatched authors.
 4. Choose **Execution Plans → Load sample plans**. Compare estimated rows and actual rows. Look for an operation with a ratio of 20.
 5. Stop the console with Ctrl+C. Reopen the app and confirm that the editor loads.

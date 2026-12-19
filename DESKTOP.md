@@ -25,7 +25,7 @@ For the candidate, open GitHub → Actions → Package OraLens. Choose a success
 
 From the repository root run `python3 desktop.py` with Python 3.9+.
 For XLSX use an environment with openpyxl installed. No packages are needed for CSV.
-The default browser opens a local editor. If necessary copy the terminal URL.
+The default browser opens a local editor. If the browser cannot open, copy the complete local URL into a browser on the same machine. Keep this session URL private. Packaged apps support `--no-browser` for manual opening.
 Keep the terminal open. Stop with Ctrl+C. Closing the tab alone does not stop Python.
 
 The sample shows OL004 and OL005. Click a finding to select its location.

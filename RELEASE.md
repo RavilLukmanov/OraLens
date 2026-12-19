@@ -6,7 +6,7 @@ This build includes 35 review rules, local PL/SQL navigation, dependency tracing
 
 ## Acceptance checks
 
-On each supported system, open the extracted app and confirm that the browser opens locally. Run the sample below, click OL002 and verify the editor selects the first query. Open Execution Plans and load sample plans. Verify both plans appear. Stop the console and reopen the app to check startup again.
+On each supported system, open the extracted app and confirm that the browser opens locally. Run the sample below, click OL002 and verify the editor selects NOT in the first query. Open Execution Plans and load sample plans. Verify both plans appear. Stop the console and reopen the app to check startup again.
 
 Report the OS, version, steps, expected result and observed result with a small synthetic example. Include no private code, schema exports or execution plans.
 

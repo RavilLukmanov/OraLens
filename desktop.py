@@ -309,7 +309,12 @@ def serve(open_browser=True):
         print('Open', url, flush=True)
         print('Press Ctrl+C to stop.')
         if open_browser:
-            webbrowser.open(url)
+            try:
+                opened = webbrowser.open(url)
+            except (OSError, webbrowser.Error):
+                opened = False
+            if not opened:
+                print('Browser unavailable. Open the local URL above in your browser.', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

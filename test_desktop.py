@@ -8,6 +8,30 @@ import unittest
 from desktop import Handler, HTTPServer, ROOT, TOKEN
 
 
+class StartupTests(unittest.TestCase):
+    def test_browser_handoff(self):
+        import desktop
+        from unittest.mock import patch
+        for enabled, result in [(True, True), (True, False), (True, OSError()),
+                                (True, desktop.webbrowser.Error()), (False, None)]:
+            with self.subTest(enabled=enabled, result=result), patch('desktop.HTTPServer') as server, \
+                    patch('desktop.webbrowser.open') as launch, patch('builtins.print') as output:
+                instance = server.return_value.__enter__.return_value
+                instance.server_port = 43210
+                if isinstance(result, Exception):
+                    launch.side_effect = result
+                else:
+                    launch.return_value = result
+                desktop.serve(open_browser=enabled)
+                instance.serve_forever.assert_called_once_with()
+                if enabled:
+                    launch.assert_called_once_with('http://127.0.0.1:43210/#' + TOKEN)
+                else:
+                    launch.assert_not_called()
+                fallback = any('Browser unavailable' in str(c.args[0]) for c in output.call_args_list)
+                self.assertEqual(fallback, enabled and result is not True)
+
+
 class DesktopTests(unittest.TestCase):
     def setUp(self):
         server = HTTPServer(('127.0.0.1', 0), Handler)

@@ -11,8 +11,9 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def editor(binary, browser):
-    with subprocess.Popen([str(binary), '--no-browser'], cwd=binary.parent,
+def editor(binary, browser, normal=False):
+    args = [str(binary)] if normal else [str(binary), '--no-browser']
+    with subprocess.Popen(args, cwd=binary.parent,
                           stdout=subprocess.PIPE, text=True) as process:
         page = browser.new_page()
         errors = []
@@ -58,7 +59,22 @@ def check(binary):
             expect(cards.last).to_have_attribute('aria-pressed', 'true')
             page.locator('#planClose').click()
             print('Sample plan comparison passed')
-        with editor(binary, browser) as page:
+            sql = 'declare v_total number; begin v_total := 3; end;'
+            field = page.locator('#sql')
+            field.fill(sql)
+            start = sql.rindex('v_total')
+            field.evaluate('(q,i) => q.setSelectionRange(i,i+7)', start)
+            page.locator('#definitionBtn').click()
+            page.wait_for_function(
+                'i => document.querySelector("#sql").selectionStart === i',
+                arg=sql.index('v_total'), timeout=10000)
+            selection = 'q => [q.selectionStart, q.selectionEnd]'
+            assert field.evaluate(selection) == [8, 15]
+            page.locator('#backBtn').click()
+            assert field.evaluate(selection) == [start, start + 7]
+            expect(field).to_have_value(sql)
+            print('Declaration and return navigation passed')
+        with editor(binary, browser, normal=True) as page:
             expect(page.locator('#schema')).to_contain_text('No schema loaded')
             print('Fresh launch passed')
         browser.close()
