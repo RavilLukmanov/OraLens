@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hM/FFeiXHXsDFvi70OUFZgoS3MogGNh5z8WGcwT3noY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jm4qRxeEnQlfPid8qlaGzbWm2aq7QEGUcD7V6xlyboA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OraLens · Local SQL review</title>
@@ -18,6 +18,7 @@
 button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8px 0}#rules button{margin:0 6px 6px 0}
 @media(max-width:790px){#paint,#sql{font-size:16px}}
 @media(forced-colors:active){#paint{display:none}#sql.lit{color:CanvasText}}
+#rules pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#102839;color:#e3f6ff;border-radius:8px}#rules b{display:block;margin-top:12px}a{overflow-wrap:anywhere}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
@@ -27,11 +28,23 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
 <div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
 <section><h2 id="notes"></h2><p id="state" role="status"></p><div id="results"></div></section></div>
-<details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul><a href="./#start" id="desktop"></a></details>
+<section><div class="row"><button id="export" disabled></button><a id="library" href="rules/"></a></div>
+<p id="upsell"></p><a href="./#start" id="desktop"></a></section>
+<details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
 <noscript>JavaScript required / Включите JavaScript</noscript></main>
 <script>
 'use strict';
 const rules={
+ OL035:["Repeated function in SELECT", "A repeated expression can be accidental. Remove the duplicate if the output contract permits.", "SELECT UPPER(title), UPPER(title) FROM books;"],
+ OL033:["Cursor without CLOSE", "Check ownership and exception paths. Close an explicit cursor when its work is complete.", "BEGIN OPEN c_books; FETCH c_books INTO r; END;"],
+ OL031:["Missing group key", "Include the grouping column so readers can identify each total.", "SELECT SUM(price) FROM books GROUP BY author_id;"],
+ OL028:["Nullable aggregate in NOT IN", "MAX on empty input returns NULL. Exclude the NULL group if an empty exclusion list should keep all IDs.", "SELECT id FROM books WHERE id NOT IN (SELECT MAX(book_id) FROM loans);"],
+ OL027:["Division by an aggregate", "A zero total can raise ORA-01476. NULLIF returns NULL instead if that fits the report.", "SELECT SUM(price) / SUM(quantity) FROM books;"],
+ OL025:["Disconnected tables", "Without a join condition each author is paired with every book. Specify the relationship.", "SELECT * FROM authors, books;"],
+ OL022:["Contradictory equalities", "One numeric ID cannot equal both values. Use IN if either value is acceptable.", "SELECT title FROM books WHERE id=2 AND id=3;"],
+ OL020:["Grouped SELECT INTO", "Several groups can raise TOO_MANY_ROWS. Use a cursor to process every group.", "SELECT COUNT(*) INTO n FROM books GROUP BY author_id;"],
+ OL004:["LEFT JOIN filtered in WHERE", "Move the filter into ON if authors without matching books should remain.", "SELECT a.id FROM authors a LEFT JOIN books b ON b.author_id=a.id WHERE b.active=1;"],
+ OL003:["End date at midnight", "For timestamps throughout April, use a half-open range ending on May 1. Check the column type first.", "SELECT id FROM books WHERE created BETWEEN DATE '2026-04-01' AND DATE '2026-04-30';"],
  OL009:['Function on filtered column','Check the access path. A range predicate or a matching function-based index may help.',"SELECT * FROM books WHERE UPPER(title) = 'SQL';"],
  OL012:['Explicit cross join','Confirm that every combination of rows is intended.',"SELECT * FROM books CROSS JOIN authors;"],
  OL013:['DISTINCT on one aggregate','A single ungrouped aggregate already returns at most one row.',"SELECT DISTINCT COUNT(*) FROM books;"],
@@ -79,6 +92,48 @@ function tokenize(s,paint=false){
  }
  return out;
 }
+function extra(t,note){
+ const w=i=>t[i]?.v, id=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||''), num=x=>/^\d+$/.test(x);
+ const cursors=new Map();
+ let into=false,select=false,keys=new Set(),calls=new Set(),left=new Set(),depth=0,where=false,star=false;
+ for(let i=0;i<t.length;i++){
+  const a=w(i),b=w(i+1),c=w(i+2),d=w(i+3),e=w(i+4),f=w(i+5),g=w(i+6);
+  if(a==='BETWEEN'&&b==='DATE'&&c==='STRING_LITERAL'&&d==='AND'&&e==='DATE'&&f==='STRING_LITERAL')note('OL003',i);
+  if(a==='/'&&['SUM','COUNT','AVG','MAX','MIN'].includes(b)&&c==='(')note('OL027',i+1);
+  if(a==='NOT'&&b==='IN'&&c==='('&&d==='SELECT'&&['SUM','AVG','MAX','MIN'].includes(e)&&f==='('&&id(g)&&w(i+7)===')'&&w(i+8)==='FROM'&&id(w(i+9))&&w(i+10)===')')note('OL028',i+4);
+  if(a==='(')depth++;
+  if(a===')')depth--;
+  if(depth)continue;
+  if(a===';'){into=select=where=false;keys.clear();calls.clear();left.clear();star=false}
+  if(a==='OPEN'&&id(b)&&[';','('].includes(c))cursors.set(b,i);
+  if(a==='CLOSE')cursors.delete(b);
+  if(a==='SELECT'){select=true;keys.clear();calls.clear();left.clear();where=false}
+  if(select&&a==='INTO'){into=true;select=false}
+  if(select&&a==='FROM'){
+   select=false;
+   if(id(b)&&c===','&&id(d)&&[undefined,';','ORDER','GROUP'].includes(e))note('OL025',i+2);
+  }
+  if(select&&a==='*')star=true;
+  if(select&&id(a)){
+   keys.add(a);
+   if(['UPPER','LOWER','TRIM','TRUNC','LENGTH'].includes(a)&&b==='('&&id(c)&&!['STRING_LITERAL','QUOTED_ID'].includes(c)&&d===')'){
+    const key=a+'.'+c;
+    if(calls.has(key))note('OL035',i);
+    calls.add(key);
+   }
+  }
+  if(a==='LEFT'&&b==='JOIN'&&id(c)&&id(d)&&e==='ON')left.add(d);
+  if(a==='WHERE')where=true;
+  if(where&&['WHERE','AND'].includes(a)&&left.has(b)&&c==='.'&&id(d)&&e==='='&&(num(f)||f==='STRING_LITERAL')&&[undefined,';','GROUP','ORDER'].includes(g)&&w(i-1)!=='OR')note('OL004',i+1);
+  if(where&&['WHERE','AND'].includes(w(i-1))&&id(a)&&b==='='&&num(c)&&d==='AND'&&e===a&&f==='='&&num(g)&&Number(c)!==Number(g)&&[undefined,';','AND','OR','ORDER','GROUP'].includes(w(i+7)))note('OL022',i);
+  if(a==='GROUP'&&b==='BY'){
+   if(into)note('OL020',i);
+   else if(id(c)&&!keys.has(c)&&!keys.has('*')&&[undefined,';','ORDER','HAVING'].includes(d)&&!keys.has('ALL')&&!keys.has('DISTINCT')&&!star)note('OL031',i+2);
+  }
+ }
+ for(const i of cursors.values())note('OL033',i);
+}
+
 function review(s){
  if(s.length>50000)throw Error('Limit exceeded. Review up to 50,000 characters at a time.');
  let loops=0,dynamic=false,aggregate=-1;
@@ -134,9 +189,19 @@ function review(s){
   }
  }
  if(stack.length!==1)throw Error('Unclosed parenthesis.');
- return findings.sort((a,b)=>a.at-b.at);
+ extra(t,note);return findings.sort((a,b)=>a.at-b.at);
 }
 const ruRules={
+ OL035:["Повтор функции в SELECT", "Проверьте, нужны ли оба столбца. Если формат результата позволяет, удалите повтор."],
+ OL033:["Курсор без CLOSE", "Проверьте владельца курсора и обработку исключений. Закройте курсор после работы."],
+ OL031:["Скрытый ключ группировки", "Добавьте поле группировки, чтобы различать итоги."],
+ OL028:["Агрегат в NOT IN", "MAX на пустом наборе возвращает NULL. Исключите такую группу, если нужно сохранить все ID."],
+ OL027:["Деление на агрегат", "При нулевой сумме возможна ORA-01476. Используйте NULLIF, если допустим NULL."],
+ OL025:["Таблицы без связи", "Каждый автор сочетается с каждой книгой. Укажите связь таблиц."],
+ OL022:["Противоречивые равенства", "Один идентификатор не равен двум разным числам одновременно. Для выбора любого используйте IN."],
+ OL020:["Группировка в SELECT INTO", "Несколько групп могут вызвать TOO_MANY_ROWS. Обработайте группы курсором."],
+ OL004:["Фильтр после LEFT JOIN", "Перенесите условие в ON, если нужны авторы без подходящих книг."],
+ OL003:["Граница в полночь", "Для всего апреля используйте верхнюю границу до 1 мая без включения. Проверьте тип столбца."],
  OL001:['Смешаны AND и OR','AND выполняется первым. Скобками покажите, к каким веткам относится фильтр.'],
  OL005:['Сравнение с NULL','Для проверки отсутствующего значения используйте IS NULL или IS NOT NULL.'],
  OL009:['Функция над полем фильтра','Проверьте план, возможность фильтра по диапазону или индекс по выражению.'],
@@ -154,6 +219,16 @@ const ruRules={
  OL032:['Фиксированный ответ при ошибке','Возврат константы скрывает исходную ошибку. Проверьте логику вызывающего кода.']
 };
 const controls={
+ OL035:"SELECT UPPER(title) FROM books;",
+ OL033:"BEGIN OPEN c_books; FETCH c_books INTO r; CLOSE c_books; END;",
+ OL031:"SELECT author_id, SUM(price) FROM books GROUP BY author_id;",
+ OL028:"SELECT id FROM books WHERE id NOT IN (SELECT MAX(book_id) FROM loans HAVING MAX(book_id) IS NOT NULL);",
+ OL027:"SELECT SUM(price) / NULLIF(SUM(quantity),0) FROM books;",
+ OL025:"SELECT * FROM authors a JOIN books b ON b.author_id=a.id;",
+ OL022:"SELECT title FROM books WHERE id IN (2,3);",
+ OL020:"FOR r IN (SELECT author_id, COUNT(*) n FROM books GROUP BY author_id) LOOP NULL; END LOOP;",
+ OL004:"SELECT a.id FROM authors a LEFT JOIN books b ON b.author_id=a.id AND b.active=1;",
+ OL003:"SELECT id FROM books WHERE created >= DATE '2026-04-01' AND created < DATE '2026-05-01';",
  OL001:"SELECT title FROM books WHERE (category='History' OR category='Science') AND available=1;",
  OL005:'SELECT title FROM books WHERE author_id IS NULL;',
  OL009:"SELECT * FROM books WHERE title = 'SQL';",
@@ -219,8 +294,15 @@ function errorText(e){
  if(e.message.startsWith('Limit'))return 'Лимит — 50 000 символов.';
  return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
 }
+let report=null;
+el('export').onclick=()=>{
+ if(!report)return;
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
 function reset(){
- ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 50000';
+ report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 50000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
  highlight();
@@ -228,8 +310,15 @@ function reset(){
 function analyze(){
  reset();const s=sql.value;if(!s.trim())return;ran=true;
  try{
-  const notes=review(s);
-  state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 15 checks. SQL validity was not checked.','Совпадений по 15 правилам нет. Синтаксис не проверялся.');
+  const notes=review(s),lines=[0],columns=new Uint32Array(s.length+1);
+  for(let j=0;j<s.length;j++){if(s[j]==='\n')lines.push(j+1);else columns[j+1]=columns[j]+(s.codePointAt(j)>65535?0:1)}
+  let row=0;
+  report={checks:25,findings:notes.map(({code,at})=>{
+   while(lines[row+1]<=at)row++;
+   return {code,line:row+1,column:columns[at]+1,message:info(code)[1]};
+  })};
+  el('export').disabled=false;
+  state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
   if(notes.length>100)state.textContent+=tr(' Showing the first 100.',' Показаны первые 100.');
   for(const {code,at,end} of notes.slice(0,100)){
    const prefix=s.slice(0,at),line=prefix.split('\n').length,col=Array.from(prefix.slice(prefix.lastIndexOf('\n')+1)).length+1;
@@ -251,7 +340,9 @@ function guide(){
   const [title,detail]=info(id);
   if(![id,...rules[id],...ruRules[id]].join(' ').toLowerCase().includes(term))continue;
   const row=document.createElement('li'),head=document.createElement('strong'),pre=document.createElement('pre');
-  head.textContent=id+' · '+title;pre.textContent=rules[id][2];row.append(head,detail,pre);
+  head.textContent=id+' · '+title;pre.textContent=rules[id][2];const after=document.createElement('pre'),beforeLabel=document.createElement('b'),afterLabel=document.createElement('b');
+  beforeLabel.textContent=tr('Before','До');afterLabel.textContent=tr('After · check intent','После · проверьте смысл');after.textContent=controls[id];
+  row.append(head,detail,beforeLabel,pre,afterLabel,after);
   for(const control of [false,true]){
    const b=document.createElement('button');b.textContent=control?tr('Try comparison','Сравнить'):tr('Try example','Проверить пример');
    b.onclick=()=>loadExample(id,control);row.append(b);
@@ -263,11 +354,13 @@ function guide(){
 function language(){
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  const copy={
- lang:['Русский','English'],badge:['LOCAL REVIEW · 15 CHECKS','ЛОКАЛЬНО · 15 ПРОВЕРОК'],heading:['Check your Oracle SQL','Проверка Oracle SQL'],
+ export:['Export JSON without SQL','Скачать JSON без SQL'],library:['Read the rule guides →','Справочник на английском →'],
+ upsell:['Need schema checks? Desktop can flag missing columns and nullable NOT IN sources. Import metadata locally or try the sample schema.','Нужна проверка схемы? Desktop находит неизвестные столбцы и проверяет допустимость NULL в источниках NOT IN. Загрузите метаданные локально или попробуйте учебную схему.'],
+ lang:['Русский','English'],badge:['LOCAL REVIEW · 25 CHECKS','ЛОКАЛЬНО · 25 ПРОВЕРОК'],heading:['Check your Oracle SQL','Проверка Oracle SQL'],
  privacy:['Runs in this tab without executing, uploading or saving SQL. Use synthetic examples for sensitive work.','Проверка в этой вкладке без выполнения, отправки или сохранения SQL. Для закрытых задач используйте учебные примеры.'],
  load:['Load example','Загрузить пример'],run:['Analyze SQL','Проверить SQL'],format:['Format','Форматировать'],undo:['Undo format','Отменить форматирование'],clear:['Clear','Очистить'],
  notes:['Review notes','Замечания'],shortcut:['Ctrl / ⌘ + Enter · Separate statements with semicolons.','Ctrl / ⌘ + Enter · Разделяйте запросы точкой с запятой.'],
- summary:['Rule explorer · 15 examples','Справочник · 15 примеров'],
+ summary:['Rule explorer · 25 examples','Справочник · 25 примеров'],
  scope:['Simplified checks without schema or syntax validation. Nested queries and PL/SQL need manual review. Comparison examples illustrate another pattern and may change the result.','Упрощённые правила без схемы и проверки синтаксиса. Вложенные запросы и PL/SQL требуют ручной проверки. Примеры для сравнения могут менять результат.'],
  desktop:['Get all 35 checks in OraLens Desktop','Все 35 проверок в OraLens Desktop']};
  for(const [id,pair] of Object.entries(copy))el(id).textContent=tr(...pair);
@@ -296,4 +389,5 @@ el('format').onclick=()=>{
 };
 el('undo').onclick=()=>{if(previous!==null){sql.value=previous;previous=null;analyze()}};
 language();
+if(ids.includes(location.hash.slice(1)))loadExample(location.hash.slice(1));
 </script></body></html>

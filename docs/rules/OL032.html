@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixed exception status (OL032) · Oracle SQL · OraLens</title><meta name="description" content="A fixed return value can hide the original failure. Check the caller contract.">
+<style>body{margin:5vh auto;padding:0 6%;max-width:48rem;font:18px/1.6 system-ui;color:#17364a;background:#f6faf9}a{color:#006958}h1{line-height:1.2}pre{background:#102839;color:#e3f6ff;padding:1.3rem;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:12px}li{margin:.5rem 0}nav{display:flex;gap:2rem;flex-wrap:wrap}</style>
+<nav><a href="../">OraLens</a><a href="./">Rule index</a><a href="../review.html">Review SQL locally</a></nav>
+<main><h1>Fixed exception status (OL032)</h1><p>A fixed return value can hide the original failure. Check the caller contract.</p><h2>Before</h2><pre><code>BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RETURN 0; END;</code></pre>
+<h2>After</h2><pre><code>BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RAISE; END;</code></pre>
+<p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
+<a href="../review.html#OL032">Try OL032 in your browser →</a></main></html>

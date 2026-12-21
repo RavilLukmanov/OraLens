@@ -1,4 +1,5 @@
 """Run with Playwright and Chromium against the standalone browser reviewer."""
+import json
 from pathlib import Path
 import os
 from playwright.sync_api import sync_playwright
@@ -14,7 +15,7 @@ with sync_playwright() as pw:
     page.set_default_timeout(3000)
     sql = page.locator("#sql")
     notes = page.locator("#results button")
-    for code in [f"OL{i:03}" for i in (1,5,9,11,12,13,15,16,17,18,21,23,24,26,32)]:
+    for code in [f"OL{i:03}" for i in (1,3,4,5,9,11,12,13,15,16,17,18,20,21,22,23,24,25,26,27,28,31,32,33,35)]:
         page.click("#clear")
         page.select_option("#sample", code)
         page.click("#load")
@@ -51,6 +52,11 @@ with sync_playwright() as pw:
     assert page.locator("#paint .kw").count() == 4
     page.click("#format")
     assert "\n" in sql.input_value() and "'from where'" in sql.input_value() and "/* keep */" in sql.input_value()
+    with page.expect_download() as downloaded:
+        page.click("#export")
+    report = json.loads(downloaded.value.path().read_text())
+    assert report["checks"] == 25 and report["findings"][0]["code"] == "OL005"
+    assert "/* keep */" not in json.dumps(report) and "from where" not in json.dumps(report)
     page.click("#undo")
     assert sql.input_value() == example
     page.click("#lang")
@@ -58,7 +64,9 @@ with sync_playwright() as pw:
     page.click("#summary")
     page.fill("#search", "OL005")
     assert page.locator("#rules li").count() == 1
+    assert page.locator("#rules pre").count() == 2
     page.click("#clear")
+    assert page.is_disabled("#export")
     page.locator("#rules button").last.click()
     assert "IS NULL" in sql.input_value() and notes.count() == 0
     page.click("#lang")
@@ -67,5 +75,5 @@ with sync_playwright() as pw:
         page.set_viewport_size(dict(width=width,height=820))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
     assert not requests and not errors, (requests,errors)
-    print("All 15 demos, controls, navigation, limits, layout and network checks passed.")
+    print("All 25 demos, controls, navigation, limits, layout and network checks passed.")
     browser.close()
