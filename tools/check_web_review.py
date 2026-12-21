@@ -14,7 +14,7 @@ with sync_playwright() as pw:
     page.set_default_timeout(3000)
     sql = page.locator("#sql")
     notes = page.locator("#results button")
-    for code in ["OL001","OL005","OL011","OL015","OL018","OL024","OL026"]:
+    for code in [f"OL{i:03}" for i in (1,5,9,11,12,13,15,16,17,18,21,23,24,26,32)]:
         page.click("#clear")
         page.select_option("#sample", code)
         page.click("#load")
@@ -46,9 +46,26 @@ with sync_playwright() as pw:
     assert 'Limit exceeded' in page.inner_text("#state")
     page.click('#clear')
     assert not sql.input_value()
+    example = "select 'from where' from dual /* keep */ where id=null"
+    sql.fill(example)
+    assert page.locator("#paint .kw").count() == 4
+    page.click("#format")
+    assert "\n" in sql.input_value() and "'from where'" in sql.input_value() and "/* keep */" in sql.input_value()
+    page.click("#undo")
+    assert sql.input_value() == example
+    page.click("#lang")
+    assert "Сравнение" in notes.first.inner_text() and sql.input_value() == example
+    page.click("#summary")
+    page.fill("#search", "OL005")
+    assert page.locator("#rules li").count() == 1
+    page.click("#clear")
+    page.locator("#rules button").last.click()
+    assert "IS NULL" in sql.input_value() and notes.count() == 0
+    page.click("#lang")
+    page.click("#summary")
     for width in [390, 1280]:
         page.set_viewport_size(dict(width=width,height=820))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
     assert not requests and not errors, (requests,errors)
-    print("All seven demos, controls, navigation, limits, layout and network checks passed.")
+    print("All 15 demos, controls, navigation, limits, layout and network checks passed.")
     browser.close()

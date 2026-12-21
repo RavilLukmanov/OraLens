@@ -1,25 +1,45 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-E5YxxINUlXKl5ZByGZi2DHEeJKnUOQZdbR/5y/+90rs='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hM/FFeiXHXsDFvi70OUFZgoS3MogGNh5z8WGcwT3noY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OraLens · Local SQL review</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef4f5;color:#132f43;font:16px/1.5 system-ui}main{max-width:1180px;margin:auto;padding:3vh 4vw}header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}a{color:#075b54;font-weight:700}header a{font-size:23px;text-decoration:none}header span{font-size:13px;font-weight:650;color:#08665c}h1{font-size:clamp(28px,4vw,46px);letter-spacing:-.04em;margin:28px 0 0}h2{font-size:19px;margin:0}p{margin:8px 0 18px}.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;margin:18px 0}section,details{min-width:0;background:white;border-radius:16px;padding:20px;border:1px solid #d6e3e5}textarea{display:block;width:100%;height:345px;padding:18px;border:0;border-radius:10px;background:#10293c;color:#edfff9;font:15px/1.7 ui-monospace,monospace;resize:vertical;margin:14px 0;tab-size:2}textarea::selection{background:#ffdf91;color:#122a3a}button,select{max-width:100%;font:inherit;border:1px solid #adc7ca;border-radius:9px;padding:9px 14px;cursor:pointer;background:white;color:#163d50}button:hover{background:#e5f6f1}#run{background:#00695d;color:white;font-weight:700}#run:hover{background:#005347}small{color:#436275}#results{overflow:auto;max-height:405px}#results button{display:block;text-align:left;width:100%;margin-bottom:10px;font-size:15px}strong{display:block;color:#026456;margin-bottom:5px}summary{cursor:pointer;font-weight:bold}li{margin:7px 0}:focus-visible{outline:3px solid #cc7600;outline-offset:3px}@media(max-width:790px){.grid{grid-template-columns:1fr}textarea{height:250px;font-size:16px}section{padding:14px}}
+.editor{position:relative;background:#10293c;border-radius:10px;margin:14px 0}
+#paint,#sql{margin:0;padding:16px;box-sizing:border-box;font:15px/1.65 ui-monospace,monospace;white-space:pre;tab-size:2;letter-spacing:normal;font-variant-ligatures:none}
+#paint{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#e8f3ff}
+#sql{position:relative;background:transparent;caret-color:white}
+#sql.lit{color:transparent}#sql::placeholder{color:#b4cad8}
+#paint .kw{color:#82d8ff;font-weight:normal}#paint .str{color:#9df2c6}#paint .num{color:#ffcf80}#paint .comment{color:#afbdcc}
+#paint .fn{color:#dbb4ff}#paint .op{color:#ffadc1}
+#lang{padding:5px 10px}#search{width:100%;padding:12px;border:1px solid #adc7ca;border-radius:8px;font:inherit}
+#rules{padding:0;list-style:none}#rules li{padding:14px 0;border-bottom:1px solid #ddd}#rules pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef4f5;padding:12px;border-radius:8px}
+button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8px 0}#rules button{margin:0 6px 6px 0}
+@media(max-width:790px){#paint,#sql{font-size:16px}}
+@media(forced-colors:active){#paint{display:none}#sql.lit{color:CanvasText}}
 </style></head>
-<body><main><header><a href="./">OraLens</a><span>LOCAL REVIEW · 7 CHECKS</span></header>
-<h1>Check your Oracle SQL</h1>
-<p>Analysis runs in this tab. The page never executes, uploads or saves your SQL. Use synthetic examples for sensitive work.</p>
-<div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select aria-label="Example" id="sample"><option value="">Choose example…</option></select><button id="load">Load example</button></div>
-<textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" placeholder="Paste SQL here"></textarea>
-<div class="row"><button id="run">Analyze SQL</button><button id="clear">Clear</button><small id="size"></small></div>
-<small>Ctrl / ⌘ + Enter to analyze · Separate statements with semicolons.</small></section>
-<section><h2>Review notes</h2><p id="state" role="status"></p><div id="results"></div></section></div>
-<details><summary>What does this version check?</summary><p>These are seven simplified pattern checks. No schema lookup, syntax validation or dynamic SQL expansion. Nested queries and PL/SQL may need manual review. A clean result does not establish correctness.</p><ul id="rules"></ul><a href="./#start">Get all 35 checks in OraLens Desktop</a></details>
-<noscript>This local reviewer needs JavaScript.</noscript></main>
+<body><main>
+<header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
+<h1 id="heading"></h1><p id="privacy"></p>
+<div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select id="sample"></select><button id="load"></button></div>
+<div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
+<div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
+<div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
+<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="results"></div></section></div>
+<details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul><a href="./#start" id="desktop"></a></details>
+<noscript>JavaScript required / Включите JavaScript</noscript></main>
 <script>
 'use strict';
 const rules={
+ OL009:['Function on filtered column','Check the access path. A range predicate or a matching function-based index may help.',"SELECT * FROM books WHERE UPPER(title) = 'SQL';"],
+ OL012:['Explicit cross join','Confirm that every combination of rows is intended.',"SELECT * FROM books CROSS JOIN authors;"],
+ OL013:['DISTINCT on one aggregate','A single ungrouped aggregate already returns at most one row.',"SELECT DISTINCT COUNT(*) FROM books;"],
+ OL016:['COMMIT inside a loop','Check whether a failure should leave earlier iterations committed.',"BEGIN FOR i IN 1..5 LOOP COMMIT; END LOOP; END;"],
+ OL017:['SQL inside a loop','Check the iteration count and whether one set operation could replace repeated work.',"BEGIN FOR i IN 1..5 LOOP INSERT INTO books(id) VALUES(i); END LOOP; END;"],
+ OL021:['Concatenated dynamic SQL','Bind values and validate any identifiers assembled into the statement.',"BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=' || book_id; END;"],
+ OL023:['Repeated comparison','Check whether a different column or value was intended.',"SELECT * FROM books WHERE id = 4 AND id = 4;"],
+ OL032:['Fixed exception status','A fixed return value can hide the original failure. Check the caller contract.',"BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RETURN 0; END;"],
  OL001:['Mixed AND and OR','AND binds first. Add parentheses to show which branches share the filter.',"SELECT title FROM books\nWHERE category = 'History'\n   OR category = 'Science'\n  AND available = 1;"],
  OL005:['Comparison with NULL','Use IS NULL or IS NOT NULL for a missing-value test.',"SELECT title FROM books WHERE author_id = NULL;"],
  OL011:['Leading LIKE wildcard','A leading wildcard can limit index range scans. Check the plan and the required match.',"SELECT title FROM books WHERE title LIKE '%Oracle%';"],
@@ -28,14 +48,14 @@ const rules={
  OL024:['NULL in NOT IN','NULL makes unmatched comparisons unknown. Check the list and the intended result for missing IDs.',"SELECT title FROM books WHERE author_id NOT IN (2, 5, NULL);"],
  OL026:['Unfiltered change','No outer WHERE found. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
 };
-function tokenize(s){
+function tokenize(s,paint=false){
  const out=[];
  let i=0;
  while(i<s.length){
   const at=i,c=s[i],pair=s.slice(i,i+2);
   if(/\s/.test(c)){i++;continue}
-  if(pair==='--'){i=s.indexOf('\n',i);if(i<0)break;continue}
-  if(pair==='/*'){i=s.indexOf('*/',i+2);if(i<0)throw Error('Unclosed block comment.');i+=2;continue}
+  if(pair==='--'){i=s.indexOf('\n',i);if(i<0)i=s.length;if(paint)out.push({at,end:i,v:'COMMENT_TEXT'});continue}
+  if(pair==='/*'){i=s.indexOf('*/',i+2);if(i<0)throw Error('Unclosed block comment.');i+=2;if(paint)out.push({at,end:i,v:'COMMENT_TEXT'});continue}
   let v=c,first='';
   const q=/^n?q'/i.exec(s.slice(i,i+3));
   if(q){
@@ -61,10 +81,29 @@ function tokenize(s){
 }
 function review(s){
  if(s.length>50000)throw Error('Limit exceeded. Review up to 50,000 characters at a time.');
+ let loops=0,dynamic=false,aggregate=-1;
  const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
  function note(code,i){findings.push({code,at:t[i].at,end:t[i].end})}
  for(let i=0;i<t.length;i++){
   const w=word(i),next=word(i+1),prev=word(i-1),frame=stack[stack.length-1];
+  if(stack.length===1){
+   if(w==='LOOP')loops=prev==='END'?Math.max(0,loops-1):loops+1;
+   if(loops&&w==='COMMIT')note('OL016',i);
+   if(loops&&['SELECT','UPDATE','INSERT','DELETE','MERGE'].includes(w)&&['LOOP',';','THEN','BEGIN','ELSE'].includes(prev))note('OL017',i);
+   if(w==='EXECUTE'&&next==='IMMEDIATE')dynamic=true;
+   if(['INTO','USING','RETURNING',';'].includes(w))dynamic=false;
+   if(dynamic&&w==='||'){note('OL021',i);dynamic=false}
+   if(w==='SELECT'&&next==='DISTINCT'&&['COUNT','MAX','MIN','AVG','SUM'].includes(word(i+2))&&word(i+3)==='(')aggregate=i+1;
+   if(aggregate>=0&&[',','GROUP','OVER','UNION','INTERSECT','MINUS','+','-','*','/'].includes(w))aggregate=-1;
+   if(aggregate>=0&&(w===';'||i===t.length-1)){note('OL013',aggregate);aggregate=-1}
+  }
+  if(w==='CROSS'&&next==='JOIN')note('OL012',i);
+  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='RETURN'&&/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL)$/.test(word(i+4))&&word(i+5)===';')note('OL032',i);
+  if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
+   const close=i+(word(i+3)==='.'?5:3);
+   if(word(close)===')'&&['=','<>','!=','<','>','<=','>=','LIKE','IN','BETWEEN'].includes(word(close+1)))note('OL009',i);
+  }
+  if(frame.filter&&w==='AND'&&word(i-2)==='='&&next===word(i-3)&&word(i+2)==='='&&prev===word(i+3)&&/^\d+$/.test(prev)&&['WHERE','AND','(','HAVING','ON'].includes(word(i-4))&&[undefined,';',')','AND','OR','ORDER','GROUP'].includes(word(i+4)))note('OL023',i+1);
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
   if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
   if(w===';'){if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
@@ -95,38 +134,166 @@ function review(s){
   }
  }
  if(stack.length!==1)throw Error('Unclosed parenthesis.');
- return findings;
+ return findings.sort((a,b)=>a.at-b.at);
 }
+const ruRules={
+ OL001:['Смешаны AND и OR','AND выполняется первым. Скобками покажите, к каким веткам относится фильтр.'],
+ OL005:['Сравнение с NULL','Для проверки отсутствующего значения используйте IS NULL или IS NOT NULL.'],
+ OL009:['Функция над полем фильтра','Проверьте план, возможность фильтра по диапазону или индекс по выражению.'],
+ OL011:['Шаблон LIKE начинается с маски','Начальный символ % или _ может ограничить индексный поиск. Проверьте план и смысл условия.'],
+ OL012:['Декартово произведение','Проверьте, нужны ли все комбинации строк двух таблиц.'],
+ OL013:['DISTINCT у агрегата','Один агрегат без группировки уже возвращает не более одной строки.'],
+ OL015:['Подавление исключения','WHEN OTHERS скрывает ошибку. Проверьте необходимость записи ошибки или её повторного вызова.'],
+ OL016:['COMMIT внутри цикла','При сбое предыдущие итерации останутся зафиксированными. Так задумано?'],
+ OL017:['SQL внутри цикла','Оцените число повторений. Можно ли обработать строки одним запросом?'],
+ OL018:['Деление на ноль','Определите, каким должен быть результат при нулевом знаменателе.'],
+ OL021:['Склейка динамического SQL','Передавайте значения через параметры привязки и проверяйте имена объектов.'],
+ OL023:['Повтор сравнения','Возможно, здесь должно быть другое поле или значение.'],
+ OL024:['NULL в списке NOT IN','Для несовпавших значений результат неизвестен. Проверьте список и обработку пропусков.'],
+ OL026:['Изменение без фильтра','Внешний WHERE не найден. Проверьте, нужно ли изменять все строки.'],
+ OL032:['Фиксированный ответ при ошибке','Возврат константы скрывает исходную ошибку. Проверьте логику вызывающего кода.']
+};
+const controls={
+ OL001:"SELECT title FROM books WHERE (category='History' OR category='Science') AND available=1;",
+ OL005:'SELECT title FROM books WHERE author_id IS NULL;',
+ OL009:"SELECT * FROM books WHERE title = 'SQL';",
+ OL011:"SELECT title FROM books WHERE title LIKE 'Oracle%';",
+ OL012:'SELECT * FROM books b JOIN authors a ON a.id=b.author_id;',
+ OL013:'SELECT COUNT(*) FROM books;',
+ OL015:'BEGIN refresh_books(); EXCEPTION WHEN OTHERS THEN RAISE; END;',
+ OL016:'BEGIN FOR i IN 1..5 LOOP NULL; END LOOP; COMMIT; END;',
+ OL017:'INSERT INTO books(id) SELECT LEVEL FROM dual CONNECT BY LEVEL <= 5;',
+ OL018:'SELECT price / NULLIF(quantity,0) FROM books;',
+ OL021:"BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=:1' USING book_id; END;",
+ OL023:'SELECT * FROM books WHERE id=4;',
+ OL024:'SELECT title FROM books WHERE author_id NOT IN (2,5);',
+ OL026:'UPDATE books SET available=0 WHERE id=5;',
+ OL032:'BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RAISE; END;'
+};
 const el=id=>document.getElementById(id),sql=el('sql'),state=el('state'),results=el('results'),sample=el('sample');
-for(const [id,[title,detail]] of Object.entries(rules)){
- sample.add(new Option(id+' · '+title,id));
- const item=document.createElement('li');item.textContent=id+' · '+title+'. '+detail;el('rules').append(item);
+const ids=Object.keys(rules).sort();
+let ru=false,previous=null,ran=false;
+const tr=(a,b)=>ru?b:a;
+const info=id=>ru?ruRules[id]:rules[id];
+const words=new Set('SELECT DISTINCT FROM JOIN ON LEFT RIGHT FULL OUTER INNER CROSS AS WITH UNION ALL WHERE ORDER GROUP BY HAVING AND OR NOT NULL LIKE IN IS BETWEEN CASE WHEN THEN ELSE END BEGIN DECLARE RETURN LOOP FOR WHILE IF EXCEPTION OTHERS COMMIT ROLLBACK DELETE UPDATE INSERT INTO VALUES SET EXECUTE IMMEDIATE USING CREATE REPLACE FUNCTION PROCEDURE NUMBER VARCHAR2 MERGE FETCH FIRST ROWS ONLY CONNECT START LEVEL OVER PARTITION ASC DESC'.split(' '));
+function sync(){el('paint').scrollTop=sql.scrollTop;el('paint').scrollLeft=sql.scrollLeft}
+function highlight(){
+ const s=sql.value,p=el('paint');p.replaceChildren();sql.classList.remove('lit');
+ if(!s||s.length>50000)return;
+ let tokens;
+ try{tokens=tokenize(s,true)}catch{return}
+ const frag=document.createDocumentFragment();let pos=0;
+ for(const {v,at,end} of tokens){
+  const cls=v==='COMMENT_TEXT'?'comment':v==='STRING_LITERAL'?'str':words.has(v)?'kw':/^\d+$/.test(v)?'num':/^(UPPER|LOWER|COUNT|MAX|MIN|AVG|SUM|TRUNC|NULLIF|TO_CHAR|TRIM|SYSDATE)$/.test(v)?'fn':/^(=|<>|!=|\|\||:=)$/.test(v)?'op':'';
+  if(!cls)continue;
+  const span=document.createElement('span');span.className=cls;span.textContent=s.slice(at,end);
+  frag.append(s.slice(pos,at),span);pos=end;
+ }
+ frag.append(s.slice(pos)+'\n');p.append(frag);sql.classList.add('lit');sync();
+}
+function formatSQL(s){
+ if(s.length>50000)throw Error('Limit exceeded.');
+ const tokens=tokenize(s,true);
+ let out='',pos=0,depth=0,prev='',between=false;
+ for(const {at,end,v} of tokens){
+  const gap=s.slice(pos,at),raw=s.slice(at,end);
+  if(v===')')depth--;
+  if(depth<0)throw Error('Unexpected closing parenthesis.');
+  const major=['SELECT','FROM','WHERE','HAVING','UNION','SET','VALUES','LEFT','RIGHT','INNER','CROSS','FULL','JOIN','GROUP','ORDER','ON'].includes(v);
+  const continuation=(v==='AND'&&!between)||v==='OR';
+  const keepJoin=v==='JOIN'&&['LEFT','RIGHT','INNER','OUTER','CROSS','FULL'].includes(prev);
+  if(gap&&!gap.includes('\n')&&prev&&prev!=='COMMENT_TEXT'&&v!=='COMMENT_TEXT'&&((major&&!keepJoin)||continuation||prev===';')){
+   out+='\n'+'  '.repeat(Math.min(8,depth+(continuation?1:0)));
+  }else out+=gap;
+  out+=raw;pos=end;
+  if(v==='(')depth++;
+  if(v==='BETWEEN')between=true;
+  if(v==='AND'||v===';')between=false;
+  prev=v;
+ }
+ if(depth)throw Error('Unclosed parenthesis.');
+ return out+s.slice(pos);
+}
+function errorText(e){
+ if(!ru)return e.message;
+ if(e.message.startsWith('Limit'))return 'Лимит — 50 000 символов.';
+ return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
 }
 function reset(){
- results.replaceChildren();el('size').textContent=sql.value.length+' / 50000';
- state.textContent=sql.value.trim()?'Ready to analyze.':'Paste SQL or load an example.';
+ ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 50000';
+ el('undo').disabled=previous===null;
+ state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
+ highlight();
 }
 function analyze(){
- reset();const s=sql.value;if(!s.trim())return;
+ reset();const s=sql.value;if(!s.trim())return;ran=true;
  try{
   const notes=review(s);
-  state.textContent=notes.length?notes.length+' found · Select a note to jump to the SQL.' : 'No matches in 7 checks. SQL validity was not checked.';
-  if(notes.length>100)state.textContent+=' Showing the first 100.';
-  let line=1,start=0;
+  state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 15 checks. SQL validity was not checked.','Совпадений по 15 правилам нет. Синтаксис не проверялся.');
+  if(notes.length>100)state.textContent+=tr(' Showing the first 100.',' Показаны первые 100.');
   for(const {code,at,end} of notes.slice(0,100)){
-   let nl;while((nl=s.indexOf('\n',start))>=0&&nl<at){line++;start=nl+1}
+   const prefix=s.slice(0,at),line=prefix.split('\n').length,col=Array.from(prefix.slice(prefix.lastIndexOf('\n')+1)).length+1;
    const b=document.createElement('button'),title=document.createElement('strong');
-   title.textContent=code+' · '+rules[code][0]+' · L'+line+' C'+(Array.from(s.slice(start,at)).length+1);
-   b.append(title,rules[code][1]);results.append(b);
-   b.onclick=()=>{sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(lineFor(s,at)-4)*parseFloat(getComputedStyle(sql).lineHeight))};
+   title.textContent=code+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
+   b.append(title,info(code)[1]);results.append(b);
+   b.onclick=()=>{sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(line-4)*parseFloat(getComputedStyle(sql).lineHeight));sql.scrollLeft=Math.max(0,(col-15)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync()};
   }
- }catch(e){state.textContent=e.message}
+ }catch(e){state.textContent=errorText(e)}
 }
-function lineFor(s,at){return s.slice(0,at).split('\n').length}
+function loadExample(id,control=false){
+ if(!id){sample.focus();return}
+ if(sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+ sql.value=control?controls[id]:rules[id][2];sample.value=id;previous=null;analyze();sql.focus();sql.scrollIntoView({block:'center'});
+}
+function guide(){
+ const list=el('rules'),term=el('search').value.trim().toLowerCase();list.replaceChildren();
+ for(const id of ids){
+  const [title,detail]=info(id);
+  if(![id,...rules[id],...ruRules[id]].join(' ').toLowerCase().includes(term))continue;
+  const row=document.createElement('li'),head=document.createElement('strong'),pre=document.createElement('pre');
+  head.textContent=id+' · '+title;pre.textContent=rules[id][2];row.append(head,detail,pre);
+  for(const control of [false,true]){
+   const b=document.createElement('button');b.textContent=control?tr('Try comparison','Сравнить'):tr('Try example','Проверить пример');
+   b.onclick=()=>loadExample(id,control);row.append(b);
+  }
+  list.append(row);
+ }
+ el('matches').textContent=list.children.length+' / '+ids.length;
+}
+function language(){
+ document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
+ const copy={
+ lang:['Русский','English'],badge:['LOCAL REVIEW · 15 CHECKS','ЛОКАЛЬНО · 15 ПРОВЕРОК'],heading:['Check your Oracle SQL','Проверка Oracle SQL'],
+ privacy:['Runs in this tab without executing, uploading or saving SQL. Use synthetic examples for sensitive work.','Проверка в этой вкладке без выполнения, отправки или сохранения SQL. Для закрытых задач используйте учебные примеры.'],
+ load:['Load example','Загрузить пример'],run:['Analyze SQL','Проверить SQL'],format:['Format','Форматировать'],undo:['Undo format','Отменить форматирование'],clear:['Clear','Очистить'],
+ notes:['Review notes','Замечания'],shortcut:['Ctrl / ⌘ + Enter · Separate statements with semicolons.','Ctrl / ⌘ + Enter · Разделяйте запросы точкой с запятой.'],
+ summary:['Rule explorer · 15 examples','Справочник · 15 примеров'],
+ scope:['Simplified checks without schema or syntax validation. Nested queries and PL/SQL need manual review. Comparison examples illustrate another pattern and may change the result.','Упрощённые правила без схемы и проверки синтаксиса. Вложенные запросы и PL/SQL требуют ручной проверки. Примеры для сравнения могут менять результат.'],
+ desktop:['Get all 35 checks in OraLens Desktop','Все 35 проверок в OraLens Desktop']};
+ for(const [id,pair] of Object.entries(copy))el(id).textContent=tr(...pair);
+ const selected=sample.value;
+ sample.replaceChildren(new Option(tr('Choose example…','Выберите пример…'),''));
+ for(const id of ids)sample.add(new Option(id+' · '+info(id)[0],id));
+ sample.value=selected;sample.setAttribute('aria-label',tr('Example','Пример'));
+ sql.placeholder=tr('Paste SQL here','Вставьте SQL');el('search').placeholder=tr('Search by code or keyword','Поиск по коду или слову');el('search').setAttribute('aria-label',el('search').placeholder);
+ guide();if(ran)analyze();else reset();
+}
+el('lang').onclick=()=>{ru=!ru;language()};
+el('search').oninput=guide;
 el('run').onclick=analyze;
-sql.oninput=reset;
+sql.onscroll=sync;
+sql.oninput=()=>{previous=null;reset()};
 sql.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyze()}};
-el('clear').onclick=()=>{sql.value='';sample.value='';reset();sql.focus()};
-el('load').onclick=()=>{if(!sample.value){sample.focus();return}if(sql.value.trim()&&!confirm('Replace the current SQL with this example?'))return;sql.value=rules[sample.value][2];analyze()};
-reset();
+el('clear').onclick=()=>{sql.value='';sample.value='';previous=null;reset();sql.focus()};
+el('load').onclick=()=>loadExample(sample.value);
+el('format').onclick=()=>{
+ try{
+  const formatted=formatSQL(sql.value);
+  if(formatted===sql.value){el('status').textContent=tr('No layout changes.','Изменений нет.');return}
+  previous=sql.value;sql.value=formatted;analyze();
+  el('status').textContent=tr('Line breaks added. Check the result before use.','Добавлены переносы строк. Проверьте результат.');
+ }catch(e){el('status').textContent=errorText(e)}
+};
+el('undo').onclick=()=>{if(previous!==null){sql.value=previous;previous=null;analyze()}};
+language();
 </script></body></html>
