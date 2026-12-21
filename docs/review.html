@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-E5YxxINUlXKl5ZByGZi2DHEeJKnUOQZdbR/5y/+90rs='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OraLens · Local SQL review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f5;color:#132f43;font:16px/1.5 system-ui}main{max-width:1180px;margin:auto;padding:3vh 4vw}header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}a{color:#075b54;font-weight:700}header a{font-size:23px;text-decoration:none}header span{font-size:13px;font-weight:650;color:#08665c}h1{font-size:clamp(28px,4vw,46px);letter-spacing:-.04em;margin:28px 0 0}h2{font-size:19px;margin:0}p{margin:8px 0 18px}.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px;margin:18px 0}section,details{min-width:0;background:white;border-radius:16px;padding:20px;border:1px solid #d6e3e5}textarea{display:block;width:100%;height:345px;padding:18px;border:0;border-radius:10px;background:#10293c;color:#edfff9;font:15px/1.7 ui-monospace,monospace;resize:vertical;margin:14px 0;tab-size:2}textarea::selection{background:#ffdf91;color:#122a3a}button,select{max-width:100%;font:inherit;border:1px solid #adc7ca;border-radius:9px;padding:9px 14px;cursor:pointer;background:white;color:#163d50}button:hover{background:#e5f6f1}#run{background:#00695d;color:white;font-weight:700}#run:hover{background:#005347}small{color:#436275}#results{overflow:auto;max-height:405px}#results button{display:block;text-align:left;width:100%;margin-bottom:10px;font-size:15px}strong{display:block;color:#026456;margin-bottom:5px}summary{cursor:pointer;font-weight:bold}li{margin:7px 0}:focus-visible{outline:3px solid #cc7600;outline-offset:3px}@media(max-width:790px){.grid{grid-template-columns:1fr}textarea{height:250px;font-size:16px}section{padding:14px}}
+</style></head>
+<body><main><header><a href="./">OraLens</a><span>LOCAL REVIEW · 7 CHECKS</span></header>
+<h1>Check your Oracle SQL</h1>
+<p>Analysis runs in this tab. The page never executes, uploads or saves your SQL. Use synthetic examples for sensitive work.</p>
+<div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select aria-label="Example" id="sample"><option value="">Choose example…</option></select><button id="load">Load example</button></div>
+<textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" placeholder="Paste SQL here"></textarea>
+<div class="row"><button id="run">Analyze SQL</button><button id="clear">Clear</button><small id="size"></small></div>
+<small>Ctrl / ⌘ + Enter to analyze · Separate statements with semicolons.</small></section>
+<section><h2>Review notes</h2><p id="state" role="status"></p><div id="results"></div></section></div>
+<details><summary>What does this version check?</summary><p>These are seven simplified pattern checks. No schema lookup, syntax validation or dynamic SQL expansion. Nested queries and PL/SQL may need manual review. A clean result does not establish correctness.</p><ul id="rules"></ul><a href="./#start">Get all 35 checks in OraLens Desktop</a></details>
+<noscript>This local reviewer needs JavaScript.</noscript></main>
+<script>
+'use strict';
+const rules={
+ OL001:['Mixed AND and OR','AND binds first. Add parentheses to show which branches share the filter.',"SELECT title FROM books\nWHERE category = 'History'\n   OR category = 'Science'\n  AND available = 1;"],
+ OL005:['Comparison with NULL','Use IS NULL or IS NOT NULL for a missing-value test.',"SELECT title FROM books WHERE author_id = NULL;"],
+ OL011:['Leading LIKE wildcard','A leading wildcard can limit index range scans. Check the plan and the required match.',"SELECT title FROM books WHERE title LIKE '%Oracle%';"],
+ OL015:['Silent exception','WHEN OTHERS discards the error. Check whether to record or propagate it.',"BEGIN\n  refresh_books();\nEXCEPTION\n  WHEN OTHERS THEN NULL;\nEND;"],
+ OL018:['Literal zero divisor','Define the expected result for a zero denominator.',"SELECT price / 0 FROM books;"],
+ OL024:['NULL in NOT IN','NULL makes unmatched comparisons unknown. Check the list and the intended result for missing IDs.',"SELECT title FROM books WHERE author_id NOT IN (2, 5, NULL);"],
+ OL026:['Unfiltered change','No outer WHERE found. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
+};
+function tokenize(s){
+ const out=[];
+ let i=0;
+ while(i<s.length){
+  const at=i,c=s[i],pair=s.slice(i,i+2);
+  if(/\s/.test(c)){i++;continue}
+  if(pair==='--'){i=s.indexOf('\n',i);if(i<0)break;continue}
+  if(pair==='/*'){i=s.indexOf('*/',i+2);if(i<0)throw Error('Unclosed block comment.');i+=2;continue}
+  let v=c,first='';
+  const q=/^n?q'/i.exec(s.slice(i,i+3));
+  if(q){
+   const open=s[i+q[0].length],close=({'[':']','{':'}','(':')','<':'>'})[open]||open;
+   i+=q[0].length+1;first=s[i];i=s.indexOf(close+"'",i);
+   if(i<0)throw Error('Unclosed alternative string.');i+=2;v='STRING_LITERAL';
+  }else if(c==="'"||c==='"'||/^n'/i.test(pair)){
+   if(/^n'/i.test(pair))i++;
+   const quote=s[i++];first=s[i];
+   while(true){
+    const j=s.indexOf(quote,i);if(j<0)throw Error('Unclosed quoted text.');
+    i=j+1;if(s[i]!==quote)break;i++;
+   }
+   v=quote==='"'?'QUOTED_ID':'STRING_LITERAL';
+  }else if(/[\w$#\u0080-\uffff]/.test(c)){
+   while(i<s.length&&/[\w$#\u0080-\uffff]/.test(s[i]))i++;
+   v=s.slice(at,i).toUpperCase();
+  }else if(['!=','<>','<=','>=',':=','=>','||','^='].includes(pair)){v=pair;i+=2}
+  else i++;
+  out.push({v,at,end:i,first});
+ }
+ return out;
+}
+function review(s){
+ if(s.length>50000)throw Error('Limit exceeded. Review up to 50,000 characters at a time.');
+ const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
+ function note(code,i){findings.push({code,at:t[i].at,end:t[i].end})}
+ for(let i=0;i<t.length;i++){
+  const w=word(i),next=word(i+1),prev=word(i-1),frame=stack[stack.length-1];
+  if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
+  if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
+  if(w===';'){if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
+  if(['SELECT','WHERE','ON','HAVING','GROUP','ORDER','UNION','MINUS','INTERSECT','JOIN','RETURNING'].includes(w)){
+   frame.filter=['WHERE','ON','HAVING'].includes(w);frame.between=false;frame.logic=null;frame.reported=false;
+  }
+  if(frame.filter){
+   if(w==='BETWEEN')frame.between=true;
+   if(w==='AND'&&frame.between)frame.between=false;
+   else if(w==='AND'||w==='OR'){
+    if(frame.logic&&frame.logic!==w&&!frame.reported){note('OL001',i);frame.reported=true}
+    frame.logic=w;
+   }
+  }
+  if(['=','!=','<>','^='].includes(w)&&(next==='NULL'||prev==='NULL'))note('OL005',i);
+  if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i+1);
+  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
+  if(w==='/'&&next==='0'&&word(i+2)!=='.'&&prev&&prev!==';')note('OL018',i+1);
+  if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
+  if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE')){
+   let depth=0,filtered=false;
+   for(let j=i+1;j<t.length&&word(j)!==';';j++){
+    if(word(j)==='(')depth++;
+    if(word(j)===')')depth--;
+    if(!depth&&word(j)==='WHERE'){filtered=true;break}
+   }
+   if(!filtered)note('OL026',i);
+  }
+ }
+ if(stack.length!==1)throw Error('Unclosed parenthesis.');
+ return findings;
+}
+const el=id=>document.getElementById(id),sql=el('sql'),state=el('state'),results=el('results'),sample=el('sample');
+for(const [id,[title,detail]] of Object.entries(rules)){
+ sample.add(new Option(id+' · '+title,id));
+ const item=document.createElement('li');item.textContent=id+' · '+title+'. '+detail;el('rules').append(item);
+}
+function reset(){
+ results.replaceChildren();el('size').textContent=sql.value.length+' / 50000';
+ state.textContent=sql.value.trim()?'Ready to analyze.':'Paste SQL or load an example.';
+}
+function analyze(){
+ reset();const s=sql.value;if(!s.trim())return;
+ try{
+  const notes=review(s);
+  state.textContent=notes.length?notes.length+' found · Select a note to jump to the SQL.' : 'No matches in 7 checks. SQL validity was not checked.';
+  if(notes.length>100)state.textContent+=' Showing the first 100.';
+  let line=1,start=0;
+  for(const {code,at,end} of notes.slice(0,100)){
+   let nl;while((nl=s.indexOf('\n',start))>=0&&nl<at){line++;start=nl+1}
+   const b=document.createElement('button'),title=document.createElement('strong');
+   title.textContent=code+' · '+rules[code][0]+' · L'+line+' C'+(Array.from(s.slice(start,at)).length+1);
+   b.append(title,rules[code][1]);results.append(b);
+   b.onclick=()=>{sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(lineFor(s,at)-4)*parseFloat(getComputedStyle(sql).lineHeight))};
+  }
+ }catch(e){state.textContent=e.message}
+}
+function lineFor(s,at){return s.slice(0,at).split('\n').length}
+el('run').onclick=analyze;
+sql.oninput=reset;
+sql.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyze()}};
+el('clear').onclick=()=>{sql.value='';sample.value='';reset();sql.focus()};
+el('load').onclick=()=>{if(!sample.value){sample.focus();return}if(sql.value.trim()&&!confirm('Replace the current SQL with this example?'))return;sql.value=rules[sample.value][2];analyze()};
+reset();
+</script></body></html>
