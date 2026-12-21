@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zfXHFHsYE5D9fT0NnZcXyqVJHwtNF2Hu1dPjMoYx1WE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Bkohfv8dCFiYAJvWqGScjQM8I+c6SFeI6MQstKuqP78='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -21,15 +21,18 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 @media(max-width:790px){#paint,#sql{font-size:16px}}
 @media(forced-colors:active){#paint{display:none}#sql.lit{color:CanvasText}}
 #rules pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#102839;color:#e3f6ff;border-radius:8px}#rules b{display:block;margin-top:12px}a{overflow-wrap:anywhere}
+[hidden]{display:none!important}.bars label{display:block;font-size:.9rem;font-weight:600;margin:8px 0}.bars progress{display:block;width:100%;height:13px;accent-color:#087561}.bars .warning{accent-color:#b95113}#fileList{max-height:230px;overflow:auto}#fileList button{display:block;max-width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0}#batchState:empty{margin:0}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
 <h1 id="heading"></h1><p id="privacy"></p>
+<section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
+<p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
 <div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select id="sample"></select><button id="load"></button></div>
 <div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
 <div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
-<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="results"></div></section></div>
+<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="stats" class="bars"></div><div id="results"></div></section></div>
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
@@ -137,7 +140,7 @@ function extra(t,note){
 }
 
 function review(s){
- if(s.length>50000)throw Error('Limit exceeded. Review up to 50,000 characters at a time.');
+ if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
  let loops=0,dynamic=false,aggregate=-1;
  const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
  function note(code,i){findings.push({code,at:t[i].at,end:t[i].end})}
@@ -256,7 +259,8 @@ const words=new Set('SELECT DISTINCT FROM JOIN ON LEFT RIGHT FULL OUTER INNER CR
 function sync(){el('paint').scrollTop=sql.scrollTop;el('paint').scrollLeft=sql.scrollLeft}
 function highlight(){
  const s=sql.value,p=el('paint');p.replaceChildren();sql.classList.remove('lit');
- if(!s||s.length>50000)return;
+ if(s.length>50000){el('size').textContent+=tr(' · Plain text for large input',' · Большой текст без подсветки');return}
+ if(!s)return;
  let tokens;
  try{tokens=tokenize(s,true)}catch{return}
  const frag=document.createDocumentFragment();let pos=0;
@@ -269,7 +273,7 @@ function highlight(){
  frag.append(s.slice(pos)+'\n');p.append(frag);sql.classList.add('lit');sync();
 }
 function formatSQL(s){
- if(s.length>50000)throw Error('Limit exceeded.');
+ if(s.length>500000)throw Error('Limit exceeded.');
  const tokens=tokenize(s,true);
  let out='',pos=0,depth=0,prev='',between=false;
  for(const {at,end,v} of tokens){
@@ -293,9 +297,80 @@ function formatSQL(s){
 }
 function errorText(e){
  if(!ru)return e.message;
- if(e.message.startsWith('Limit'))return 'Лимит — 50 000 символов.';
+ if(e.message.startsWith('Limit'))return 'Лимит — 500 000 символов.';
  return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
 }
+const severity=code=>['OL004','OL005','OL015','OL018','OL022','OL024','OL026'].includes(code)?'warning':'review';
+const level=k=>k==='warning'?tr('Warning','Предупреждение'):tr('Review','Проверить');
+function stats(container,counts){
+ container.replaceChildren();
+ const total=counts.warning+counts.review;
+ for(const k of ['warning','review']){
+  const label=document.createElement('label'),bar=document.createElement('progress');
+  label.textContent=level(k)+' · '+counts[k];bar.max=total||1;bar.value=counts[k];bar.className=k;
+  label.append(bar);container.append(label);
+ }
+}
+function tally(notes){
+ const counts={warning:0,review:0};
+ for(const n of notes)counts[severity(n.code)]++;
+ return counts;
+}
+let batch=[],generation=0,busy=false;
+function renderBatch(){
+ const list=el('fileList'),sum={warning:0,review:0};list.replaceChildren();
+ let ok=0;
+ for(const item of batch){
+  const b=document.createElement('button');
+  b.textContent=item.name+' · ';
+  if(item.error){
+   b.textContent+=item.error==='extension'?tr('Use .sql or .pls','Нужен .sql или .pls'):item.error==='empty'?tr('Empty','Пустой файл'):item.error==='read'?tr('Cannot read text','Не удалось прочитать текст'):errorText(item.error);
+  }else{
+   ok++;
+   for(const k of ['warning','review'])sum[k]+=item.counts[k];
+   b.textContent+=level('warning')+' '+item.counts.warning+' · '+level('review')+' '+item.counts.review;
+  }
+  b.disabled=!item.source;
+  b.onclick=()=>{
+   if(sql.value.trim()&&sql.value!==item.source&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+   sql.value=item.source;previous=null;sample.value='';analyze();sql.focus();
+  };
+  list.append(b);
+ }
+ el('dropBatch').hidden=!busy&&!batch.length;
+ el('batchState').textContent=busy?tr('Reading files…','Чтение файлов…'):batch.length?tr('Reviewed ','Проверено ')+ok+' / '+batch.length+tr(' · Select a file to open it.',' · Нажмите на файл, чтобы открыть.'):'';
+ if(ok)stats(el('batchStats'),sum);else el('batchStats').replaceChildren();
+}
+el('dropBatch').onclick=()=>{generation++;busy=false;batch=[];renderBatch()};
+el('pick').onclick=()=>el('files').click();
+el('files').onchange=async e=>{
+ const files=Array.from(e.target.files);e.target.value='';
+ if(!files.length)return;
+ const token=++generation;batch=[];busy=true;renderBatch();
+ for(const file of files){
+  const item={name:file.name};
+  try{
+   if(!/\.(sql|pls)$/i.test(file.name))throw 'extension';
+   if(file.size>2000003)throw Error('Limit exceeded.');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   if(token!==generation)return;
+   let source;
+   try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+   catch{source=new TextDecoder('windows-1251').decode(bytes)}
+   if(source.includes('\0'))throw 'read';
+   if(source.length>500000)throw Error('Limit exceeded.');
+   if(!source.trim())throw 'empty';
+   item.source=source.replace(/\r\n?/g,'\n');
+   item.counts=tally(review(item.source));
+  }catch(err){item.error=typeof err==='string'||item.source||err.message.startsWith('Limit')?err:'read'}
+  if(token!==generation)return;
+  batch.push(item);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if(token!==generation)return;
+ }
+ busy=false;renderBatch();
+};
+
 let report=null;
 el('export').onclick=()=>{
  if(!report)return;
@@ -304,7 +379,7 @@ el('export').onclick=()=>{
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
 function reset(){
- report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 50000';
+ el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
  highlight();
@@ -315,17 +390,17 @@ function analyze(){
   const notes=review(s),lines=[0],columns=new Uint32Array(s.length+1);
   for(let j=0;j<s.length;j++){if(s[j]==='\n')lines.push(j+1);else columns[j+1]=columns[j]+(s.codePointAt(j)>65535?0:1)}
   let row=0;
-  report={checks:25,findings:notes.map(({code,at})=>{
+  report={checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
    while(lines[row+1]<=at)row++;
-   return {code,line:row+1,column:columns[at]+1,message:info(code)[1]};
+   return {code,severity:severity(code),line:row+1,column:columns[at]+1,message:info(code)[1]};
   })};
-  el('export').disabled=false;
+  stats(el('stats'),report.summary);el('export').disabled=false;
   state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
   if(notes.length>100)state.textContent+=tr(' Showing the first 100.',' Показаны первые 100.');
-  for(const {code,at,end} of notes.slice(0,100)){
-   const prefix=s.slice(0,at),line=prefix.split('\n').length,col=Array.from(prefix.slice(prefix.lastIndexOf('\n')+1)).length+1;
+  for(const [i,{code,at,end}] of notes.slice(0,100).entries()){
+   const {line,column:col}=report.findings[i];
    const b=document.createElement('button'),title=document.createElement('strong');
-   title.textContent=code+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
+   title.textContent=code+' · '+level(severity(code))+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
    b.append(title,info(code)[1]);results.append(b);
    b.onclick=()=>{sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(line-4)*parseFloat(getComputedStyle(sql).lineHeight));sql.scrollLeft=Math.max(0,(col-15)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync()};
   }
@@ -366,6 +441,8 @@ function guide(){
 function language(){
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  const copy={
+ pick:['Review files','Проверить файлы'],dropBatch:['Remove list','Убрать список'],
+ limits:['.sql / .pls · UTF-8 or Windows-1251 · 500,000 characters per file · JSON covers the editor only','.sql / .pls · UTF-8 или Windows-1251 · 500 000 символов на файл · JSON только для редактора'],
  export:['Export JSON without SQL','Скачать JSON без SQL'],library:['Read the rule guides →','Справочник на английском →'],
  upsell:['Need schema checks? Desktop can flag missing columns and nullable NOT IN sources. Import metadata locally or try the sample schema.','Нужна проверка схемы? Desktop находит неизвестные столбцы и проверяет допустимость NULL в источниках NOT IN. Загрузите метаданные локально или попробуйте учебную схему.'],
  lang:['Русский','English'],badge:['LOCAL REVIEW · 25 CHECKS','ЛОКАЛЬНО · 25 ПРОВЕРОК'],heading:['Check your Oracle SQL','Проверка Oracle SQL'],
@@ -381,7 +458,7 @@ function language(){
  for(const id of ids)sample.add(new Option(id+' · '+info(id)[0],id));
  sample.value=selected;sample.setAttribute('aria-label',tr('Example','Пример'));
  sql.placeholder=tr('Paste SQL here','Вставьте SQL');el('search').placeholder=tr('Search by code or keyword','Поиск по коду или слову');el('search').setAttribute('aria-label',el('search').placeholder);
- guide();if(ran)analyze();else reset();
+ renderBatch();guide();if(ran)analyze();else reset();
 }
 el('lang').onclick=()=>{ru=!ru;language()};
 el('search').oninput=guide;

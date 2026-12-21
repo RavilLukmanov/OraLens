@@ -42,11 +42,33 @@ with sync_playwright() as pw:
     assert notes.count()==0
     page.click("#run")
     assert 'Unclosed' in page.inner_text("#state")
-    sql.fill('x'*50001)
+    sql.fill("select 1 from dual where id=null".rjust(500000))
+    page.click("#run")
+    assert notes.count() == 1 and "Warning" in notes.first.inner_text()
+    sql.fill('x'*500001)
     page.click("#run")
     assert 'Limit exceeded' in page.inner_text("#state")
     page.click('#clear')
     assert not sql.input_value()
+    def sample(name, data):
+        return dict(name=name, mimeType="text/plain", buffer=data)
+    page.set_input_files("#files", [
+        sample("a.sql", b"select id from t where id=null"),
+        sample("b.PLS", b"begin commit; end;"),
+        sample("c.sql", b"select )"),
+        sample("d.sql", b"x"*500001),
+        sample("e.sql", "select title from books where title like '%книга'".encode("cp1251")),
+    ])
+    page.wait_for_selector("#fileList button")
+    assert "3 / 5" in page.inner_text("#batchState")
+    assert page.locator("#batchStats progress").evaluate_all("bars=>bars.map(b=>b.value)") == [1,1]
+    assert page.locator("#fileList button").nth(3).is_disabled()
+    assert not sql.input_value()
+    page.locator("#fileList button").last.click()
+    assert "книга" in sql.input_value() and "OL011" in notes.first.inner_text()
+    page.click("#dropBatch")
+    assert page.locator("#fileList button").count() == 0
+    page.click("#clear")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4
@@ -55,6 +77,7 @@ with sync_playwright() as pw:
     with page.expect_download() as downloaded:
         page.click("#export")
     report = json.loads(downloaded.value.path().read_text())
+    assert report["summary"] == {"warning": 1, "review": 0} and report["findings"][0]["severity"] == "warning"
     assert report["checks"] == 25 and report["findings"][0]["code"] == "OL005"
     assert "/* keep */" not in json.dumps(report) and "from where" not in json.dumps(report)
     page.click("#undo")
