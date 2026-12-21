@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0i4U1UpGRvN1ES+IXR5N7y0y0bOTr+RLIsqrZ6v2/g0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-V/NEpdT2OtTgC7VjiseDrkYG0wsdW8vNHeB56EzH+Sc='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -32,7 +32,7 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 <div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
 <div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
-<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="stats" class="bars"></div><div id="results"></div></section></div>
+<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><div id="stats" class="bars"></div><div id="results"></div></section></div>
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
@@ -250,6 +250,30 @@ const controls={
  OL026:'UPDATE books SET available=0 WHERE id=5;',
  OL032:'BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RAISE; END;'
 };
+function profile(s,notes){
+ const tokens=tokenize(s),stack=[false],p={selects:0,joins:0,depth:0,branches:0},tips=new Map();
+ let active=0;
+ function add(k,en,ru){tips.set(k,{key:k,en,ru})}
+ for(let i=0;i<tokens.length;i++){
+  const w=tokens[i].v,next=tokens[i+1]?.v;
+  if(w==='(')stack.push(false);
+  if(w===')'&&stack.pop())active--;
+  if(w==='SELECT'){
+   p.selects++;
+   if(!stack[stack.length-1]){stack[stack.length-1]=true;active++}
+   p.depth=Math.max(p.depth,active-1);
+   if(next==='*')add('STAR','Check projected columns and bytes returned. Select only required columns if the output contract allows it.','Проверьте объём результата. Если формат позволяет, перечислите только нужные столбцы.');
+  }
+  if(w===';'){stack[0]=false;active=0}
+  if(w==='JOIN')p.joins++;
+  if(['UNION','MINUS','INTERSECT'].includes(w))p.branches++;
+  if(w==='UNION'&&next!=='ALL')add('UNION','Check duplicate elimination in the plan. Use UNION ALL only if duplicates are acceptable or impossible.','Проверьте удаление дублей в плане. UNION ALL подходит, если повторы допустимы или исключены.');
+  if(w==='ORDER'&&next==='BY'&&active>1)add('SORT','Check nested sorts and temporary space. Preserve ordering used for row limits or analytics.','Проверьте вложенные сортировки и TEMP. Сохраните порядок для ограничения строк и аналитики.');
+ }
+ for(const {code} of notes)if(['OL009','OL011','OL012','OL013','OL017','OL025','OL035'].includes(code))add(code,rules[code][1],ruRules[code][1]);
+ return {...p,tips:[...tips.values()]};
+}
+
 function extractSQL(text){
  const lines=text.split('\n'),out=lines.map(()=>''),starts=/^\s*(select|with|update|delete\s+from|insert\s+into|merge\s+into|create\s+(or\s+replace\s+)?(function|procedure|package)|begin|declare)\b/i;
  let count=0,start=-1,fence=false;
@@ -262,16 +286,18 @@ function extractSQL(text){
   start=-1;
  }
  for(let i=0;i<lines.length;i++){
-  const line=lines[i];
+  const line=lines[i]=lines[i].replace(/^\s*(?:(?:SQL|PLSQL|Запрос)\s*[:>]|\d+[.)]|[-*>])\s*(?=(?:select|with|update|delete|insert|merge|create|declare|begin)\b)/i,m=>' '.repeat(m.length));
   if(/^\s*`{3}/.test(line)){take(i);fence=!fence;if(fence)start=i+1;continue}
   if(fence)continue;
+  if(start>=0&&/^\s*(?:\/\s*$|[А-Яа-яЁё]{2,}\s)/.test(line))take(i);
+  if(start>=0&&i>start&&!lines[i-1].trim()&&starts.test(line)&&!/^\s*(with|create|declare|begin)\b/i.test(lines[start]))take(i);
   if(start<0&&starts.test(line))start=i;
-  if(start>=0&&(/;\s*(--.*)?$/.test(line)||!line.trim()))take(i+1);
+  if(start>=0&&(/;\s*(--.*)?$/.test(line)||(!line.trim()&&i+1<lines.length&&/^\s*(?:#|[-*] |\d+[.)] )/.test(lines[i+1]))))take(i+1);
  }
  take(lines.length);
  return {source:out.join('\n'),count};
 }
-function workbook(rows){
+function workbook(rows,summary=[],advice=[]){
  const enc=new TextEncoder(),parts=[],dir=[];
  let offset=0;
  function ints(...fields){
@@ -290,12 +316,17 @@ function workbook(rows){
  const ns='http://schemas.openxmlformats.org/',sheet=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
  const link=(type,target)=>'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="r1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>';
  const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.';
- add('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="'+mime+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+mime+'worksheet+xml"/></Types>');
+ const names=['Review','Summary','Advice'],widths=[[12,16,12,16,10,78],[12,18,14,12,12,12,12,12],[12,16,90]];
+ add('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="'+mime+'sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="'+mime+'styles+xml"/>'+names.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="'+mime+'worksheet+xml"/>').join('')+'</Types>');
  add('_rels/.rels',link('officeDocument','xl/workbook.xml'));
- add('xl/_rels/workbook.xml.rels',link('worksheet','worksheets/sheet1.xml'));
- add('xl/workbook.xml','<workbook xmlns="'+sheet+'" xmlns:r="'+rel+'"><sheets><sheet name="Review" sheetId="1" r:id="r1"/></sheets></workbook>');
- const data=rows.map(row=>'<row>'+row.map(x=>typeof x==='number'?'<c><v>'+x+'</v></c>':'<c t="inlineStr"><is><t>'+String(x).replaceAll('&','&amp;').replaceAll('<','&lt;')+'</t></is></c>').join('')+'</row>').join('');
- add('xl/worksheets/sheet1.xml','<worksheet xmlns="'+sheet+'"><cols><col min="1" max="5" width="17" customWidth="1"/><col min="6" max="6" width="90" customWidth="1"/></cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:F'+rows.length+'"/></worksheet>');
+ add('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+ns+'package/2006/relationships">'+[1,2,3,4].map(i=>'<Relationship Id="r'+i+'" Type="'+rel+'/'+(i===4?'styles':'worksheet')+'" Target="'+(i===4?'styles.xml':'worksheets/sheet'+i+'.xml')+'"/>').join('')+'</Relationships>');
+ add('xl/workbook.xml','<workbook xmlns="'+sheet+'" xmlns:r="'+rel+'"><sheets>'+names.map((n,i)=>'<sheet name="'+n+'" sheetId="'+(i+1)+'" r:id="r'+(i+1)+'"/>').join('')+'</sheets></workbook>');
+ add('xl/styles.xml','<styleSheet xmlns="'+sheet+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF105850"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+ [rows,summary,advice].forEach((table,i)=>{
+  const data=table.map((row,k)=>'<row>'+row.map(x=>typeof x==='number'?'<c><v>'+x+'</v></c>':'<c s="'+(k?0:1)+'" t="inlineStr"><is><t>'+String(x).replaceAll('&','&amp;').replaceAll('<','&lt;')+'</t></is></c>').join('')+'</row>').join('');
+  const cols=widths[i].map((w,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+w+'" customWidth="1"/>').join('');
+  add('xl/worksheets/sheet'+(i+1)+'.xml','<worksheet xmlns="'+sheet+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:'+['F','H','C'][i]+Math.max(1,table.length)+'"/></worksheet>');
+ });
  return new Blob([...parts,...dir,Uint8Array.from([...u(0x06054b50),...ints(0,0,dir.length,dir.length),...u(dir.reduce((n,x)=>n+x.length,0)),...u(offset),0,0])],{type:mime+'sheet'});
 }
 
@@ -391,14 +422,19 @@ function move(step){
 el('forward').onclick=()=>move(1);el('back').onclick=()=>move(-1);
 el('filter').onchange=()=>{rebuild();if(ran)analyze()};
 el('excel').onclick=()=>{
- const rows=[['File #','Status','Rule','Priority','Line','Finding']];
+ const rows=[['File #','Status','Rule','Priority','Line','Finding']],summary=[['File #','Status','Warnings','Review','SELECT','JOIN','Depth','Set ops']],advice=[['File #','Check','Recommendation']];
+ let total=0,warnings=0,reviews=0;
  batch.forEach((item,i)=>{
   const status=item.error?'Skipped':item.partial?'Extracted':'Reviewed';
+  const p=item.profile,c=item.counts;
+  if(p){total++;warnings+=c.warning;reviews+=c.review;for(const t of p.tips)advice.push([i+1,t.key,tr(t.en,t.ru)])}
+  summary.push([i+1,status,c?.warning??'',c?.review??'',p?.selects??'',p?.joins??'',p?.depth??'',p?.branches??'']);
   if(!item.notes?.length)rows.push([i+1,status,'','','',item.error?'Check input':'No matches']);
   else for(const n of item.notes)rows.push([i+1,status,n.code,severity(n.code),n.line,info(n.code)[1]]);
  });
- if(rows.length>1048576){alert(tr('Select fewer files.','Выберите меньше файлов.'));return}
- const a=document.createElement('a');a.href=URL.createObjectURL(workbook(rows));a.download='OraLens.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+ summary.push(['Total',total+' / '+batch.length,warnings,reviews,'','','','']);
+ if(Math.max(rows.length,summary.length,advice.length)>1048576){alert(tr('Select fewer files.','Выберите меньше файлов.'));return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(workbook(rows,summary,advice));a.download='OraLens.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
 
 function renderBatch(){
@@ -451,7 +487,7 @@ el('files').onchange=async e=>{
     item.partial=true;item.source=extracted.source;
     if(!extracted.count){item.source='';throw 'none'}
    }
-   item.notes=review(item.source);
+   item.notes=review(item.source);item.profile=profile(item.source,item.notes);
    let pos=0,line=1,col=1;
    for(const n of item.notes){
     while(pos<n.at){if(item.source[pos++]==='\n'){line++;col=1}else col++}
@@ -475,7 +511,7 @@ el('export').onclick=()=>{
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
 function reset(){
- el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
+ el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
  highlight();
@@ -486,7 +522,14 @@ function analyze(){
   const notes=review(s),lines=[0],columns=new Uint32Array(s.length+1);
   for(let j=0;j<s.length;j++){if(s[j]==='\n')lines.push(j+1);else columns[j+1]=columns[j]+(s.codePointAt(j)>65535?0:1)}
   let row=0;
-  report={checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
+  const p=profile(s,notes),panel=el('profile');
+  panel.textContent='SELECT · '+p.selects+' / JOIN · '+p.joins+tr(' / Nested levels · ',' / Вложенность · ')+p.depth+tr(' / Set operators · ',' / Операторы множеств · ')+p.branches;
+  const details=document.createElement('details'),head=document.createElement('summary');
+  head.textContent=tr('Performance checks · ','Проверки производительности · ')+p.tips.length;
+  details.append(head,tr('Static hints only. Compare actual rows and buffer reads in Oracle before changing SQL.','Статические подсказки. Перед изменениями сравните фактические строки и чтения буферов в Oracle.'));
+  for(const tip of p.tips){const line=document.createElement('p');line.textContent=tip.key+' · '+tr(tip.en,tip.ru);details.append(line)}
+  panel.append(details);
+  report={profile:p,checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
    while(lines[row+1]<=at)row++;
    return {code,severity:severity(code),line:row+1,column:columns[at]+1,message:info(code)[1]};
   })};

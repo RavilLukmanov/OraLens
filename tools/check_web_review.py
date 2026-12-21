@@ -91,12 +91,20 @@ with sync_playwright() as pw:
         page.click("#excel")
     with zipfile.ZipFile(book.value.path()) as z:
         sheet = z.read("xl/worksheets/sheet1.xml")
-        ET.fromstring(sheet)
+        for path in z.namelist():
+            ET.fromstring(z.read(path))
+        assert b"Warnings" in z.read("xl/worksheets/sheet2.xml")
+        assert b"OL011" in z.read("xl/worksheets/sheet3.xml")
+        assert b"private.txt" not in b"".join(z.read(path) for path in z.namelist())
         assert b"secret" not in sheet and b"private.txt" not in sheet
         assert b"OL005" in sheet and b"OL011" in sheet
     page.select_option("#filter", "")
     page.click("#dropBatch")
     page.click("#clear")
+    sql.fill("select * from (select 'JOIN UNION' from dual /* SELECT */) union select * from dual")
+    page.click("#run")
+    assert "SELECT · 3 / JOIN · 0 / Nested levels · 1 / Set operators · 1" in page.inner_text("#profile")
+    assert "Performance checks · 2" in page.inner_text("#profile")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4
