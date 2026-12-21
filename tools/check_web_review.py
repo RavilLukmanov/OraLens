@@ -69,6 +69,34 @@ with sync_playwright() as pw:
     page.click("#dropBatch")
     assert page.locator("#fileList button").count() == 0
     page.click("#clear")
+    import zipfile
+    import xml.etree.ElementTree as ET
+    page.set_input_files("#files", [
+        sample("private.txt", b"Notes 1)\nselect secret from t where id=null;\nEnd)"),
+        sample("b.pkb", b"select id from t where title like '%a';"),
+        sample("c.pks", b"begin null; end;"),
+        sample("d.plsql", b"begin null; end;"),
+    ])
+    page.wait_for_selector("#fileList button")
+    assert "4 / 4" in page.inner_text("#batchState")
+    page.click("#forward")
+    assert "secret" in sql.input_value()
+    page.click("#forward")
+    assert "like" in sql.input_value()
+    page.select_option("#filter", "warning")
+    assert notes.count() == 0
+    page.click("#back")
+    assert notes.count() == 1
+    with page.expect_download() as book:
+        page.click("#excel")
+    with zipfile.ZipFile(book.value.path()) as z:
+        sheet = z.read("xl/worksheets/sheet1.xml")
+        ET.fromstring(sheet)
+        assert b"secret" not in sheet and b"private.txt" not in sheet
+        assert b"OL005" in sheet and b"OL011" in sheet
+    page.select_option("#filter", "")
+    page.click("#dropBatch")
+    page.click("#clear")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4

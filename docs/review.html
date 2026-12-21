@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Bkohfv8dCFiYAJvWqGScjQM8I+c6SFeI6MQstKuqP78='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0i4U1UpGRvN1ES+IXR5N7y0y0bOTr+RLIsqrZ6v2/g0='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -26,8 +26,8 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
 <h1 id="heading"></h1><p id="privacy"></p>
-<section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
-<p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
+<section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls,.txt,.pkb,.pks,.plsql"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
+<div class="row"><select id="filter" aria-label="Severity"><option id="all" value=""></option><option id="warn" value="warning"></option><option id="rev" value="review"></option></select><button id="back"></button><button id="forward"></button><button id="excel"></button></div><div id="cursor" style="overflow-wrap:anywhere" role="status"></div><small id="hint"></small><p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
 <div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select id="sample"></select><button id="load"></button></div>
 <div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
@@ -250,6 +250,55 @@ const controls={
  OL026:'UPDATE books SET available=0 WHERE id=5;',
  OL032:'BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RAISE; END;'
 };
+function extractSQL(text){
+ const lines=text.split('\n'),out=lines.map(()=>''),starts=/^\s*(select|with|update|delete\s+from|insert\s+into|merge\s+into|create\s+(or\s+replace\s+)?(function|procedure|package)|begin|declare)\b/i;
+ let count=0,start=-1,fence=false;
+ function take(end){
+  if(start<0)return;
+  const block=lines.slice(start,end).join('\n');
+  if(block.trim()&&(!/^\s*(select|with)\b/i.test(block)||/\bfrom\b/i.test(block))){
+   try{review(block);for(let i=start;i<end;i++)out[i]=lines[i];count++}catch{}
+  }
+  start=-1;
+ }
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i];
+  if(/^\s*`{3}/.test(line)){take(i);fence=!fence;if(fence)start=i+1;continue}
+  if(fence)continue;
+  if(start<0&&starts.test(line))start=i;
+  if(start>=0&&(/;\s*(--.*)?$/.test(line)||!line.trim()))take(i+1);
+ }
+ take(lines.length);
+ return {source:out.join('\n'),count};
+}
+function workbook(rows){
+ const enc=new TextEncoder(),parts=[],dir=[];
+ let offset=0;
+ function ints(...fields){
+  return fields.flatMap(n=>[n&255,n>>>8&255]);
+ }
+ const u=n=>ints(n,n>>>16);
+ function add(path,body){
+  const name=enc.encode(path),bytes=enc.encode(body);
+  let crc=-1;
+  for(const x of bytes){crc^=x;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  const common=[...ints(20,0,0,0,33),...u(~crc),...u(bytes.length),...u(bytes.length),...ints(name.length,0)];
+  const head=Uint8Array.from([...u(0x04034b50),...common,...name]);
+  dir.push(Uint8Array.from([...u(0x02014b50),...ints(20),...common,...ints(0,0,0,0,0),...u(offset),...name]));
+  parts.push(head,bytes);offset+=head.length+bytes.length;
+ }
+ const ns='http://schemas.openxmlformats.org/',sheet=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
+ const link=(type,target)=>'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="r1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>';
+ const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+ add('[Content_Types].xml','<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="'+mime+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+mime+'worksheet+xml"/></Types>');
+ add('_rels/.rels',link('officeDocument','xl/workbook.xml'));
+ add('xl/_rels/workbook.xml.rels',link('worksheet','worksheets/sheet1.xml'));
+ add('xl/workbook.xml','<workbook xmlns="'+sheet+'" xmlns:r="'+rel+'"><sheets><sheet name="Review" sheetId="1" r:id="r1"/></sheets></workbook>');
+ const data=rows.map(row=>'<row>'+row.map(x=>typeof x==='number'?'<c><v>'+x+'</v></c>':'<c t="inlineStr"><is><t>'+String(x).replaceAll('&','&amp;').replaceAll('<','&lt;')+'</t></is></c>').join('')+'</row>').join('');
+ add('xl/worksheets/sheet1.xml','<worksheet xmlns="'+sheet+'"><cols><col min="1" max="5" width="17" customWidth="1"/><col min="6" max="6" width="90" customWidth="1"/></cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:F'+rows.length+'"/></worksheet>');
+ return new Blob([...parts,...dir,Uint8Array.from([...u(0x06054b50),...ints(0,0,dir.length,dir.length),...u(dir.reduce((n,x)=>n+x.length,0)),...u(offset),0,0])],{type:mime+'sheet'});
+}
+
 const el=id=>document.getElementById(id),sql=el('sql'),state=el('state'),results=el('results'),sample=el('sample');
 const ids=Object.keys(rules).sort();
 let ru=false,previous=null,ran=false;
@@ -317,14 +366,50 @@ function tally(notes){
  return counts;
 }
 let batch=[],generation=0,busy=false;
+let position=-1,links=[],opened=null;
+function matches(note){return !el('filter').value||severity(note.code)===el('filter').value}
+function rebuild(){
+ position=-1;links=[];
+ batch.forEach((item,index)=>item.notes?.forEach(note=>{if(matches(note))links.push({item,index,note})}));
+ el('cursor').textContent=String(links.length);
+ el('back').disabled=el('forward').disabled=!links.length;
+ el('excel').disabled=busy||!batch.length;
+}
+function move(step){
+ if(!links.length)return;
+ const i=position<0?(step>0?0:links.length-1):(position+step+links.length)%links.length;
+ const {item,index,note}=links[i];
+ if(sql.value!==item.source){
+  if(sql.value.trim()&&sql.value!==opened&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+  sql.value=opened=item.source;previous=null;sample.value='';analyze();
+ }
+ position=i;
+ el('cursor').textContent=(i+1)+' / '+links.length+' · #'+(index+1)+' · '+item.name+' · '+note.code+' · '+info(note.code)[0];
+ sql.focus();sql.setSelectionRange(note.at,note.end);
+ sql.scrollTop=Math.max(0,(note.line-4)*parseFloat(getComputedStyle(sql).lineHeight));sql.scrollLeft=Math.max(0,(note.col-15)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync();
+}
+el('forward').onclick=()=>move(1);el('back').onclick=()=>move(-1);
+el('filter').onchange=()=>{rebuild();if(ran)analyze()};
+el('excel').onclick=()=>{
+ const rows=[['File #','Status','Rule','Priority','Line','Finding']];
+ batch.forEach((item,i)=>{
+  const status=item.error?'Skipped':item.partial?'Extracted':'Reviewed';
+  if(!item.notes?.length)rows.push([i+1,status,'','','',item.error?'Check input':'No matches']);
+  else for(const n of item.notes)rows.push([i+1,status,n.code,severity(n.code),n.line,info(n.code)[1]]);
+ });
+ if(rows.length>1048576){alert(tr('Select fewer files.','Выберите меньше файлов.'));return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(workbook(rows));a.download='OraLens.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
+
 function renderBatch(){
+ rebuild();
  const list=el('fileList'),sum={warning:0,review:0};list.replaceChildren();
  let ok=0;
  for(const item of batch){
   const b=document.createElement('button');
-  b.textContent=item.name+' · ';
+  b.textContent='#'+(list.children.length+1)+' · '+(item.partial?tr('Extracted · ','Фрагменты · '):'')+item.name+' · ';
   if(item.error){
-   b.textContent+=item.error==='extension'?tr('Use .sql or .pls','Нужен .sql или .pls'):item.error==='empty'?tr('Empty','Пустой файл'):item.error==='read'?tr('Cannot read text','Не удалось прочитать текст'):errorText(item.error);
+   b.textContent+=item.error==='none'?tr('No SQL recognized','SQL не распознан'):item.error==='extension'?tr('Unsupported extension','Расширение не поддерживается'):item.error==='empty'?tr('Empty','Пустой файл'):item.error==='read'?tr('Cannot read text','Не удалось прочитать текст'):errorText(item.error);
   }else{
    ok++;
    for(const k of ['warning','review'])sum[k]+=item.counts[k];
@@ -333,7 +418,7 @@ function renderBatch(){
   b.disabled=!item.source;
   b.onclick=()=>{
    if(sql.value.trim()&&sql.value!==item.source&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
-   sql.value=item.source;previous=null;sample.value='';analyze();sql.focus();
+   sql.value=opened=item.source;previous=null;sample.value='';analyze();sql.focus();
   };
   list.append(b);
  }
@@ -341,7 +426,7 @@ function renderBatch(){
  el('batchState').textContent=busy?tr('Reading files…','Чтение файлов…'):batch.length?tr('Reviewed ','Проверено ')+ok+' / '+batch.length+tr(' · Select a file to open it.',' · Нажмите на файл, чтобы открыть.'):'';
  if(ok)stats(el('batchStats'),sum);else el('batchStats').replaceChildren();
 }
-el('dropBatch').onclick=()=>{generation++;busy=false;batch=[];renderBatch()};
+el('dropBatch').onclick=()=>{opened=null;generation++;busy=false;batch=[];renderBatch()};
 el('pick').onclick=()=>el('files').click();
 el('files').onchange=async e=>{
  const files=Array.from(e.target.files);e.target.value='';
@@ -350,7 +435,7 @@ el('files').onchange=async e=>{
  for(const file of files){
   const item={name:file.name};
   try{
-   if(!/\.(sql|pls)$/i.test(file.name))throw 'extension';
+   if(!/\.(sql|pls|txt|pkb|pks|plsql)$/i.test(file.name))throw 'extension';
    if(file.size>2000003)throw Error('Limit exceeded.');
    const bytes=new Uint8Array(await file.arrayBuffer());
    if(token!==generation)return;
@@ -361,7 +446,18 @@ el('files').onchange=async e=>{
    if(source.length>500000)throw Error('Limit exceeded.');
    if(!source.trim())throw 'empty';
    item.source=source.replace(/\r\n?/g,'\n');
-   item.counts=tally(review(item.source));
+   if(/\.txt$/i.test(file.name)){
+    const extracted=extractSQL(item.source);
+    item.partial=true;item.source=extracted.source;
+    if(!extracted.count){item.source='';throw 'none'}
+   }
+   item.notes=review(item.source);
+   let pos=0,line=1,col=1;
+   for(const n of item.notes){
+    while(pos<n.at){if(item.source[pos++]==='\n'){line++;col=1}else col++}
+    n.line=line;n.col=col;
+   }
+   item.counts=tally(item.notes);
   }catch(err){item.error=typeof err==='string'||item.source||err.message.startsWith('Limit')?err:'read'}
   if(token!==generation)return;
   batch.push(item);
@@ -396,8 +492,10 @@ function analyze(){
   })};
   stats(el('stats'),report.summary);el('export').disabled=false;
   state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
-  if(notes.length>100)state.textContent+=tr(' Showing the first 100.',' Показаны первые 100.');
-  for(const [i,{code,at,end}] of notes.slice(0,100).entries()){
+  const visible=notes.map((n,i)=>({...n,i})).filter(matches);
+  if(notes.length!==visible.length)state.textContent+=tr(' Visible: ',' По фильтру: ')+visible.length;
+  if(visible.length>100)state.textContent+=tr(' Showing the first 100.',' Показаны первые 100.');
+  for(const {i,code,at,end} of visible.slice(0,100)){
    const {line,column:col}=report.findings[i];
    const b=document.createElement('button'),title=document.createElement('strong');
    title.textContent=code+' · '+level(severity(code))+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
@@ -441,8 +539,10 @@ function guide(){
 function language(){
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  const copy={
+ all:['All levels','Все уровни'],warn:['Warning','Предупреждения'],rev:['Review','Проверить'],back:['← Previous','← Назад'],forward:['Next →','Далее →'],excel:['Excel · all files','Excel · весь пакет'],
+ hint:['TXT extraction is partial. Check the original. Excel uses file numbers and includes all levels.','Из TXT извлекаются отдельные фрагменты. Сверьте с оригиналом. В Excel включены все уровни и номера файлов.'],
  pick:['Review files','Проверить файлы'],dropBatch:['Remove list','Убрать список'],
- limits:['.sql / .pls · UTF-8 or Windows-1251 · 500,000 characters per file · JSON covers the editor only','.sql / .pls · UTF-8 или Windows-1251 · 500 000 символов на файл · JSON только для редактора'],
+ limits:['.sql / .pls / .txt / .pkb / .pks / .plsql · UTF-8 or Windows-1251 · 500,000 characters per file · JSON covers the editor only','.sql / .pls / .txt / .pkb / .pks / .plsql · UTF-8 или Windows-1251 · 500 000 символов на файл · JSON только для редактора'],
  export:['Export JSON without SQL','Скачать JSON без SQL'],library:['Read the rule guides →','Справочник на английском →'],
  upsell:['Need schema checks? Desktop can flag missing columns and nullable NOT IN sources. Import metadata locally or try the sample schema.','Нужна проверка схемы? Desktop находит неизвестные столбцы и проверяет допустимость NULL в источниках NOT IN. Загрузите метаданные локально или попробуйте учебную схему.'],
  lang:['Русский','English'],badge:['LOCAL REVIEW · 25 CHECKS','ЛОКАЛЬНО · 25 ПРОВЕРОК'],heading:['Check your Oracle SQL','Проверка Oracle SQL'],
