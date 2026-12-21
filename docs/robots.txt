@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /OraLens/
+Sitemap: https://ravillukmanov.github.io/OraLens/sitemap.xml

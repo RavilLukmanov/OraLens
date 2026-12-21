@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><link rel="canonical" href="https://ravillukmanov.github.io/OraLens/practice.html">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Quiz", "name": "Spot the SQL issue · OraLens", "url": "https://ravillukmanov.github.io/OraLens/practice.html", "inLanguage": "en", "educationalLevel": "Intermediate", "about": "Oracle SQL and PL/SQL"}</script>
+<title>Spot the SQL issue · OraLens</title>
+<style>
+*{box-sizing:border-box}body{background:#eff6f5;color:#142f40;font:17px/1.55 system-ui;margin:0 auto;padding:5vh 5%;max-width:900px}
+nav{display:flex;flex-wrap:wrap;gap:18px}a{color:#006651;font-weight:600}main{background:white;padding:clamp(16px,4vw,36px);border:1px solid #d5e5e3;border-radius:20px;margin-top:24px}
+h1{line-height:1.12;letter-spacing:-.04em}pre{background:#102839;color:#d9ffef;white-space:pre-wrap;overflow-wrap:anywhere;padding:22px;border-radius:12px}
+button{font:inherit;background:#006853;color:white;cursor:pointer;padding:12px 16px;border:0;border-radius:9px;margin:5px 0}
+#answers button{display:block;width:100%;text-align:left;background:#edf5f5;color:inherit;border:1px solid #bdd4d2}
+#answers button:hover:not(:disabled){border-color:#006853}#answers button:disabled{cursor:default}#answers button.correct{background:#d6fae6}#answers button.wrong{background:#ffe5df}
+progress,table{width:100%;accent-color:#006853}table{border-collapse:collapse;table-layout:fixed}td,th{text-align:left;padding:12px 5px;border-bottom:1px solid #d5e5e3;vertical-align:top;overflow-wrap:anywhere}@media(max-width:500px){table{font-size:14px}}
+</style>
+<nav><a href="./">OraLens</a><a href="review.html">Review SQL</a><a href="rules/">Guides</a><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a></nav>
+<main><h1>Spot the SQL issue</h1><p>Identify the pattern OraLens flags. Five questions per round, drawn from 25 rules.</p>
+<strong id="count"></strong><progress max="5" aria-label="Completed questions"></progress>
+<pre id="query" tabindex="-1"></pre><div id="answers"></div>
+<p role="status" id="feedback"></p><a id="guide" target="_blank" rel="noopener" hidden>Read the guide ↗</a>
+<button id="next" hidden>Next question</button>
+<script>
+const bank={"OL035": ["Repeated function in SELECT", "A repeated expression can be accidental. Remove the duplicate if the output contract permits.", "SELECT UPPER(title), UPPER(title) FROM books;"], "OL033": ["Cursor without CLOSE", "Check ownership and exception paths. Close an explicit cursor when its work is complete.", "BEGIN OPEN c_books; FETCH c_books INTO r; END;"], "OL031": ["Missing group key", "Include the grouping column so readers can identify each total.", "SELECT SUM(price) FROM books GROUP BY author_id;"], "OL028": ["Nullable aggregate in NOT IN", "MAX on empty input returns NULL. Exclude the NULL group if an empty exclusion list should keep all IDs.", "SELECT id FROM books WHERE id NOT IN (SELECT MAX(book_id) FROM loans);"], "OL027": ["Division by an aggregate", "A zero total can raise ORA-01476. NULLIF returns NULL instead if that fits the report.", "SELECT SUM(price) / SUM(quantity) FROM books;"], "OL025": ["Disconnected tables", "Without a join condition each author is paired with every book. Specify the relationship.", "SELECT * FROM authors, books;"], "OL022": ["Contradictory equalities", "One numeric ID cannot equal both values. Use IN if either value is acceptable.", "SELECT title FROM books WHERE id=2 AND id=3;"], "OL020": ["Grouped SELECT INTO", "Several groups can raise TOO_MANY_ROWS. Use a cursor to process every group.", "SELECT COUNT(*) INTO n FROM books GROUP BY author_id;"], "OL004": ["LEFT JOIN filtered in WHERE", "Move the filter into ON if authors without matching books should remain.", "SELECT a.id FROM authors a LEFT JOIN books b ON b.author_id=a.id WHERE b.active=1;"], "OL003": ["End date at midnight", "For timestamps throughout April, use a half-open range ending on May 1. Check the column type first.", "SELECT id FROM books WHERE created BETWEEN DATE '2026-04-01' AND DATE '2026-04-30';"], "OL009": ["Function on filtered column", "Check the access path. A range predicate or a matching function-based index may help.", "SELECT * FROM books WHERE UPPER(title) = 'SQL';"], "OL012": ["Explicit cross join", "Confirm that every combination of rows is intended.", "SELECT * FROM books CROSS JOIN authors;"], "OL013": ["DISTINCT on one aggregate", "A single ungrouped aggregate already returns at most one row.", "SELECT DISTINCT COUNT(*) FROM books;"], "OL016": ["COMMIT inside a loop", "Check whether a failure should leave earlier iterations committed.", "BEGIN FOR i IN 1..5 LOOP COMMIT; END LOOP; END;"], "OL017": ["SQL inside a loop", "Check the iteration count and whether one set operation could replace repeated work.", "BEGIN FOR i IN 1..5 LOOP INSERT INTO books(id) VALUES(i); END LOOP; END;"], "OL021": ["Concatenated dynamic SQL", "Bind values and validate any identifiers assembled into the statement.", "BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=' || book_id; END;"], "OL023": ["Repeated comparison", "Check whether a different column or value was intended.", "SELECT * FROM books WHERE id = 4 AND id = 4;"], "OL032": ["Fixed exception status", "A fixed return value can hide the original failure. Check the caller contract.", "BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RETURN 0; END;"], "OL001": ["Mixed AND and OR", "AND binds first. Add parentheses to show which branches share the filter.", "SELECT title FROM books\nWHERE category = 'History'\n   OR category = 'Science'\n  AND available = 1;"], "OL005": ["Comparison with NULL", "Use IS NULL or IS NOT NULL for a missing-value test.", "SELECT title FROM books WHERE author_id = NULL;"], "OL011": ["Leading LIKE wildcard", "A leading wildcard can limit index range scans. Check the plan and the required match.", "SELECT title FROM books WHERE title LIKE '%Oracle%';"], "OL015": ["Silent exception", "WHEN OTHERS discards the error. Check whether to record or propagate it.", "BEGIN\n  refresh_books();\nEXCEPTION\n  WHEN OTHERS THEN NULL;\nEND;"], "OL018": ["Literal zero divisor", "Define the expected result for a zero denominator.", "SELECT price / 0 FROM books;"], "OL024": ["NULL in NOT IN", "NULL makes unmatched comparisons unknown. Check the list and the intended result for missing IDs.", "SELECT title FROM books WHERE author_id NOT IN (2, 5, NULL);"], "OL026": ["Unfiltered change", "No outer WHERE found. Confirm the intended row scope before executing.", "UPDATE books SET available = 0;"]};
+const get=id=>document.getElementById(id);
+function shuffle(items){
+ for(let i=items.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [items[i],items[j]]=[items[j],items[i]];
+ }
+ return items;
+}
+let round,index,score;
+function start(){round=shuffle(Object.keys(bank)).slice(0,5);index=score=0;show()}
+function show(){
+ const key=round[index], [title,detail,sql]=bank[key];
+ get('count').textContent='Question '+(index+1)+' / 5 · Score '+score;
+ document.querySelector('progress').value=index;
+ get('query').textContent=sql;get('answers').replaceChildren();get('feedback').textContent='';
+ get('guide').hidden=get('next').hidden=true;
+ const others=shuffle(Object.keys(bank).filter(k=>k!==key)).slice(0,2);
+ for(const id of shuffle([...others,key])){
+  const button=document.createElement('button');button.textContent=bank[id][0];
+  button.onclick=()=>{
+   for(const option of get('answers').children){
+    option.disabled=true;
+    if(option.textContent===title)option.className='correct';
+   }
+   if(id===key)score++;else button.className='wrong';
+   get('feedback').textContent=(id===key?'Correct. ':'Review this one. ')+key+' · '+title+'. '+detail;
+   get('count').textContent=(index===4?'Round complete':'Answered '+(index+1))+' · Score '+score+' / 5';
+   document.querySelector('progress').value=index+1;
+   get('guide').href='rules/'+key+'.html';get('guide').hidden=get('next').hidden=false;
+   get('next').textContent=index===4?'Play again':'Next question';
+  };
+  get('answers').append(button);
+ }
+}
+get('next').onclick=()=>{if(++index===5)start();else show();get('query').focus()};
+start();
+</script></main></html>

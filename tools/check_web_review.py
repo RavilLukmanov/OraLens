@@ -64,6 +64,7 @@ with sync_playwright() as pw:
     page.click("#summary")
     page.fill("#search", "OL005")
     assert page.locator("#rules li").count() == 1
+    assert page.locator("#rules a").get_attribute("href") == "https://ravillukmanov.github.io/OraLens/review.html#OL005"
     assert page.locator("#rules pre").count() == 2
     page.click("#clear")
     assert page.is_disabled("#export")
@@ -75,5 +76,17 @@ with sync_playwright() as pw:
         page.set_viewport_size(dict(width=width,height=820))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
     assert not requests and not errors, (requests,errors)
+    page.goto((root / "docs/practice.html").as_uri())
+    seen = set()
+    for i in range(5):
+        seen.add(page.inner_text("#query"))
+        page.locator("#answers button").first.click()
+        assert page.locator("#answers button:disabled").count() == 3
+        assert page.locator("#answers .correct").count() == 1
+        assert page.inner_text("#feedback")
+        assert (root / "docs" / page.get_attribute("#guide", "href")).is_file()
+        page.click("#next")
+    assert len(seen) == 5 and "Question 1" in page.inner_text("#count")
+    assert not errors, errors
     print("All 25 demos, controls, navigation, limits, layout and network checks passed.")
     browser.close()
