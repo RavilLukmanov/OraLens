@@ -247,6 +247,22 @@ with sync_playwright() as pw:
     page.click("#diagnose")
     assert "PLS-00396 · 1:3" in page.inner_text("#diagnosis")
     page.click("#errorTitle")
+    page.click("#errorTitle")
+    sql.fill("insert into t(a,b) select nvl(a,b) from src;")
+    page.fill("#logText", "ORA-06550: line 1, column 1\nPLS-00396: mismatch\nORA-06512: line 2")
+    page.click("#diagnose")
+    assert "Likely first cause · PLS-00396" in page.inner_text("#diagnosis")
+    assert "2 ≠ 1" in page.inner_text("#diagnosis")
+    for statement, hint in [
+        ("select a,b into x from t", "SELECT / INTO"),
+        ("select to_date('29.02.2025','dd.mm.yyyy') from dual", "Check date and mask"),
+        ("begin execute immediate 'select a, from t'; end;", "Comma before FROM"),
+        ("procedure p(a number) is begin p(1,2); end;", "Call / declared"),
+    ]:
+        sql.fill(statement)
+        page.click("#diagnose")
+        assert hint in page.inner_text("#diagnosis")
+    page.click("#errorTitle")
     page.click("#planTitle")
     plan = """| Id | Operation | Name | Starts | E-Rows | A-Rows | Buffers | Cost (%CPU) |
 | 0 | SELECT STATEMENT | | 1 | | 10 | 50 | 120 (2) |

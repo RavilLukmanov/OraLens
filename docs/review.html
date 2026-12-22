@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cIL2wViGxAWA+4xHH+4au3tsF3ASGRet6H3Ngn5a0tE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CjqJHQl8k06GdwqZhI6ZXGCnIFnrof0SApFNGy3PAII='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -775,6 +775,107 @@ const catalog={
  'PLS-00382':['Тип выражения не подходит. Сопоставьте типы источника и приёмника.','Expression has the wrong type. Compare source and target types.','v_price books.price%TYPE;'],
  'PLS-00396':['Число столбцов подзапроса INSERT не совпадает с целевым списком. Раскройте звёздочку и сопоставьте позиции.','INSERT subquery column count differs from the target list. Expand wildcards and match positions.','INSERT INTO books(id,title) SELECT id,title FROM archive_books']
 };
+Object.assign(catalog,{
+'ORA-00001':['Повтор уникального ключа. Сверьте ограничение и входные дубли.','Duplicate key. Check the constraint and incoming duplicates.'],
+'ORA-00054':['Ресурс занят. Проверьте владельца блокировки и режим ожидания.','Resource busy. Check lock ownership and wait settings.'],
+'ORA-00060':['Взаимоблокировка. Сравните порядок захвата ресурсов в транзакциях.','Deadlock. Compare lock ordering across transactions.'],
+'ORA-00905':['Пропущено ключевое слово. Проверьте синтаксис секции.','Missing keyword. Inspect the clause syntax.'],
+'ORA-00911':['Недопустимый символ. Проверьте разделители и скопированные символы.','Invalid character. Check separators and pasted punctuation.'],
+'ORA-00917':['Пропущена запятая. Сверьте список выражений.','Missing comma. Inspect the expression list.'],
+'ORA-00918':['Неоднозначное имя столбца. Укажите псевдоним таблицы.','Ambiguous column. Qualify the reference.'],
+'ORA-00920':['Проверьте оператор сравнения в условии.','Check the relational operator in the condition.'],
+'ORA-00923':['Проверьте FROM, запятые и псевдонимы в SELECT.','Inspect FROM, commas and aliases in SELECT.'],
+'ORA-00928':['Ожидается SELECT. Проверьте подзапрос после INSERT или WITH.','SELECT expected. Check INSERT or WITH.'],
+'ORA-00934':['Агрегат в недопустимой позиции. Проверьте HAVING.','Aggregate not allowed here. Check HAVING.'],
+'ORA-00937':['Агрегат смешан с отдельными полями. Проверьте группировку.','Check grouping of aggregate and nonaggregate expressions.'],
+'ORA-00979':['Выражение не входит в группировку. Сравните SELECT и GROUP BY.','Compare projected expressions with GROUP BY.'],
+'ORA-01008':['Не все параметры связаны. Проверьте USING и заполнение переменных.','Missing bind values. Check USING and client bindings.'],
+'ORA-01031':['Недостаточно прав. Проверьте пользователя и прямые разрешения.','Insufficient privileges. Check identity and direct grants.'],
+'ORA-01400':['В обязательный столбец передан NULL. Проверьте источник.','NULL in a mandatory column. Inspect the source.'],
+'ORA-01427':['Скалярный подзапрос вернул несколько строк. Проверьте ключи.','Scalar subquery returned multiple rows. Check keys.'],
+'ORA-01756':['Не закрыта строка. Проверьте удвоение апострофов.','Unterminated string. Check doubled quotes.',"SELECT 'O''Brien' FROM dual"],
+'ORA-01830':['После разбора даты остались символы. Проверьте часть времени.','Date mask ends too soon. Check time fields.'],
+'ORA-01839':['Такой даты в месяце нет. Проверьте день и високосный год.','Invalid day for the month. Check leap years.'],
+'ORA-01843':['Некорректный месяц. Проверьте порядок полей и язык месяца.','Invalid month. Check field order and date language.'],
+'ORA-01847':['День вне диапазона для месяца. Проверьте DD.','Day outside month range. Check DD.'],
+'ORA-01858':['В числовой части даты обнаружен другой символ. Проверьте маску.','Non-numeric character in date field. Verify mask.'],
+'ORA-06503':['Функция завершилась без значения. Проверьте все ветви RETURN.','Function ended without a value. Check RETURN paths.'],
+'ORA-12899':['Значение длиннее столбца. Сравните LENGTH и LENGTHB.','Value too long. Compare LENGTH and LENGTHB.'],
+'PLS-00302':['Компонент не объявлен. Проверьте спецификацию пакета.','Component not declared. Inspect the package specification.'],
+'PLS-00307':['Подходят несколько перегрузок. Уточните типы аргументов.','Ambiguous overload. Check argument types.'],
+'PLS-00394':['Число переменных FETCH не совпадает с проекцией курсора.','Match FETCH targets to cursor columns.']
+});
+function inspectStatement(s,t,inner=false){
+ const findings=[],w=i=>t[i]?.v,defs=new Map(),calls=[];
+ function note(i,k,ru,en){findings.push({token:t[i],k,ru,en})}
+ function count(start,ends){
+  let depth=0,n=1;
+  for(let j=start;j<t.length&&w(j)!==';'&&j-start<4096;j++){
+   const a=w(j);
+   if(!depth&&ends.includes(a))return {n:j===start?0:n,j};
+   if(!depth&&a==='*')return;
+   if(!depth&&a===',')n++;
+   if(a==='(')depth++;
+   if(a===')'&&--depth<0)return;
+  }
+ }
+ for(let i=0;i<t.length;i++){
+  const a=w(i),b=w(i+1);
+  if(a==='INSERT'&&b==='INTO'){
+   const k=i+(w(i+3)==='.'?5:3),dst=w(k)==='('&&count(k+1,[')']);
+   if(dst&&w(dst.j+1)==='SELECT'){
+    const src=count(dst.j+2,['FROM']);
+    if(src&&dst.n!==src.n)note(i,'insert','INSERT / SELECT','INSERT / SELECT'),findings[findings.length-1].detail=dst.n+' ≠ '+src.n;
+   }
+  }
+  if(a==='SELECT'){
+   const src=count(i+1,['FROM','INTO']);
+   if(src&&w(src.j)==='INTO'&&w(src.j-1)!=='COLLECT'){
+    const dst=count(src.j+1,['FROM']);
+    if(dst&&src.n!==dst.n)note(i,'into','SELECT / INTO','SELECT / INTO'),findings[findings.length-1].detail=src.n+' ≠ '+dst.n;
+   }
+  }
+  if(['TO_DATE','TO_TIMESTAMP'].includes(a)&&b==='('){
+   const literal=j=>w(j)==='STRING_LITERAL'?s.slice(t[j].at+1,t[j].end-1):'';
+   const value=literal(i+2),mask=literal(i+4).toUpperCase();
+   if(w(i+3)!==',')note(i,'date','Проверьте зависимость от NLS','Check NLS defaults');
+   else if(value&&['DD.MM.YYYY','YYYY-MM-DD','DD/MM/YYYY'].includes(mask)){
+    const parts=value.split(mask.includes('-')?'-':mask[2]),[y,m,d]=(mask.startsWith('Y')?parts:parts.reverse()).map(Number);
+    const date=new Date(0);date.setUTCFullYear(y,m-1,d);
+    if(parts.length!==3||!y||date.getUTCFullYear()!==y||date.getUTCMonth()!==m-1||date.getUTCDate()!==d)note(i,'date','Сверьте дату и маску','Check date and mask');
+   }
+  }
+  if(b==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(a)){
+   if(['FUNCTION','PROCEDURE'].includes(w(i-1))){
+    const params=count(i+2,[')']);if(!params)continue;
+    const def=t.slice(i+2,params.j).map(x=>x.v);
+    if(!defs.has(a))defs.set(a,[]);
+    defs.get(a).push({n:params.n,optional:def.includes('DEFAULT')||def.includes(':=')});
+   }else if(w(i-1)!=='.')calls.push(i);
+  }
+  if(!inner&&a==='EXECUTE'&&b==='IMMEDIATE'){
+   const x=t[i+2],raw=x?s.slice(x.at,x.end):'';
+   if(!raw.startsWith("'")||![';','USING','INTO','RETURNING'].includes(w(i+3))){
+    note(i,'dynamic','Сверьте итоговый текст SQL и USING вручную','Check final SQL and USING manually');continue;
+   }
+   const text=raw.slice(1,-1).replaceAll("''","'");
+   try{
+    const tokens=tokenize(text);
+    const nested=inspectStatement(text,tokens,true);
+    for(const f of nested)findings.push({...f,token:t[i],ru:'Динамический SQL · '+f.ru,en:'Dynamic SQL · '+f.en});
+    if(tokens.some((v,j)=>v.v===','&&tokens[j+1]?.v==='FROM'))note(i,'dynamic','Запятая перед FROM внутри строки','Comma before FROM in SQL string');
+    for(const n of review(text).slice(0,3))note(i,'dynamic','Динамический SQL · '+n.code,'Dynamic SQL · '+n.code);
+   }catch{note(i,'dynamic','Сверьте кавычки и скобки в итоговом SQL','Check quotes and parentheses in generated SQL')}
+  }
+ }
+ for(const i of calls){
+  const defsHere=defs.get(w(i));if(!defsHere)continue;
+  const args=count(i+2,[')']);if(args&&defsHere.every(d=>args.n>d.n||!d.optional&&args.n<d.n))
+   note(i,'args','Число аргументов вызова / объявлений','Call / declared argument counts'),findings[findings.length-1].detail=args.n+' / '+defsHere.map(d=>d.n).join(', ');
+ }
+ return findings;
+}
+
 function readErrors(text){
  const errors=[];let pending=null,last=null;
  for(const line of text.split(/\r?\n/)){
@@ -1277,6 +1378,26 @@ el('diagnose').onclick=()=>{
   syntax.push(...stack.slice(0,20));
  }catch(e){list.append(errorText(e))}
  const numeric=suspects(s,t);
+ const wrappers=new Set(['ORA-06550','ORA-06512','ORA-04088','ORA-00604','ORA-12801']);
+ const primary=errors.find(x=>!wrappers.has(x.code));
+ const checks=inspectStatement(s,t);
+ const dateIssue=errors.some(x=>x.code.startsWith('ORA-018'));
+ const chain=document.createElement('p');
+ chain.textContent=errors.map(x=>x.code).join(' → ');list.append(chain);
+ if(primary){
+  add(list,'b',tr('Likely first cause · ','Вероятная первопричина · ')+primary.code);
+  const steps=add(list,'ol','');
+  add(steps,'li',tr('Match the source and reported line. Stack frames can refer to other objects.','Сверьте объект и номер строки. Кадры стека могут относиться к другим объектам.'));
+  const entry=catalog[primary.code];
+  add(steps,'li',entry?tr(entry[1],entry[0]):tr('Check the full Oracle message.','Проверьте полный текст сообщения Oracle.'));
+  add(steps,'li',tr('Reproduce on test data, correct one cause, then recompile or rerun and check remaining errors.','Воспроизведите на тестовых данных, исправьте одну причину, повторите компиляцию или запуск и проверьте оставшиеся ошибки.'));
+ }else add(list,'p',tr('Only context messages. Include the underlying error.','Только контекст. Добавьте исходную ошибку.'));
+ if(dateIssue)add(list,'pre',"SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT','NLS_DATE_LANGUAGE','NLS_TIMESTAMP_FORMAT')");
+ if(errors.some(x=>['ORA-01756','PLS-00103'].includes(x.code)))add(list,'pre',"SELECT 'O''Brien' FROM dual");
+ if(checks.length){
+  add(list,'p',tr('Independent source checks · verify relevance','Проверки исходника · связь с ошибкой нужно подтвердить'));
+  for(const f of checks.slice(0,20))candidate(list,f.token,tr(f.en,f.ru)+' '+(f.detail||''));
+ }
  function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
  function target(card,label,at,end,line){
   const button=add(card,'button',label+' · '+(line+1));
@@ -1305,7 +1426,7 @@ el('diagnose').onclick=()=>{
    }else add(card,'pre',"SELECT column_name, data_type, data_length FROM user_tab_columns WHERE table_name = UPPER(:table_name) ORDER BY column_id");
   }
   if(['ORA-00907','ORA-00933','ORA-00936','PLS-00103'].includes(code))for(const x of syntax.slice(0,5))candidate(card,x,tr('Check punctuation','Проверить разделитель'));
-  if(code==='PLS-00306')add(card,'pre','SELECT overload, position, argument_name, data_type, in_out FROM user_arguments WHERE object_name = UPPER(:routine_name) ORDER BY subprogram_id, sequence');
+  if(['PLS-00306','PLS-00307'].includes(code))add(card,'pre','SELECT overload, position, argument_name, data_type, in_out FROM user_arguments WHERE object_name = UPPER(:routine_name) ORDER BY subprogram_id, sequence');
   if(entry?.[2]){add(card,'small',tr('Example · adapt before use','Пример · адаптируйте перед применением'));add(card,'pre',entry[2])}
  }
 };
@@ -1316,7 +1437,7 @@ function language(){
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
  const copy={
  errorTitle:['Explain Oracle errors · ORA / PLS','Разбор ошибок Oracle · ORA / PLS'],diagnose:['Explain errors','Разобрать ошибки'],
- errorHelp:['Load matching SQL in the editor first. Paste a message or open a text log. First 100 codes. Positions refer to the compiled unit. Suggestions are local and never executed.','Сначала откройте соответствующий SQL в редакторе. Вставьте сообщение или загрузите журнал. Первые 100 кодов. Номера строк относятся к компилируемому объекту. Запросы не выполняются.'],
+ errorHelp:['Load matching SQL in the editor first. Paste a message or open a text log. 50 explanations. First 100 codes. Use one error stack per check. Positions refer to the compiled unit. Suggestions are local and never executed.','Сначала откройте соответствующий SQL в редакторе. Вставьте сообщение или загрузите журнал. 50 расшифровок. Первые 100 кодов. Проверяйте один стек за раз. Номера строк относятся к компилируемому объекту. Запросы не выполняются.'],
  newTab:['+ New SQL','+ Новая вкладка'],cloneTab:['Duplicate','Дублировать'],removeTab:['Close tab','Закрыть вкладку'],compare:['Compare with current','Сравнить с текущей'],
  tabHint:['Tabs last until reload. Choose a baseline to compare with the current tab.','Вкладки хранятся до перезагрузки. Выберите исходную версию для сравнения с текущей.'],
  planTitle:['Oracle execution plan · DBMS_XPLAN','План выполнения Oracle · DBMS_XPLAN'],
