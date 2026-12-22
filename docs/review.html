@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CCKR6l4kUQInbmXTtU639c0f/rN6+A7PmRiHXojiLiQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-X5hRGHU31KDNgUG1biV3zJ+atxDGRAzexSigvxetvYU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -24,6 +24,14 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 [hidden]{display:none!important}.bars label{display:block;font-size:.9rem;font-weight:600;margin:8px 0}.bars progress{display:block;width:100%;height:13px;accent-color:#087561}.bars .warning{accent-color:#b95113}#fileList{max-height:230px;overflow:auto}#fileList button{display:block;max-width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0}#batchState:empty{margin:0}
 #map:empty{display:none}#map input{width:100%;padding:10px}#map>div{max-height:320px;overflow:auto}#map button{max-width:100%;overflow-wrap:anywhere;margin:3px;padding:6px;background:#e1f3ef;color:#11463e}#map button:first-child{background:#12384b;color:white}#map>div>div{border-bottom:1px solid #ccc;padding:6px 0}
 #pl:empty{display:none}#pl{max-height:380px;overflow:auto}#pl button{display:block;max-width:100%;overflow-wrap:anywhere;margin:5px 0;text-align:left}
+main{max-width:1510px}#tools{margin-top:16px;gap:6px}#tools>*{font-size:14px;min-width:0}#needle{padding:10px;width:135px;border:1px solid #aac2ca;border-radius:8px}#split{width:90px;accent-color:#078574}
+.editor{padding:0 32px 0 58px;overflow:hidden}#paint,#shade{left:58px;right:32px}#gutter,#shade,#rail{position:absolute;top:0;bottom:0;overflow:hidden;pointer-events:none}#gutter{left:0;width:58px;border-right:1px solid #385266;font:15px/1.65 monospace;color:#99b2c5;text-align:right}#gutter span,#shade div{position:absolute;left:0;right:0;padding-right:7px}#gutter .warning{color:#ffb194}#gutter .review{color:#7aead4}#shade .warning{background:#ff895426;box-shadow:inset 3px 0 #ff9569}#shade .review{background:#44b9a424;box-shadow:inset 3px 0 #68d7c6}
+#rail{right:0;width:32px;background:#0a1f30}#mini{width:100%;height:100%;cursor:crosshair;pointer-events:auto}#viewbox{position:absolute;inset:0;background:#cbe6ff20;border:1px solid #abc9e466}
+#quality{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));gap:8px;margin:12px 0}#quality div{background:#eaf4f5;padding:10px;border-radius:10px;font-size:13px;overflow-wrap:anywhere}#quality b{display:block;font-size:23px}#quality div:first-child{background:#fff0df;color:#943a18}
+#results button{border-left:5px solid #128373;padding:14px;line-height:1.55}#results button.warning{border-left-color:#d25a29}#results button.warning strong{color:#a4431d}#reader{max-height:370px;overflow:auto}#reader details{padding:9px}#reader pre{cursor:pointer;line-height:24px;padding:0;overflow:auto}button[aria-pressed=true]{background:#00695d;color:white}
+@media(min-width:791px){.grid{grid-template-columns:minmax(0,var(--width,59%)) minmax(0,1fr)}}@media(max-width:790px){#split{display:none}.editor{padding-left:45px;padding-right:18px}#gutter{font-size:11px;line-height:24.75px;width:45px}#paint,#shade{left:45px;right:18px}#rail{width:18px}}
+.wide .grid>section:first-child{position:fixed;inset:0;z-index:20;overflow:auto;border-radius:0}.wide #sql{height:max(260px,calc(100dvh - 265px))}.wide{overflow:hidden}
+body.dark{background:#0b1924;color:#e3edf6;color-scheme:dark}.dark :is(section,details){background:#142938;border-color:#385064}.dark :is(button,select,input),.dark #quality div:not(:first-child){color:#e2eef5;background:#203d50;border-color:#486678}.dark :is(a,small,strong,header span){color:#87e2d4}.dark #results button.warning strong{color:#ffad84}.dark button:hover,.dark button[aria-pressed=true]{background:#00695d}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
@@ -31,10 +39,11 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 <section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls,.txt,.pkb,.pks,.plsql"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
 <div class="row"><select id="filter" aria-label="Severity"><option id="all" value=""></option><option id="warn" value="warning"></option><option id="rev" value="review"></option></select><button id="back"></button><button id="forward"></button><button id="excel"></button></div><div id="cursor" style="overflow-wrap:anywhere" role="status"></div><small id="hint"></small><p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
 <div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select id="sample"></select><button id="load"></button></div>
-<div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
+<div class="row" id="tools"><input type="search" id="needle" autocomplete="off"><button id="earlier" aria-label="Previous match">↑</button><button id="later" aria-label="Next match">↓</button><small id="found" role="status"></small><button id="fold"></button><button id="theme"></button><button id="wide"></button><input id="split" type="range" min="38" max="72" value="59" aria-label="Editor width"></div><div hidden id="reader"></div>
+<div class="editor"><div id="gutter" aria-hidden="true"></div><div id="shade"></div><div id="rail"><canvas id="mini" width="60" height="700"></canvas><div id="viewbox"></div></div><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
 <div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
-<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><details id="pl"></details><details id="map"></details><div id="stats" class="bars"></div><div id="results"></div></section></div>
+<section><h2 id="notes"></h2><div id="quality"></div><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><details id="pl"></details><details id="map"></details><div id="stats" class="bars"></div><div id="results"></div></section></div>
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
@@ -687,7 +696,105 @@ let ru=false,previous=null,ran=false;
 const tr=(a,b)=>ru?b:a;
 const info=id=>ru?ruRules[id]:rules[id];
 const words=new Set('SELECT DISTINCT FROM JOIN ON LEFT RIGHT FULL OUTER INNER CROSS AS WITH UNION ALL WHERE ORDER GROUP BY HAVING AND OR NOT NULL LIKE IN IS BETWEEN CASE WHEN THEN ELSE END BEGIN DECLARE RETURN LOOP FOR WHILE IF EXCEPTION OTHERS COMMIT ROLLBACK DELETE UPDATE INSERT INTO VALUES SET EXECUTE IMMEDIATE USING CREATE REPLACE FUNCTION PROCEDURE NUMBER VARCHAR2 MERGE FETCH FIRST ROWS ONLY CONNECT START LEVEL OVER PARTITION ASC DESC'.split(' '));
-function sync(){el('paint').scrollTop=sql.scrollTop;el('paint').scrollLeft=sql.scrollLeft}
+let starts=[0],marks=new Map(),lengths=[],hits=[],hit=-1;
+const height=()=>parseFloat(getComputedStyle(sql).lineHeight);
+function jump(line,at=starts[line],end=at){
+ closeReader();sql.focus();sql.setSelectionRange(at,end);
+ sql.scrollTop=Math.max(0,(line-3)*height());
+ sql.scrollLeft=Math.max(0,(at-starts[line]-10)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync();
+}
+function gutters(){
+ const h=height(),top=sql.scrollTop,first=Math.floor(top/h),count=Math.ceil(sql.clientHeight/h)+2;
+ const g=el('gutter'),shade=el('shade');
+ g.replaceChildren();shade.replaceChildren();
+ for(let i=first;i<Math.min(starts.length,first+count);i++){
+  const y=16+i*h-top,num=document.createElement('span');
+  num.style.top=y+'px';num.textContent=i+1;g.append(num);
+  if(marks.has(i)){
+   const band=document.createElement('div');band.className=num.className=marks.get(i);band.style.top=y+'px';band.style.height=h+'px';shade.append(band);
+  }
+ }
+ const view=el('viewbox'),full=Math.max(sql.scrollHeight,1);
+ view.style.height=100*sql.clientHeight/full+'%';view.style.top=100*top/full+'%';
+}
+function mini(){
+ const c=el('mini'),ctx=c.getContext('2d'),scale=c.height/starts.length;
+ ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#618096';
+ for(let i=0;i<lengths.length;i++)if(lengths[i])ctx.fillRect(2,Math.floor(i*scale),Math.min(54,lengths[i]),Math.max(1,Math.min(5,scale*.65)));
+ for(const [i,k] of marks){ctx.fillStyle=k==='warning'?'#ff9870':'#81e0d1';ctx.fillRect(0,Math.floor(i*scale),60,4)}
+ gutters();
+}
+el('mini').onclick=e=>jump(Math.min(starts.length-1,Math.floor(e.offsetY/el('mini').clientHeight*starts.length)));
+new ResizeObserver(gutters).observe(sql);
+function indexText(){
+ closeReader();marks.clear();el('quality').replaceChildren();el('found').textContent='';hits=[];hit=-1;
+ const s=sql.value;starts=[0];lengths=[];
+ for(let i=0;i<s.length;i++)if(s[i]==='\n'){lengths.push(i-starts[starts.length-1]);starts.push(i+1)}
+ lengths.push(s.length-starts[starts.length-1]);mini();
+}
+function dashboard(visible,p){
+ for(const {i} of visible){
+  const n=report.findings[i],line=n.line-1;
+  if(marks.get(line)!=='warning')marks.set(line,n.severity);
+ }
+ mini();
+ for(const [name,n] of [[tr('Warnings','Предупреждения'),report.summary.warning],[tr('Review','Проверить'),report.summary.review],[tr('Affected lines','Строк по фильтру'),marks.size],[tr('Tuning tips','Рекомендации'),p.tips.length]]){
+  const cell=document.createElement('div'),value=document.createElement('b');value.textContent=n;cell.append(value,name);el('quality').append(cell);
+ }
+}
+function findText(step){
+ const input=el('needle'),s=sql.value;
+ if(!input.value)return;
+ if(!hits.length){
+  const pattern=new RegExp(input.value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');
+  let m;while((m=pattern.exec(s)))hits.push(m.index);
+ }
+ if(!hits.length){el('found').textContent='0 / 0';return}
+ hit=hit<0?(step>0?0:hits.length-1):(hit+step+hits.length)%hits.length;
+ const at=hits[hit];let lo=0,hi=starts.length;
+ while(lo+1<hi){const mid=(lo+hi)>>1;if(starts[mid]<=at)lo=mid;else hi=mid}
+ jump(lo,at,at+input.value.length);el('found').textContent=(hit+1)+' / '+hits.length;
+}
+el('needle').oninput=()=>{hits=[];hit=-1;el('found').textContent=''};
+el('needle').onkeydown=e=>{if(e.key==='Enter')findText(e.shiftKey?-1:1)};
+el('earlier').onclick=()=>findText(-1);el('later').onclick=()=>findText(1);
+function closeReader(){
+ el('reader').hidden=true;el('reader').replaceChildren();el('fold').setAttribute('aria-pressed','false');
+}
+el('fold').onclick=()=>{
+ const root=el('reader');if(!root.hidden){closeReader();return}
+ const s=sql.value;
+ let tokens;try{tokens=tokenize(s)}catch(e){el('status').textContent=errorText(e);return}
+ const stack=[],ranges=new Map();let line=0;
+ tokens.forEach(({v,at},i)=>{
+  while(starts[line+1]<=at)line++;
+  if(v==='BEGIN'||v==='CASE'&&tokens[i-1]?.v!=='END')stack.push({line,v});
+  if(v==='END'&&!['LOOP','IF'].includes(tokens[i+1]?.v)){
+   const start=stack.pop();if(start?.v==='BEGIN'&&line>start.line)ranges.set(start.line,line);
+  }
+ });
+ root.hidden=false;el('fold').setAttribute('aria-pressed','true');
+ if(!ranges.size){root.textContent=tr('No multiline BEGIN blocks.','Многострочные блоки BEGIN не найдены.');return}
+ const parents=[{node:root,end:Infinity}];
+ for(const [first,last] of [...ranges].sort((a,b)=>a[0]-b[0])){
+  while(first>=parents[parents.length-1].end)parents.pop();
+  const d=document.createElement('details'),label=document.createElement('summary'),body=document.createElement('button');
+  label.textContent=(first+1)+'–'+(last+1)+' · BEGIN … END';d.append(label);
+  body.textContent=tr('Open source','К исходнику');body.onclick=()=>jump(first);d.append(body);
+  d.ontoggle=()=>{
+   if(!d.open||d.querySelector(':scope > pre'))return;
+   const pre=document.createElement('pre');pre.textContent=s.slice(starts[first],starts[last+1]).split('\n').map((x,i)=>(first+i+1)+'  '+x).slice(0,last-first+1).join('\n');
+   pre.onclick=e=>jump(Math.min(last,first+Math.floor(e.offsetY/24)));d.append(pre);
+  };
+  parents[parents.length-1].node.append(d);parents.push({node:d,end:last});
+ }
+};
+el('theme').onclick=()=>el('theme').setAttribute('aria-pressed',document.body.classList.toggle('dark'));
+el('wide').onclick=()=>el('wide').setAttribute('aria-pressed',document.body.classList.toggle('wide'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('wide'))el('wide').click()});
+el('split').oninput=e=>document.body.style.setProperty('--width',e.target.value+'%');
+
+function sync(){gutters();el('paint').scrollTop=sql.scrollTop;el('paint').scrollLeft=sql.scrollLeft}
 function highlight(){
  const s=sql.value,p=el('paint');p.replaceChildren();sql.classList.remove('lit');
  if(s.length>50000){el('size').textContent+=tr(' · Plain text for large input',' · Большой текст без подсветки');return}
@@ -861,7 +968,7 @@ el('export').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function reset(){
+function reset(){indexText();
  el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
@@ -887,13 +994,14 @@ function analyze(){
   stats(el('stats'),report.summary);el('export').disabled=false;
   state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
   const visible=notes.map((n,i)=>({...n,i})).filter(matches);
+  dashboard(visible,p);
   if(notes.length!==visible.length)state.textContent+=tr(' Visible: ',' По фильтру: ')+visible.length;
   if(visible.length>100)state.textContent+=tr(' Showing the first 100.',' Показаны первые 100.');
   for(const {i,code,at,end} of visible.slice(0,100)){
    const {line,column:col}=report.findings[i];
    const b=document.createElement('button'),title=document.createElement('strong');
    title.textContent=code+' · '+level(severity(code))+' · '+certainty(code)+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
-   b.append(title,info(code)[1]);results.append(b);
+   b.className=severity(code);b.append(title,info(code)[1]);results.append(b);
    b.onclick=()=>{sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(line-4)*parseFloat(getComputedStyle(sql).lineHeight));sql.scrollLeft=Math.max(0,(col-15)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync()};
   }
  }catch(e){state.textContent=errorText(e)}
@@ -932,7 +1040,9 @@ function guide(){
 }
 function language(){
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
+ el('needle').placeholder=tr('Find in SQL','Найти в SQL');
  const copy={
+ fold:['Fold blocks','Блоки'],theme:['Dark theme','Тёмная тема'],wide:['Full screen','На весь экран'],
  all:['All levels','Все уровни'],warn:['Warning','Предупреждения'],rev:['Review','Проверить'],back:['← Previous','← Назад'],forward:['Next →','Далее →'],excel:['Excel · all files','Excel · весь пакет'],
  hint:['TXT extraction is partial. Check the original. Excel uses file numbers and includes all levels.','Из TXT извлекаются отдельные фрагменты. Сверьте с оригиналом. В Excel включены все уровни и номера файлов.'],
  pick:['Review files','Проверить файлы'],dropBatch:['Remove list','Убрать список'],

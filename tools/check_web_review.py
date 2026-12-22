@@ -193,6 +193,33 @@ with sync_playwright() as pw:
     assert "IS NULL" in sql.input_value() and notes.count() == 0
     page.click("#lang")
     page.click("#summary")
+    source = "begin\n  begin\n    update books set title='x' where id=null;\n  end;\nend;"
+    sql.fill(source)
+    page.click("#run")
+    assert page.locator("#gutter span").count() == 5
+    assert page.locator("#shade .warning").count() == 1
+    assert page.locator("#quality b").count() == 4
+    page.fill("#needle", "begin")
+    page.click("#later")
+    page.click("#later")
+    assert page.inner_text("#found") == "2 / 2"
+    assert sql.evaluate("q=>q.selectionStart") == source.rindex("begin")
+    page.click("#fold")
+    page.locator("#reader summary").first.click()
+    assert page.locator("#reader summary").count() == 2
+    page.wait_for_selector("#reader pre")
+    assert sql.input_value() == source
+    page.click("#fold")
+    page.click("#theme")
+    assert page.get_attribute("#theme", "aria-pressed") == "true"
+    page.click("#wide")
+    page.keyboard.press("Escape")
+    assert page.get_attribute("#wide", "aria-pressed") == "false"
+    page.locator("#split").press("ArrowRight")
+    assert page.locator("#split").input_value() == "60"
+    sql.fill("select 1 from dual;\n"*200)
+    page.click("#mini")
+    assert sql.evaluate("q=>q.scrollTop") > 0
     for width in [390, 1280]:
         page.set_viewport_size(dict(width=width,height=820))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
