@@ -147,6 +147,25 @@ with sync_playwright() as pw:
         sql.fill(statement)
         page.click("#run")
         assert "BINDS" not in page.text_content("#profile")
+    nested = "procedure p is x number; procedure f is begin x:=1; end; begin f; end;"
+    sql.fill(nested)
+    page.click("#run")
+    assert "P.F" in page.text_content("#pl") and "LOCAL" not in page.text_content("#profile")
+    for statement, key in [
+        (nested.replace("f is", "f is x number;"), "LOCAL"),
+        ("begin return; x:=2; end;", "UNREACHABLE"),
+        ("begin loop null; end loop; end;", "LOOP_EXIT"),
+        ("procedure p is pragma autonomous_transaction; begin null; end;", "AUTO_TX"),
+        ("function f return number is begin return; end;", "RETURN_FORM"),
+        ("procedure p is x number; begin x:='1'; end;", "IMPLICIT_TYPE"),
+        ("procedure p is begin x:=1;y:=2;z:=3;end; procedure q is begin x:=1;y:=2;z:=3;end;", "DUP_BODY"),
+    ]:
+        sql.fill(statement)
+        page.click("#run")
+        assert key in page.text_content("#profile"), key
+    sql.fill("create package body demo as procedure f(a number) is begin null; end; procedure f(a date) is begin null; end; procedure caller is begin f(1); end; end;")
+    page.click("#run")
+    assert "CALLER → F · /1 ?" in page.text_content("#pl")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4
@@ -156,6 +175,7 @@ with sync_playwright() as pw:
         page.click("#export")
     report = json.loads(downloaded.value.path().read_text())
     assert report["summary"] == {"warning": 1, "review": 0} and report["findings"][0]["severity"] == "warning"
+    assert report["findings"][0]["confidence"] == "high"
     assert report["checks"] == 25 and report["findings"][0]["code"] == "OL005"
     assert "/* keep */" not in json.dumps(report) and "from where" not in json.dumps(report)
     page.click("#undo")

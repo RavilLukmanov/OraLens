@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4YgibjHyKMEyU7+k48vdO8urig5Nb1uWMdXB59XpJac='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CCKR6l4kUQInbmXTtU639c0f/rN6+A7PmRiHXojiLiQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -396,12 +396,18 @@ function drawMap(blocks,t,s){
  search.oninput=draw;draw();
 }
 
+function confidence(key){
+ if(['DOUBLE_COMMIT','RETURN_FORM','OL005','OL018','OL024','DUP_BODY'].includes(key))return 'high';
+ if(['DYNAMIC','FANOUT','LEFT_JOIN','SOURCE','STAR','CTE_UNUSED','LOOP_EXIT','UNREACHABLE','LOCAL','PARAM'].includes(key))return 'low';
+ return 'medium';
+}
+function certainty(key){const c=confidence(key);return tr(c,{high:'высокая',medium:'средняя',low:'низкая'}[c])}
 function plsql(s,t,add,render){
  const w=i=>t[i]?.v,id=x=>!!x&&/^[A-Z][A-Z0-9_$#]*$/.test(x);
  if(!t.some(x=>['FUNCTION','PROCEDURE','BEGIN','DECLARE','PACKAGE','EXECUTE'].includes(x.v)))return;
  const units=[],rows=[],known=new Set(),m={packages:0,routines:0,branches:0,handlers:0,commits:0,dynamic:0,cursors:0,calls:0};
  function show(i,label){if(rows.length<300)rows.push({i,label})}
- function flag(i,key,en,ru){add(key,en,ru);show(i,key+' · '+w(i))}
+ function flag(i,key,en,ru){add(key,en,ru);if(render)show(i,key+' · '+w(i)+' · '+certainty(key))}
  for(let i=0;i<t.length;i++){
   const a=w(i);
   if(a==='PACKAGE'&&id(w(i+1))){
@@ -420,30 +426,118 @@ function plsql(s,t,add,render){
   const body=['IS','AS'].includes(w(j));
   known.add(name);units.push({i,name,params,body,start:j+1});i=j;
  }
- for(let k=0;k<units.length;k++){
-  const u=units[k],stop=units[k+1]?.i??t.length;
-  show(u.i,w(u.i)+' '+u.name+(u.body?'':' · SPEC'));
-  if(!u.body)continue;
-  m.routines++;
-  let begin=-1,branches=0;
-  const locals=[],uses=new Set();
-  for(let j=u.start;j<stop;j++){
-   const a=w(j);
-   if(a==='END'&&w(j+1)===u.name)break;
-   if(a==='BEGIN'&&begin<0)begin=j;
-   if(begin<0&&(j===u.start||w(j-1)===';')&&id(a)&&['NUMBER','VARCHAR2','DATE','CHAR','BOOLEAN','PLS_INTEGER','TIMESTAMP','CLOB','INTEGER'].includes(w(j+1))){locals.push(j);continue}
-   if(w(j-1)!=='.'&&w(j+1)!=='=>')uses.add(a);
-   if(w(j-1)!=='END'&&['IF','ELSIF','WHEN','LOOP'].includes(a))branches++;
-   if(begin>=0&&known.has(a)&&w(j-1)!=='.'&&(w(j+1)==='('||w(j+1)===';'&&['BEGIN',';','THEN','ELSE'].includes(w(j-1)))){
-    m.calls++;show(j,u.name+' → '+a);
+ const headers=new Map(units.map(u=>[u.i,u])),frames=[],loops=[],copies=new Map(),calls=[];
+ const types=new Set(['NUMBER','VARCHAR2','DATE','CHAR','BOOLEAN','PLS_INTEGER','TIMESTAMP','CLOB','INTEGER']);
+ const routine=()=>frames[frames.length-1];
+ function declare(u,j,param){
+  let k=j+1;
+  while(['IN','OUT','NOCOPY','CONSTANT'].includes(w(k)))k++;
+  u.vars.set(w(j),{j,param,type:w(k),used:false});
+ }
+ function lookup(name){
+  for(let k=frames.length-1;k>=0;k--){
+   const v=frames[k].vars.get(name);if(v)return v;
+  }
+ }
+ m.nested=0;m.overloads=0;
+ let segment=0;
+ for(let j=0;j<t.length;j++){
+  const a=w(j),b=w(j+1),prev=w(j-1),h=headers.get(j);
+  let u=routine();
+  if(h){
+   h.parent=u;h.vars=new Map();h.depth=0;h.branches=0;h.cases=0;
+   h.path=(u?u.path+'.':'')+h.name;
+   const sig=h.params.map(k=>{declare(h,k,true);return h.vars.get(w(k)).type}).join(', ');
+   show(j,a+' '+h.path+'('+sig+')'+(h.body?'':' · SPEC'));
+   if(h.body){frames.push(h);m.routines++;if(u)m.nested++}
+   j=h.start-1;segment=j+1;continue;
+  }
+  if(a==='LOOP'&&prev!=='END')loops.push({j,plain:['BEGIN',';','THEN','ELSE'].includes(prev)||w(j-2)==='WHILE'&&prev==='TRUE'});
+  if(['EXIT','RETURN','RAISE','GOTO'].includes(a)&&loops.length)loops[loops.length-1].exit=true;
+  if(a==='END'&&b==='LOOP'){
+   const l=loops.pop();
+   if(l?.plain&&!l.exit)flag(l.j,'LOOP_EXIT','No explicit exit found in an unconditional loop. Check termination.','В безусловном цикле не найден явный выход. Проверьте условие завершения.');
+  }
+  if(a==='PRAGMA'&&b==='AUTONOMOUS_TRANSACTION'){
+   if(u)u.auto=true;
+   show(j,'AUTONOMOUS_TRANSACTION');
+  }
+  if(a===';'&&j>segment){
+   if(['RETURN','RAISE'].includes(w(segment))&&b&&!['END','ELSE','ELSIF','EXCEPTION','WHEN','/','<<','<'].includes(b))
+    flag(j+1,'UNREACHABLE','Statement follows RETURN or RAISE in the same sequence. Check control flow.','Оператор после RETURN или RAISE. Проверьте достижимость.');
+   segment=j+1;
+  }
+  if(['BEGIN','THEN','ELSE','LOOP'].includes(a))segment=j+1;
+  if(!u)continue;
+  if(a==='BEGIN'){if(!u.depth)u.begin=j;u.depth++}
+  if(a==='CASE'&&prev!=='END')u.cases++;
+  if(a==='END'&&!['LOOP','IF'].includes(b)){
+   if(u.cases){u.cases--;continue}
+   if(u.depth&&!--u.depth){
+    frames.pop();u.complete=true;
+    if(u.auto&&!u.tx)flag(u.i,'AUTO_TX','No explicit COMMIT or ROLLBACK in autonomous routine. Check all paths and delegated work.','Нет явного COMMIT или ROLLBACK в автономной подпрограмме. Проверьте ветви и вызовы.');
+    if(w(u.i)==='FUNCTION'&&!u.ret&&!u.raise)flag(u.i,'NO_RETURN','No value return found in this function. Check all normal exits.','Нет возврата значения из функции. Проверьте обычные выходы.');
+    if(j-u.begin>=10){
+     const key=JSON.stringify(t.slice(u.begin,j).map(x=>['STRING_LITERAL','QUOTED_ID'].includes(x.v)?s.slice(x.at,x.end):x.v));
+     if(copies.has(key))flag(u.begin,'DUP_BODY','Repeated executable body. Compare parameter types and side effects before sharing code.','Повторяется исполняемая часть. Сверьте типы и побочные эффекты до объединения.');
+     else copies.set(key,true);
+    }
+    continue;
    }
   }
-  if(begin<0)continue;
+  if(!u.depth&&(j===u.start||prev===';')&&id(a)&&types.has(b)){declare(u,j,false);continue}
+  if(prev!=='.'&&b!=='=>'&&id(a)){
+   const v=lookup(a);
+   if(v){
+    v.used=true;
+    if([':=','=','<>','<','>'].includes(b)&&(['NUMBER','INTEGER','PLS_INTEGER','DATE','TIMESTAMP'].includes(v.type)&&w(j+2)==='STRING_LITERAL'||['VARCHAR2','CHAR'].includes(v.type)&&/^\d+$/.test(w(j+2))))
+     flag(j,'IMPLICIT_TYPE','Literal and declared type differ. Check conversion and NLS settings.','Тип литерала отличается от объявления. Проверьте преобразование и настройки NLS.');
+   }
+  }
+  if(!u.depth)continue;
+  if(['COMMIT','ROLLBACK'].includes(a))u.tx=true;
+  if(a==='RAISE')u.raise=true;
+  if(a==='RETURN'&&['BEGIN','THEN','ELSE',';','LOOP'].includes(prev)){
+   if(b!==';')u.ret=true;
+   if((w(u.i)==='FUNCTION')===(b===';'))flag(j,'RETURN_FORM','Check RETURN expression against the routine kind.','Проверьте наличие значения RETURN для функции или процедуры.');
+  }
+  if(prev!=='END'&&['IF','ELSIF','WHEN','LOOP'].includes(a))u.branches++;
+  if(known.has(a)&&prev!=='.'&&(b==='('||b===';'&&['BEGIN',';','THEN','ELSE'].includes(prev))){
+   let n=0;
+   if(b==='('&&w(j+2)!==')'){
+    n=1;let d=0;
+    for(let k=j+2;k<t.length&&w(k)!==';';k++){
+     if(w(k)==='(')d++;
+     if(w(k)===')'&&--d<0)break;
+     if(!d&&w(k)===',')n++;
+    }
+   }
+   calls.push({j,u,a,n});
+  }
+ }
+ const groups=new Map();
+ for(const u of units){
+  if(!u.body)continue;
+  if(!groups.has(u.path))groups.set(u.path,[]);
+  groups.get(u.path).push(u);
+  if(!u.complete)continue;
+  const branches=u.branches;
+  show(u.i,u.path+' · IF / ELSIF / WHEN / LOOP × '+branches);
   m.branches+=branches;
-  show(u.i,u.name+' · IF / ELSIF / WHEN / LOOP × '+branches);
-  if(branches>=10)flag(u.i,'BRANCHES','Ten or more decision points. Review independent paths and test boundaries.','От десяти точек ветвления. Проверьте независимые пути и граничные условия.');
-  for(const j of u.params)if(!uses.has(w(j)))flag(j,'PARAM','Parameter not referenced in this routine. Check callers before changing its signature.','Параметр не используется в теле. Проверьте вызовы перед изменением сигнатуры.');
-  for(const j of locals)if(!uses.has(w(j)))flag(j,'LOCAL','No reference to a local declaration found. Check initialization side effects.','Нет ссылок на переменную. Проверьте побочные эффекты инициализации.');
+  if(branches>=10)flag(u.i,'BRANCHES','Review paths in this routine with ten or more branches.','Проверьте пути выполнения при десяти и более ветвлениях.');
+  for(const v of u.vars.values())if(!v.used){
+   if(v.param)flag(v.j,'PARAM','No parameter reference found. Check callers.','Нет ссылок на параметр. Проверьте вызовы.');
+   else flag(v.j,'LOCAL','No local reference found. Check initializer effects.','Нет ссылок на переменную. Проверьте инициализацию.');
+  }
+ }
+ for(const g of groups.values())if(g.length>1)m.overloads+=g.length;
+ for(const {j,u,a,n} of calls){
+  let p=u,g;
+  while(p&&!g){g=groups.get(p.path+'.'+a);p=p.parent}
+  g=g||groups.get(a);if(!g)continue;
+  const candidates=g.filter(x=>x.params.length===n);
+  const suffix=g.length===1?'':candidates.length===1?' · /'+n:' · /'+n+' ?';
+  m.calls++;show(j,u.path+' → '+a+suffix);
  }
  const open=new Map();
  function flush(){for(const i of open.values())flag(i,'CURSOR_CLOSE','No matching CLOSE in this section. Check ownership and exception paths.','Не найден CLOSE. Проверьте владельца курсора и обработку исключений.');open.clear()}
@@ -489,7 +583,7 @@ function plsql(s,t,add,render){
  if(render){
   const box=el('pl'),head=document.createElement('summary');
   head.textContent='PL/SQL · '+m.routines+tr(' routines · ',' подпрограмм · ')+m.calls+tr(' calls',' вызовов');
-  box.append(head,tr('Approximate local calls and branch counts. First 300 entries.','Приблизительные связи и число ветвлений. Первые 300 записей.'));
+  box.append(head,tr('Nested routines · ','Вложенные · ')+m.nested+tr(' / Overloaded definitions · ',' / Перегруженные определения · ')+m.overloads+tr(' · /n = argument count, ? = unresolved. ',' · /n — число аргументов, ? — неоднозначность. '),tr('Approximate local calls and branch counts. First 300 entries.','Приблизительные связи и число ветвлений. Первые 300 записей.'));
   for(const {i,label} of rows){
    const b=document.createElement('button');b.textContent=label;
    b.onclick=()=>{sql.focus();sql.setSelectionRange(t[i].at,t[i].end);sql.scrollTop=Math.max(0,(s.slice(0,t[i].at).split('\n').length-3)*parseFloat(getComputedStyle(sql).lineHeight));sync()};
@@ -525,6 +619,7 @@ function profile(s,notes,render){
  if(tips.has('FILTER_FN'))tips.delete('OL009');
  p.plsql=plsql(s,tokens,add,render);
  const ranked=[...tips.values()];
+ for(const tip of ranked)tip.confidence=confidence(tip.key);
  for(const tip of ranked)tip.priority=['BINDS','HANDLER','FANOUT','OL012','OL025','OL017','LEFT_JOIN'].includes(tip.key)?1:['SOURCE','STAR','OL035'].includes(tip.key)?3:2;
  ranked.sort((a,b)=>a.priority-b.priority);
  return {...p,tips:ranked};
@@ -683,10 +778,10 @@ el('excel').onclick=()=>{
  batch.forEach((item,i)=>{
   const status=item.error?'Skipped':item.partial?'Extracted':'Reviewed';
   const p=item.profile,c=item.counts;
-  if(p){total++;warnings+=c.warning;reviews+=c.review;for(const t of p.tips)advice.push([i+1,'P'+t.priority+' '+t.key,tr(t.en,t.ru)])}
+  if(p){total++;warnings+=c.warning;reviews+=c.review;for(const t of p.tips)advice.push([i+1,'P'+t.priority+' '+t.key,certainty(t.key)+' · '+tr(t.en,t.ru)])}
   summary.push([i+1,status,c?.warning??'',c?.review??'',p?.selects??'',p?.joins??'',p?.depth??'',p?.branches??'']);
   if(!item.notes?.length)rows.push([i+1,status,'','','',item.error?'Check input':'No matches']);
-  else for(const n of item.notes)rows.push([i+1,status,n.code,severity(n.code),n.line,info(n.code)[1]]);
+  else for(const n of item.notes)rows.push([i+1,status,n.code,severity(n.code),n.line,certainty(n.code)+' · '+info(n.code)[1]]);
  });
  summary.push(['Total',total+' / '+batch.length,warnings,reviews,'','','','']);
  if(Math.max(rows.length,summary.length,advice.length)>1048576){alert(tr('Select fewer files.','Выберите меньше файлов.'));return}
@@ -783,11 +878,11 @@ function analyze(){
   const details=document.createElement('details'),head=document.createElement('summary');
   head.textContent=tr('Performance checks · ','Проверки производительности · ')+p.tips.length;
   details.append(head,tr('P1 first, P3 last. Static hints only. Compare actual rows and buffer reads in Oracle before changing SQL.','Сначала P1, затем P2 и P3. Статические подсказки. Перед изменениями сравните фактические строки и чтения буферов в Oracle.'));
-  for(const tip of p.tips){const line=document.createElement('p');line.textContent='P'+tip.priority+' · '+tip.key+' · '+tr(tip.en,tip.ru);details.append(line)}
+  for(const tip of p.tips){const line=document.createElement('p');line.textContent='P'+tip.priority+' · '+tip.key+' · '+certainty(tip.key)+' · '+tr(tip.en,tip.ru);details.append(line)}
   panel.append(details);
   report={profile:p,checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
    while(lines[row+1]<=at)row++;
-   return {code,severity:severity(code),line:row+1,column:columns[at]+1,message:info(code)[1]};
+   return {code,severity:severity(code),confidence:confidence(code),line:row+1,column:columns[at]+1,message:info(code)[1]};
   })};
   stats(el('stats'),report.summary);el('export').disabled=false;
   state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
@@ -797,7 +892,7 @@ function analyze(){
   for(const {i,code,at,end} of visible.slice(0,100)){
    const {line,column:col}=report.findings[i];
    const b=document.createElement('button'),title=document.createElement('strong');
-   title.textContent=code+' · '+level(severity(code))+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
+   title.textContent=code+' · '+level(severity(code))+' · '+certainty(code)+' · '+info(code)[0]+tr(' · L',' · Стр. ')+line+tr(' C',' поз. ')+col;
    b.append(title,info(code)[1]);results.append(b);
    b.onclick=()=>{sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(line-4)*parseFloat(getComputedStyle(sql).lineHeight));sql.scrollLeft=Math.max(0,(col-15)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync()};
   }
