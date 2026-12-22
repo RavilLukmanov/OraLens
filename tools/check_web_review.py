@@ -228,6 +228,25 @@ with sync_playwright() as pw:
     assert page.locator("#diff .plus").count() == page.locator("#diff .minus").count() == 1
     page.locator("#tabs button").first.click()
     assert sql.input_value().endswith("id=null")
+    page.click("#errorTitle")
+    sql.fill("select id,\nfrom books")
+    page.fill("#logText", "ORA-06550: line 2, column 2:\nPLS-00103: unexpected token")
+    page.click("#diagnose")
+    assert page.locator("#diagnosis article").count() == 2
+    assert "2:2" in page.locator("#diagnosis strong").last.inner_text()
+    page.locator("#diagnosis button").first.click()
+    assert sql.evaluate("q=>q.selectionStart") == 12
+    assert page.locator("#shade .fault").count() == 1
+    sql.fill("select to_number(code) from books")
+    page.set_input_files("#logFile", sample("errors.txt", b"ORA-01722: invalid number"))
+    page.wait_for_selector("#diagnosis article")
+    assert "VALIDATE_CONVERSION(CODE AS NUMBER)" in page.inner_text("#diagnosis")
+    page.locator("#diagnosis button").first.click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "to_number"
+    page.fill("#logText", "PLS-396: строка 1, столбец 3")
+    page.click("#diagnose")
+    assert "PLS-00396 · 1:3" in page.inner_text("#diagnosis")
+    page.click("#errorTitle")
     page.click("#planTitle")
     plan = """| Id | Operation | Name | Starts | E-Rows | A-Rows | Buffers | Cost (%CPU) |
 | 0 | SELECT STATEMENT | | 1 | | 10 | 50 | 120 (2) |
