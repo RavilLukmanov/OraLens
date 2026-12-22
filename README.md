@@ -12,7 +12,7 @@ Paste a query into Online and open **Explain Oracle errors**. Enter `ORA-01722` 
 
 ![ORA-01722 walkthrough with synthetic prices](docs/ora01722.gif)
 
-Online offers 25 pattern checks and 50 error explanations. Try [three before/after pairs](docs/examples.sql) or [compare editions](https://ravillukmanov.github.io/OraLens/compare.html). [Roadmap](ROADMAP.md) · [First contributions](CONTRIBUTING.md)
+Online offers 25 pattern checks and 50 error explanations. Try [four before/after pairs](docs/examples.sql) or [compare editions](https://ravillukmanov.github.io/OraLens/compare.html). [Roadmap](ROADMAP.md) · [First contributions](CONTRIBUTING.md)
 
 ## Desktop and CLI
 
