@@ -2,7 +2,16 @@
 
 OraLens focuses on reviewing Oracle SQL locally. The priorities below are proposals. They carry no release dates. For features already available, see the [changelog](CHANGELOG.md).
 
+## 1.1.0 · Distribution and first review
+
+Try the [synthetic lab](docs/examples.sql), [English site](docs/index.html) or [Russian site](docs/ru.html). Report one confusing step through the first review form.
+
 ## Next · Make reviews reproducible
+
+1. Collect external reports with minimal synthetic examples. Reproduce each confirmed defect in a failing test before changing a rule.
+2. Validate CLI wheels on supported Python versions before a PyPI release. Local packaging experiments passed two smoke tests. No PyPI release yet.
+3. Improve error navigation for multi-object logs. Verify line offsets against paired English and Russian logs.
+
 
 See the [architecture review](ARCHITECTURE.md) for measured results and remaining limitations.
 

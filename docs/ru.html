@@ -1,0 +1,27 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OraLens — проверка Oracle SQL и PL/SQL</title><meta name="description" content="Разбор ошибок Oracle, проверка SQL и анализ планов DBMS_XPLAN в браузере.">
+<link rel="canonical" href="https://ravillukmanov.github.io/OraLens/ru.html"><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#152f41;font:17px/1.55 system-ui}main{max-width:780px;padding:5vh 5%;margin:auto}header{font-weight:bold;letter-spacing:.1em;color:#01675e}h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1}pre{white-space:pre-wrap;background:#10293c;color:#dbfff5;padding:1.3em;border-radius:12px;font-size:.94em}label{cursor:pointer;font-weight:bold}input{width:20px;height:20px;vertical-align:middle;accent-color:#006c5f}table{width:100%;text-align:left;border-collapse:collapse;background:white}td,th{padding:.65em;border-bottom:1px solid #cad6db}tr.hit{background:#d6f5eb}small{display:block;margin-top:2em}a{color:#006158}
+section{margin-top:2rem;padding-top:1rem;border-top:1px solid #bdd0d3}h2{line-height:1.2}output{display:block;margin:1em 0;color:#005448;font-weight:600}select{font:inherit;padding:.35em;max-width:100%}input[type=checkbox]{vertical-align:middle}td,th{overflow-wrap:anywhere}table{font-size:clamp(.85rem,3vw,1rem)}
+main{max-width:1000px;padding:24px clamp(14px,4vw,48px) 60px}
+body{background:#edf3f4}nav,.actions{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap}
+nav{margin-bottom:20px}nav strong{font-size:1.55rem;margin-right:auto;letter-spacing:-.05em}
+nav a,.actions a{font-size:.92rem;font-weight:650;text-underline-offset:4px}
+.hero,section{border:1px solid #d4e1e4;border-radius:20px;padding:clamp(18px,4vw,36px);background:white;margin:18px 0}
+.hero{background:linear-gradient(115deg,#10293c,#104d52);color:white;border:none}
+.hero p{max-width:59ch;color:#ddf0ef}.hero header{color:#8ce5cf}h1{max-width:21ch;margin:.4em 0;letter-spacing:-.04em}
+.hero a{color:white}.hero .cta{display:inline-block;background:#93edd2;color:#12383a;padding:11px 17px;border-radius:9px;text-decoration:none}
+section header,.hero header{font-size:.8rem}h2{font-size:clamp(1.35rem,4vw,1.9rem);margin:.6em 0}
+pre{overflow-wrap:anywhere}#status,output{padding:12px;background:#edf8f6;border-left:4px solid #147260}
+:focus-visible{outline:3px solid #e18822;outline-offset:4px}
+@media(max-width:480px){nav strong{width:100%}body{font-size:16px}pre{padding:12px;font-size:.82rem}th,td{padding:7px}}
+</style>
+<main><nav><strong>OraLens</strong><a href="./" lang="en">English</a><a href="#demo">Пример</a><a href="#start">Установка</a></nav>
+<div class="hero"><header>ORACLE SQL &amp; PL/SQL · 1.1.0</header><h1>Проверьте запрос до запуска в Oracle</h1><p>Разберите сообщение об ошибке, сравните две версии SQL и найдите расхождения в плане выполнения. Запросы обрабатываются в браузере без подключения к базе.</p>
+<div class="actions"><a class="cta" href="review.html?lang=ru">Открыть редактор →</a><a href="review.html?lang=ru#errors">Разобрать ошибку</a></div></div>
+<section id="demo"><header>01 / ORA-01722</header><h2>Почему цена не превращается в число?</h2><pre>SELECT TO_NUMBER(price_text)
+FROM demo_prices;</pre><p>Если в столбце есть текст, преобразование может завершиться ошибкой. В ролике показано, как проверить эту гипотезу. Пример рассчитан на Oracle 12.2 и новее.</p><video controls playsinline preload="metadata" style="width:100%" src="demo.mp4"></video>
+<p>Попробуйте <a href="review.html?lang=ru#OL005">сравнение с NULL</a>. Нажмите на замечание, замените = NULL на IS NULL и повторите проверку.</p><a href="examples.sql" download>Скачать учебные запросы</a></section>
+<section id="start"><header>02 / ВЫБОР ВЕРСИИ</header><h2>Браузер или Desktop?</h2><p>В браузере доступны 25 правил, расшифровка 50 ошибок и экспорт в Excel. Desktop поддерживает 35 правил, из них пять требуют метаданных схемы. Обе версии используют эвристики. Проверяйте выводы на тестовой базе.</p><a href="https://github.com/RavilLukmanov/OraLens/releases">Скачать Desktop для Windows x64 или Mac с Apple Silicon</a>
+<p>Сборки не подписаны. Для запуска из исходников с Python 3.9+ в каталоге проекта выполните</p><pre>python3 desktop.py</pre></section>
+<section><h2>Что оказалось непонятно?</h2><p>Отзывы публичные. Используйте учебные данные. Не прикладывайте рабочий SQL, планы и скриншоты.</p><a href="https://github.com/RavilLukmanov/OraLens/issues/new?template=05-first-review.yml">Оставить отзыв на GitHub →</a></section></main></html>

@@ -22,6 +22,9 @@ body:
       label: How far did you get?
       options:
         - Explored the website
+        - Tried the ORA-01722 walkthrough
+        - Checked the synthetic SQL lab
+        - Tested Russian navigation
         - Found the download
         - Opened the editor
         - Loaded the sample schema

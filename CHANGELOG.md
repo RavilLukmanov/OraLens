@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.1.0 · 2026-12-22
+
+- Online now includes 25 checks, 50 Oracle error explanations, tab comparison, plan review and spreadsheet export.
+- Added English and Russian entry points, an ORA-01722 walkthrough and a synthetic SQL lab.
+- Desktop retains the 35-rule engine. Online features are separate from the desktop bundles.
+
 ## 1.0.0 · 2026-12-19
 
 - Include the 35 checks, plan comparison, dependency explorer and navigation from the release candidate.

@@ -1,11 +1,11 @@
-# OraLens 1.0.0 · First review
+# OraLens 1.1.0 · First review
 
 ## Choose your download
 
-Open the repository’s Releases page and select v1.0.0. Download SHA256SUMS.txt and the ZIP matching your platform. Compare the hash with the line for your archive. Stop if it differs.
+Open the repository’s Releases page and select v1.1.0. Download SHA256SUMS.txt and the ZIP matching your platform. Compare the hash with the line for your archive. Stop if it differs.
 
-- Windows x64 in PowerShell — `Get-FileHash -Algorithm SHA256 .\OraLens-1.0.0-Windows-x64.zip`
-- Apple silicon in Terminal — `shasum -a 256 OraLens-1.0.0-macOS-arm64.zip`
+- Windows x64 in PowerShell — `Get-FileHash -Algorithm SHA256 .\OraLens-1.1.0-Windows-x64.zip`
+- Apple silicon in Terminal — `shasum -a 256 OraLens-1.1.0-macOS-arm64.zip`
 
 Extract the entire ZIP. Open OraLens.exe on Windows or run `./OraLens` from the extracted application folder in Terminal on Apple silicon. These builds are unsigned. If blocked, use the [source instructions](DESKTOP.md#run-from-source).
 
