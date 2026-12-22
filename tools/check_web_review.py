@@ -105,6 +105,14 @@ with sync_playwright() as pw:
     page.click("#run")
     assert "SELECT · 3 / JOIN · 0 / Nested levels · 1 / Set operators · 1" in page.inner_text("#profile")
     assert "Performance checks · 2" in page.inner_text("#profile")
+    sql.fill("select a.id from t a left join t b on a.id=b.id where nvl(a.x,0)=1")
+    page.click("#run")
+    tips = page.text_content("#profile")
+    assert tips.index("P1 · LEFT_JOIN") < tips.index("P2 · FILTER_FN") < tips.index("P3 · SOURCE")
+    for literal in ["a", "A"]:
+        sql.fill(f"select (select id from t where x='a'),(SELECT id FROM t WHERE x='{literal}') from dual")
+        page.click("#run")
+        assert ("SUBQUERY" in page.text_content("#profile")) == (literal == "a")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4

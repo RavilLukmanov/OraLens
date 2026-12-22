@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-V/NEpdT2OtTgC7VjiseDrkYG0wsdW8vNHeB56EzH+Sc='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/Yc8aj4trd770c5eRLCrM4u52i7FaopsbFcdZf5V6fM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -250,6 +250,58 @@ const controls={
  OL026:'UPDATE books SET available=0 WHERE id=5;',
  OL032:'BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RAISE; END;'
 };
+function optimization(s,t,add){
+ const w=i=>t[i]?.v, id=v=>!!v&&/^[A-Z][A-Z0-9_$#]*$/.test(v)&&!['STRING_LITERAL','QUOTED_ID','NULL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP'].includes(v);
+ const seen=new Set(),sources=new Set(),refs=new Map(),candidates=[],groups=[],intern=new Map();
+ let filter=false,star=false;
+ function finish(){
+  if(!star&&candidates.some(alias=>refs.get(alias)===1))
+   add('LEFT_JOIN','Right alias only appears in ON. Check key uniqueness and row counts before considering removal.','Правый псевдоним встречается только в ON. До удаления проверьте уникальность ключа и число строк.');
+  candidates.length=0;refs.clear();seen.clear();sources.clear();intern.clear();groups.length=0;filter=star=false;
+ }
+ for(let i=0;i<t.length;i++){
+  const a=w(i),b=w(i+1),c=w(i+2);
+  if(a===';'){finish();continue}
+  if(a==='('){groups.push({parts:[],filter});continue}
+  if(a===')'){
+   const g=groups.pop();if(!g)continue;
+   filter=g.filter;
+   const key=JSON.stringify(g.parts);
+   if(!intern.has(key))intern.set(key,intern.size);
+   const n=intern.get(key);
+   if(g.parts[0]==='SELECT'){
+    if(seen.has(n))add('SUBQUERY','Matching subqueries. Compare correlation and Starts in the plan before testing a shared CTE.','Повтор подзапроса. Сверьте внешние ссылки и Starts в плане перед проверкой варианта с общим CTE.');
+    seen.add(n);
+   }
+   if(groups.length)groups[groups.length-1].parts.push(n);
+   continue;
+  }
+  if(groups.length)groups[groups.length-1].parts.push(['STRING_LITERAL','QUOTED_ID'].includes(a)?s.slice(t[i].at,t[i].end):a);
+  if(a==='*'&&['SELECT','DISTINCT',',','.'].includes(w(i-1)))star=true;
+  if(id(a)&&b==='.')refs.set(a,(refs.get(a)||0)+1);
+  if(['WHERE','HAVING','ON'].includes(a))filter=true;
+  if(['SELECT','FROM','GROUP','ORDER','JOIN','UNION'].includes(a))filter=false;
+  if(filter&&['NVL','COALESCE','TRUNC','TO_CHAR','TO_NUMBER','TO_DATE','UPPER','LOWER','SUBSTR','TRIM'].includes(a)&&b==='('&&id(c)){
+   let j=i+3;if(w(j)==='.'&&id(w(j+1)))j+=2;
+   if([',',')'].includes(w(j))&&['WHERE','HAVING','ON','AND','OR','('].includes(w(i-1)))
+    add('FILTER_FN','Check access vs filter predicates and matching function-based indexes. Preserve NULL, date and conversion semantics.','Сверьте Access и Filter в плане и наличие функционального индекса. Сохраните обработку NULL, дат и преобразований.');
+  }
+  if((a==='FROM'||a==='JOIN')&&id(b)&&b!=='DUAL'&&!(a==='FROM'&&groups.length&&groups[groups.length-1].parts[0]!=='SELECT')){
+   let j=i+2,key=b;
+   if(c==='.'&&id(w(j+1))){key+='.'+w(j+1);j+=2}
+   if(['(','@','.'].includes(w(j)))continue;
+   if(sources.has(key))add('SOURCE','Repeated source name. Compare access paths and buffer reads for each alias. Self-joins may be intentional.','Источник упомянут повторно. Сравните пути доступа и чтения по псевдонимам. Самосоединение может быть необходимым.');
+   sources.add(key);
+   if(a==='JOIN'&&(w(i-1)==='LEFT'||w(i-1)==='OUTER'&&w(i-2)==='LEFT')&&id(w(j))&&w(j+1)==='ON'){
+    const alias=w(j);
+    for(let k=j+2;k<Math.min(j+12,t.length)&&!['WHERE','JOIN','GROUP','ORDER',';'].includes(w(k));k++)
+     if(w(k)===alias&&w(k+1)==='.'){candidates.push(alias);break}
+   }
+  }
+ }
+ finish();
+}
+
 function profile(s,notes){
  const tokens=tokenize(s),stack=[false],p={selects:0,joins:0,depth:0,branches:0},tips=new Map();
  let active=0;
@@ -271,7 +323,12 @@ function profile(s,notes){
   if(w==='ORDER'&&next==='BY'&&active>1)add('SORT','Check nested sorts and temporary space. Preserve ordering used for row limits or analytics.','Проверьте вложенные сортировки и TEMP. Сохраните порядок для ограничения строк и аналитики.');
  }
  for(const {code} of notes)if(['OL009','OL011','OL012','OL013','OL017','OL025','OL035'].includes(code))add(code,rules[code][1],ruRules[code][1]);
- return {...p,tips:[...tips.values()]};
+ optimization(s,tokens,add);
+ if(tips.has('FILTER_FN'))tips.delete('OL009');
+ const ranked=[...tips.values()];
+ for(const tip of ranked)tip.priority=['OL012','OL025','OL017','LEFT_JOIN'].includes(tip.key)?1:['SOURCE','STAR','OL035'].includes(tip.key)?3:2;
+ ranked.sort((a,b)=>a.priority-b.priority);
+ return {...p,tips:ranked};
 }
 
 function extractSQL(text){
@@ -427,7 +484,7 @@ el('excel').onclick=()=>{
  batch.forEach((item,i)=>{
   const status=item.error?'Skipped':item.partial?'Extracted':'Reviewed';
   const p=item.profile,c=item.counts;
-  if(p){total++;warnings+=c.warning;reviews+=c.review;for(const t of p.tips)advice.push([i+1,t.key,tr(t.en,t.ru)])}
+  if(p){total++;warnings+=c.warning;reviews+=c.review;for(const t of p.tips)advice.push([i+1,'P'+t.priority+' '+t.key,tr(t.en,t.ru)])}
   summary.push([i+1,status,c?.warning??'',c?.review??'',p?.selects??'',p?.joins??'',p?.depth??'',p?.branches??'']);
   if(!item.notes?.length)rows.push([i+1,status,'','','',item.error?'Check input':'No matches']);
   else for(const n of item.notes)rows.push([i+1,status,n.code,severity(n.code),n.line,info(n.code)[1]]);
@@ -526,8 +583,8 @@ function analyze(){
   panel.textContent='SELECT · '+p.selects+' / JOIN · '+p.joins+tr(' / Nested levels · ',' / Вложенность · ')+p.depth+tr(' / Set operators · ',' / Операторы множеств · ')+p.branches;
   const details=document.createElement('details'),head=document.createElement('summary');
   head.textContent=tr('Performance checks · ','Проверки производительности · ')+p.tips.length;
-  details.append(head,tr('Static hints only. Compare actual rows and buffer reads in Oracle before changing SQL.','Статические подсказки. Перед изменениями сравните фактические строки и чтения буферов в Oracle.'));
-  for(const tip of p.tips){const line=document.createElement('p');line.textContent=tip.key+' · '+tr(tip.en,tip.ru);details.append(line)}
+  details.append(head,tr('P1 first, P3 last. Static hints only. Compare actual rows and buffer reads in Oracle before changing SQL.','Сначала P1, затем P2 и P3. Статические подсказки. Перед изменениями сравните фактические строки и чтения буферов в Oracle.'));
+  for(const tip of p.tips){const line=document.createElement('p');line.textContent='P'+tip.priority+' · '+tip.key+' · '+tr(tip.en,tip.ru);details.append(line)}
   panel.append(details);
   report={profile:p,checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
    while(lines[row+1]<=at)row++;
