@@ -220,6 +220,34 @@ with sync_playwright() as pw:
     sql.fill("select 1 from dual;\n"*200)
     page.click("#mini")
     assert sql.evaluate("q=>q.scrollTop") > 0
+    sql.fill("select * from books where id=null")
+    page.click("#cloneTab")
+    sql.fill("select * from books where id is null")
+    page.click("#compare")
+    assert "OL005 1 → 0" in page.inner_text("#diff")
+    assert page.locator("#diff .plus").count() == page.locator("#diff .minus").count() == 1
+    page.locator("#tabs button").first.click()
+    assert sql.input_value().endswith("id=null")
+    page.click("#planTitle")
+    plan = """| Id | Operation | Name | Starts | E-Rows | A-Rows | Buffers | Cost (%CPU) |
+| 0 | SELECT STATEMENT | | 1 | | 10 | 50 | 120 (2) |
+| 1 |  HASH JOIN | | 1 | 10 | 10 | 50 | 115 (2) |
+|*2 |   TABLE ACCESS FULL | PRIVATE_OBJ | 2 | 10 | 2K | 30 | 70 (1) |
+| 3 |   NESTED LOOPS | | 1 | 2 | 2 | 20 | 40 (1) |
+| 4 |    MERGE JOIN | | 1 | 2 | 2 | 10 | 30 (1) |"""
+    page.set_input_files("#planFile", sample("plan.txt", plan.encode()))
+    page.wait_for_selector("#tree details")
+    assert page.locator("#tree details").count() == 5
+    assert page.locator("#tree > details").count() == 1
+    assert "A-Rows 2000" in page.inner_text("#tree")
+    with page.expect_download() as exported:
+        page.click("#planBook")
+    with zipfile.ZipFile(exported.value.path()) as z:
+        data = b"".join(z.read(path) for path in z.namelist())
+        assert b"PRIVATE_OBJ" not in data and b"ROWS" in data and b"MERGE JOIN" in data
+    page.fill("#planText", "invalid")
+    page.click("#planRun")
+    assert page.is_disabled("#planBook")
     for width in [390, 1280]:
         page.set_viewport_size(dict(width=width,height=820))
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width

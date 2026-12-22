@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-X5hRGHU31KDNgUG1biV3zJ+atxDGRAzexSigvxetvYU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jf9ssyRMdJcoG8CzhhwH9GNQGhyqD1eIKbBh7coG8Ts='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -32,12 +32,15 @@ main{max-width:1510px}#tools{margin-top:16px;gap:6px}#tools>*{font-size:14px;min
 @media(min-width:791px){.grid{grid-template-columns:minmax(0,var(--width,59%)) minmax(0,1fr)}}@media(max-width:790px){#split{display:none}.editor{padding-left:45px;padding-right:18px}#gutter{font-size:11px;line-height:24.75px;width:45px}#paint,#shade{left:45px;right:18px}#rail{width:18px}}
 .wide .grid>section:first-child{position:fixed;inset:0;z-index:20;overflow:auto;border-radius:0}.wide #sql{height:max(260px,calc(100dvh - 265px))}.wide{overflow:hidden}
 body.dark{background:#0b1924;color:#e3edf6;color-scheme:dark}.dark :is(section,details){background:#142938;border-color:#385064}.dark :is(button,select,input),.dark #quality div:not(:first-child){color:#e2eef5;background:#203d50;border-color:#486678}.dark :is(a,small,strong,header span){color:#87e2d4}.dark #results button.warning strong{color:#ffad84}.dark button:hover,.dark button[aria-pressed=true]{background:#00695d}
+#plan,#plan+section{margin-top:14px}#tabs{margin-bottom:14px}#planFile{max-width:100%}#planText{height:170px}#tree,#diff{overflow:auto;max-height:520px;overflow-wrap:anywhere}#tree details{padding:10px 0 6px 12px;border-radius:4px;border-left:3px solid #309480;margin:8px 0}#tree details details{min-width:220px}#tree summary{font:600 14px/1.6 monospace}#tree p{font-size:14px;margin:6px}#diff div{font:14px/1.7 monospace;white-space:pre-wrap;padding:3px 8px}#diff .plus{background:#d9f7e7;color:#06482e}#diff .minus{background:#ffe5df;color:#862917}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
 <h1 id="heading"></h1><p id="privacy"></p>
 <section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls,.txt,.pkb,.pks,.plsql"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
 <div class="row"><select id="filter" aria-label="Severity"><option id="all" value=""></option><option id="warn" value="warning"></option><option id="rev" value="review"></option></select><button id="back"></button><button id="forward"></button><button id="excel"></button></div><div id="cursor" style="overflow-wrap:anywhere" role="status"></div><small id="hint"></small><p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
+<details id="plan"><summary id="planTitle"></summary><p id="planHint"></p><input type="file" id="planFile" accept=".txt,.log,.plan"><textarea id="planText" spellcheck="false" aria-label="DBMS_XPLAN" placeholder="| Id | Operation | Name | Rows | Cost (%CPU) |"></textarea><div class="row"><button id="planRun"></button><button id="planBook" disabled></button><span id="planState" role="status"></span></div><div id="tree"></div></details>
+<section><div class="row" id="tabs"></div><div class="row"><button id="newTab"></button><button id="cloneTab"></button><button id="removeTab"></button><select id="baseline" aria-label="Baseline"></select><button id="compare"></button></div><small id="tabHint"></small><div id="diff"></div></section>
 <div class="grid"><section><div class="row"><label for="sql"><b>SQL / PL/SQL</b></label><select id="sample"></select><button id="load"></button></div>
 <div class="row" id="tools"><input type="search" id="needle" autocomplete="off"><button id="earlier" aria-label="Previous match">↑</button><button id="later" aria-label="Next match">↓</button><small id="found" role="status"></small><button id="fold"></button><button id="theme"></button><button id="wide"></button><input id="split" type="range" min="38" max="72" value="59" aria-label="Editor width"></div><div hidden id="reader"></div>
 <div class="editor"><div id="gutter" aria-hidden="true"></div><div id="shade"></div><div id="rail"><canvas id="mini" width="60" height="700"></canvas><div id="viewbox"></div></div><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
@@ -690,6 +693,62 @@ function workbook(rows,summary=[],advice=[]){
  return new Blob([...parts,...dir,Uint8Array.from([...u(0x06054b50),...ints(0,0,dir.length,dir.length),...u(dir.reduce((n,x)=>n+x.length,0)),...u(offset),0,0])],{type:mime+'sheet'});
 }
 
+function parsePlan(text){
+ let header,base=null;
+ const nodes=[],stack=[];
+ for(const line of text.split(/\r?\n/)){
+  if(!line.trimStart().startsWith('|'))continue;
+  const cells=line.trim().slice(1).split('|'),labels=cells.map(x=>x.trim().toUpperCase());
+  if(labels.includes('ID')&&labels.includes('OPERATION')){
+   if(nodes.length)break;
+   header=labels;continue;
+  }
+  if(!header)continue;
+  const get=key=>cells[header.indexOf(key)]||'',id=get('ID').replace('*','').trim(),raw=get('OPERATION');
+  if(!/^\d+$/.test(id)||!raw.trim())continue;
+  const value=k=>{
+   const match=get(k).trim().replace(/,/g,'').match(/^([\d.]+)\s*([KMGTP]?)/i);
+   if(!match)return null;
+   const v=Number(match[1])*1000**' KMGTP'.indexOf(match[2].toUpperCase()||' ');
+   return Number.isFinite(v)?v:null;
+  };
+  const op=raw.trim().toUpperCase(),indent=raw.length-raw.trimStart().length;
+  while(stack.length&&stack[stack.length-1].indent>=indent)stack.pop();
+  const parent=stack[stack.length-1],cost=value(header.find(k=>k.startsWith('COST')));
+  const kind=/TABLE ACCESS.*FULL/.test(op)?'FULL':op.includes('NESTED LOOPS')?'NL':op.includes('HASH JOIN')?'HASH':op.includes('MERGE JOIN')?'MERGE':'';
+  const n={id,op,kind,indent,parent:parent?.id??'',depth:stack.length,cost,est:value('E-ROWS')??value('ROWS'),actual:value('A-ROWS'),starts:value('STARTS'),buffers:value('BUFFERS'),name:get('NAME').trim(),flags:[]};
+  stack.push(n);nodes.push(n);
+ }
+ const top=nodes.filter(n=>n.parent!==''&&n.cost>0).sort((a,b)=>b.cost-a.cost).slice(0,3);
+ for(const n of nodes){
+  if(top.includes(n))n.flags.push('COST');
+  if(n.kind)n.flags.push(n.kind);
+  if(n.est>0&&n.actual!==null&&n.starts>0){
+   const ratio=n.actual/n.starts/n.est;
+   if(ratio>=10||ratio<=.1)n.flags.push('ROWS');
+  }
+ }
+ return nodes;
+}
+function differences(a,b){
+ const x=a.split('\n'),y=b.split('\n'),out=[];
+ let i=0,j=0,m=x.length,n=y.length;
+ while(i<m&&j<n&&x[i]===y[j]){i++;j++}
+ while(m>i&&n>j&&x[m-1]===y[n-1]){m--;n--}
+ const start=i,w=n-j+1,dp=(m-i+1)*w<=1500000?new Uint32Array((m-i+1)*w):null;
+ if(dp)for(let r=m-1;r>=i;r--)for(let c=n-1;c>=j;c--){
+  const k=(r-start)*w+c-start;
+  dp[k]=x[r]===y[c]?dp[k+w+1]+1:Math.max(dp[k+w],dp[k+1]);
+ }
+ while(i<m||j<n){
+  const k=(i-start)*w+j-start;
+  if(i<m&&j<n&&x[i]===y[j]){i++;j++}
+  else if(i<m&&(j===n||!dp||dp[k+w]>=dp[k+1]))out.push(['−',i+1,x[i++]]);
+  else out.push(['+',j+1,y[j++]]);
+ }
+ return {out,coarse:!dp};
+}
+
 const el=id=>document.getElementById(id),sql=el('sql'),state=el('state'),results=el('results'),sample=el('sample');
 const ids=Object.keys(rules).sort();
 let ru=false,previous=null,ran=false;
@@ -968,7 +1027,7 @@ el('export').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function reset(){indexText();
+function reset(){el('diff').replaceChildren();indexText();
  el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
@@ -1038,10 +1097,103 @@ function guide(){
  }
  el('matches').textContent=list.children.length+' / '+ids.length;
 }
+const sheets=[{id:1,text:''}];let activeSheet=0,serial=1,planRows=[],reading=0;
+function tabs(){
+ const bar=el('tabs'),base=el('baseline'),old=base.value;
+ bar.replaceChildren();base.replaceChildren();
+ sheets.forEach((v,i)=>{
+  const label='SQL '+v.id,b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',String(i===activeSheet));
+  b.onclick=()=>switchTo(i);bar.append(b);
+  if(i!==activeSheet)base.add(new Option(label,String(i)));
+ });
+ if([...base.options].some(o=>o.value===old))base.value=old;
+ el('compare').disabled=el('removeTab').disabled=base.disabled=sheets.length===1;
+}
+function switchTo(i){
+ Object.assign(sheets[activeSheet],{text:sql.value,previous,ran,top:sql.scrollTop,left:sql.scrollLeft,choice:sample.value});
+ activeSheet=i;const v=sheets[i];sql.value=v.text;sample.value=v.choice||'';previous=v.previous??null;opened=null;
+ tabs();if(v.ran)analyze();else reset();sql.scrollTop=v.top||0;sql.scrollLeft=v.left||0;sync();
+}
+for(const id of ['newTab','cloneTab'])el(id).onclick=()=>{sheets.push({id:++serial,text:id==='cloneTab'?sql.value:''});switchTo(sheets.length-1)};
+el('removeTab').onclick=()=>{
+ if(sheets.length<2||sql.value&&!confirm(tr('Close this SQL tab?','Закрыть вкладку SQL?')))return;
+ const old=activeSheet;switchTo(old?old-1:1);sheets.splice(old,1);if(!old)activeSheet=0;tabs();
+};
+el('baseline').onchange=()=>el('diff').replaceChildren();
+el('compare').onclick=()=>{
+ const panel=el('diff'),v=sheets[+el('baseline').value],a=v.text,b=sql.value;panel.replaceChildren();
+ if(Math.max(a.length,b.length)>500000){panel.textContent=errorText(Error('Limit exceeded.'));return}
+ const {out,coarse}=differences(a,b);
+ panel.textContent='SQL '+v.id+' → SQL '+sheets[activeSheet].id+' · '+tr('Changed lines','Изменённые строки')+' '+out.length+(coarse?tr(' · Large block comparison',' · Сравнение крупными блоками'):'');
+ try{
+  const counts=s=>{const r=new Map();for(const n of review(s))r.set(n.code,(r.get(n.code)||0)+1);return r};
+  const from=counts(a),to=counts(b),codes=new Set([...from.keys(),...to.keys()]);
+  const p=document.createElement('p');p.textContent=tr('Findings','Замечания')+' · '+([...codes].map(k=>k+' '+(from.get(k)||0)+' → '+(to.get(k)||0)).join(' | ')||'0 → 0');panel.append(p);
+ }catch(e){panel.append(' · '+errorText(e))}
+ for(const [sign,no,line] of out.slice(0,1000)){
+  const r=document.createElement('div');r.className=sign==='+'?'plus':'minus';r.textContent=sign+' '+no+'  '+line;panel.append(r);
+ }
+ if(out.length>1000)panel.append(tr('First 1,000 changes shown','Показаны первые 1000 изменений'));
+};
+const planHelp={
+ FULL:['Full scan. Check selectivity, partitions and buffers. Reading most rows can justify a scan.','Полное сканирование. Сверьте долю строк, секции и Buffers. При большой выборке сканирование может быть оправдано.'],
+ NL:['Nested loops. Inspect outer rows and inner Starts and buffers.','Nested Loops. Сверьте строки внешнего источника, Starts и Buffers внутреннего.'],
+ HASH:['Hash join. Check build input and TEMP spills.','Hash Join. Проверьте объём входа для хеш-таблицы и выгрузки в TEMP.'],
+ MERGE:['Merge join. Inspect input ordering and sort costs.','Merge Join. Проверьте порядок входов и затраты на сортировки.'],
+ COST:['Top three non-root estimates. Costs include subtrees. Do not sum them.','Одна из трёх наибольших оценок без корня. Cost включает поддерево, складывать значения нельзя.'],
+ ROWS:['Rows per start differ from the estimate by at least 10×. Check statistics and filter selectivity.','Строки на запуск отличаются от оценки минимум в 10 раз. Проверьте статистику и селективность.']
+};
+function drawPlan(){
+ const tree=el('tree');tree.replaceChildren();el('planBook').disabled=!planRows.length;
+ if(!planRows.length)return;
+ const stack=[];
+ for(const n of planRows){
+  const box=document.createElement('details'),head=document.createElement('summary');box.open=true;
+  head.textContent='#'+n.id+' · '+n.op+' '+n.name+' · Cost '+(n.cost??'—')+' · E-Rows '+(n.est??'—')+' · A-Rows '+(n.actual??'—')+' · Starts '+(n.starts??'—')+' · Buffers '+(n.buffers??'—');
+  box.append(head);
+  for(const key of n.flags){const p=document.createElement('p');p.textContent=tr(...planHelp[key]);box.append(p)}
+  const depth=Math.min(n.depth,12);(stack[depth-1]||tree).append(box);stack[depth]=box;
+ }
+}
+function invalidatePlan(){reading++;planRows=[];drawPlan();el('planState').textContent=''}
+el('planText').oninput=invalidatePlan;
+el('planRun').onclick=()=>{
+ invalidatePlan();const value=el('planText').value;
+ if(value.length>500000){el('planState').textContent=errorText(Error('Limit exceeded.'));return}
+ planRows=parsePlan(value);
+ el('planState').textContent=planRows.length?tr('Operations · ','Операций · ')+planRows.length:tr('No DBMS_XPLAN table detected.','Таблица DBMS_XPLAN не найдена.');
+ drawPlan();
+};
+el('planFile').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ e.target.value='';invalidatePlan();const seq=reading;
+ try{
+  if(file.size>2000003)throw Error('Limit exceeded.');
+  const value=await file.text();if(seq!==reading)return;
+  el('planText').value=value;el('planRun').click();
+ }catch{if(seq===reading)el('planState').textContent=tr('Check file size and encoding','Проверьте размер и кодировку')}
+};
+el('planBook').onclick=()=>{
+ const rows=[['ID','Parent','Operation','Cost','Buffers','Signals']],summary=[['ID','Parent','E-Rows','A-Rows','Starts','Buffers','Depth','Cost']],advice=[['ID','Check','Recommendation']];
+ for(const n of planRows){
+  const op=/^(SELECT STATEMENT|TABLE ACCESS FULL|INDEX (UNIQUE|RANGE|FULL) SCAN|SORT ORDER BY|HASH JOIN|NESTED LOOPS|MERGE JOIN|FILTER|VIEW)$/.test(n.op)?n.op:n.kind||'OTHER';
+  rows.push([n.id,n.parent,op,n.cost??'',n.buffers??'',n.flags.join(', ')]);
+  summary.push([n.id,n.parent,n.est??'',n.actual??'',n.starts??'',n.buffers??'',n.depth,n.cost??'']);
+  for(const key of n.flags)advice.push([n.id,key,tr(...planHelp[key])]);
+ }
+ const a=document.createElement('a');a.href=URL.createObjectURL(workbook(rows,summary,advice));a.download='OraLens-plan.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+};
+
 function language(){
+ tabs();drawPlan();
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
  const copy={
+ newTab:['+ New SQL','+ Новая вкладка'],cloneTab:['Duplicate','Дублировать'],removeTab:['Close tab','Закрыть вкладку'],compare:['Compare with current','Сравнить с текущей'],
+ tabHint:['Tabs last until reload. Choose a baseline to compare with the current tab.','Вкладки хранятся до перезагрузки. Выберите исходную версию для сравнения с текущей.'],
+ planTitle:['Oracle execution plan · DBMS_XPLAN','План выполнения Oracle · DBMS_XPLAN'],
+ planHint:['Paste one pipe-delimited plan or open UTF-8 text. Preserve indentation. Cost is an estimate, not elapsed time. Excel excludes object names and predicates.','Вставьте один план с разделителями | или откройте UTF-8. Сохраните отступы. Cost — оценка оптимизатора, не время. Excel исключает имена объектов и предикаты.'],
+ planRun:['Read plan','Разобрать план'],planBook:['Plan → Excel','План → Excel'],
  fold:['Fold blocks','Блоки'],theme:['Dark theme','Тёмная тема'],wide:['Full screen','На весь экран'],
  all:['All levels','Все уровни'],warn:['Warning','Предупреждения'],rev:['Review','Проверить'],back:['← Previous','← Назад'],forward:['Next →','Далее →'],excel:['Excel · all files','Excel · весь пакет'],
  hint:['TXT extraction is partial. Check the original. Excel uses file numbers and includes all levels.','Из TXT извлекаются отдельные фрагменты. Сверьте с оригиналом. В Excel включены все уровни и номера файлов.'],
