@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H2tkrDLyTeKn8d6PoN0wdrIu2riPjfkW0yXaxWjDzxE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4YgibjHyKMEyU7+k48vdO8urig5Nb1uWMdXB59XpJac='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -23,6 +23,7 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 #rules pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#102839;color:#e3f6ff;border-radius:8px}#rules b{display:block;margin-top:12px}a{overflow-wrap:anywhere}
 [hidden]{display:none!important}.bars label{display:block;font-size:.9rem;font-weight:600;margin:8px 0}.bars progress{display:block;width:100%;height:13px;accent-color:#087561}.bars .warning{accent-color:#b95113}#fileList{max-height:230px;overflow:auto}#fileList button{display:block;max-width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0}#batchState:empty{margin:0}
 #map:empty{display:none}#map input{width:100%;padding:10px}#map>div{max-height:320px;overflow:auto}#map button{max-width:100%;overflow-wrap:anywhere;margin:3px;padding:6px;background:#e1f3ef;color:#11463e}#map button:first-child{background:#12384b;color:white}#map>div>div{border-bottom:1px solid #ccc;padding:6px 0}
+#pl:empty{display:none}#pl{max-height:380px;overflow:auto}#pl button{display:block;max-width:100%;overflow-wrap:anywhere;margin:5px 0;text-align:left}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
@@ -33,7 +34,7 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 <div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
 <div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
-<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><details id="map"></details><div id="stats" class="bars"></div><div id="results"></div></section></div>
+<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><details id="pl"></details><details id="map"></details><div id="stats" class="bars"></div><div id="results"></div></section></div>
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
@@ -395,6 +396,109 @@ function drawMap(blocks,t,s){
  search.oninput=draw;draw();
 }
 
+function plsql(s,t,add,render){
+ const w=i=>t[i]?.v,id=x=>!!x&&/^[A-Z][A-Z0-9_$#]*$/.test(x);
+ if(!t.some(x=>['FUNCTION','PROCEDURE','BEGIN','DECLARE','PACKAGE','EXECUTE'].includes(x.v)))return;
+ const units=[],rows=[],known=new Set(),m={packages:0,routines:0,branches:0,handlers:0,commits:0,dynamic:0,cursors:0,calls:0};
+ function show(i,label){if(rows.length<300)rows.push({i,label})}
+ function flag(i,key,en,ru){add(key,en,ru);show(i,key+' · '+w(i))}
+ for(let i=0;i<t.length;i++){
+  const a=w(i);
+  if(a==='PACKAGE'&&id(w(i+1))){
+   const j=i+(w(i+1)==='BODY'?2:1);
+   show(i,'PACKAGE '+(j===i+2?'BODY ':'')+w(j));m.packages++;
+  }
+  if(!['PROCEDURE','FUNCTION'].includes(a)||!id(w(i+1)))continue;
+  const name=w(i+1),params=[];
+  let j=i+2,depth=0;
+  for(;j<t.length&&w(j)!==';';j++){
+   if(!depth&&['IS','AS'].includes(w(j)))break;
+   if(w(j)==='(')depth++;
+   else if(w(j)===')')depth--;
+   else if(depth===1&&['(',','].includes(w(j-1))&&id(w(j)))params.push(j);
+  }
+  const body=['IS','AS'].includes(w(j));
+  known.add(name);units.push({i,name,params,body,start:j+1});i=j;
+ }
+ for(let k=0;k<units.length;k++){
+  const u=units[k],stop=units[k+1]?.i??t.length;
+  show(u.i,w(u.i)+' '+u.name+(u.body?'':' · SPEC'));
+  if(!u.body)continue;
+  m.routines++;
+  let begin=-1,branches=0;
+  const locals=[],uses=new Set();
+  for(let j=u.start;j<stop;j++){
+   const a=w(j);
+   if(a==='END'&&w(j+1)===u.name)break;
+   if(a==='BEGIN'&&begin<0)begin=j;
+   if(begin<0&&(j===u.start||w(j-1)===';')&&id(a)&&['NUMBER','VARCHAR2','DATE','CHAR','BOOLEAN','PLS_INTEGER','TIMESTAMP','CLOB','INTEGER'].includes(w(j+1))){locals.push(j);continue}
+   if(w(j-1)!=='.'&&w(j+1)!=='=>')uses.add(a);
+   if(w(j-1)!=='END'&&['IF','ELSIF','WHEN','LOOP'].includes(a))branches++;
+   if(begin>=0&&known.has(a)&&w(j-1)!=='.'&&(w(j+1)==='('||w(j+1)===';'&&['BEGIN',';','THEN','ELSE'].includes(w(j-1)))){
+    m.calls++;show(j,u.name+' → '+a);
+   }
+  }
+  if(begin<0)continue;
+  m.branches+=branches;
+  show(u.i,u.name+' · IF / ELSIF / WHEN / LOOP × '+branches);
+  if(branches>=10)flag(u.i,'BRANCHES','Ten or more decision points. Review independent paths and test boundaries.','От десяти точек ветвления. Проверьте независимые пути и граничные условия.');
+  for(const j of u.params)if(!uses.has(w(j)))flag(j,'PARAM','Parameter not referenced in this routine. Check callers before changing its signature.','Параметр не используется в теле. Проверьте вызовы перед изменением сигнатуры.');
+  for(const j of locals)if(!uses.has(w(j)))flag(j,'LOCAL','No reference to a local declaration found. Check initialization side effects.','Нет ссылок на переменную. Проверьте побочные эффекты инициализации.');
+ }
+ const open=new Map();
+ function flush(){for(const i of open.values())flag(i,'CURSOR_CLOSE','No matching CLOSE in this section. Check ownership and exception paths.','Не найден CLOSE. Проверьте владельца курсора и обработку исключений.');open.clear()}
+ for(let i=0;i<t.length;i++){
+  const a=w(i),b=w(i+1);
+  if(['FUNCTION','PROCEDURE'].includes(a))flush();
+  if(a==='OPEN'&&id(b)&&w(i+2)!=='FOR'){m.cursors++;open.set(b,i+1);show(i,'OPEN '+b)}
+  if(a==='CLOSE')open.delete(b);
+  if(a==='COMMIT'){
+   m.commits++;show(i,'COMMIT');
+   if(w(i-2)==='COMMIT'&&w(i-1)===';')flag(i,'DOUBLE_COMMIT','Consecutive commits. Check transaction boundaries.','Два COMMIT подряд. Проверьте границы транзакции.');
+  }
+  if(a==='WHEN'&&b==='OTHERS'){
+   m.handlers++;show(i,'WHEN OTHERS');
+   if(w(i+2)==='THEN'&&['NULL','RETURN','ROLLBACK'].includes(w(i+3))&&w(i+4)===';'&&w(i+5)==='END')
+    flag(i,'HANDLER','Catch-all handler exits without propagating the exception. Check the error contract.','Общий обработчик завершает работу без передачи исключения. Проверьте контракт ошибок.');
+  }
+  if(a!=='EXECUTE'||b!=='IMMEDIATE')continue;
+  m.dynamic++;
+  const raw=t[i+2]&&s.slice(t[i+2].at,t[i+2].end);
+  let j=i+3,depth=0,using=false,n=0,skip=false;
+  for(;j<t.length&&w(j)!==';';j++){
+   const x=w(j);
+   if(x==='(')depth++;
+   if(x===')')depth--;
+   if(depth)continue;
+   if(x==='RETURNING'||x==='RETURN')skip=true;
+   if(x==='USING'){using=true;n=1}
+   if(using&&x===',')n++;
+  }
+  if(skip||w(i+2)!=='STRING_LITERAL'||!raw.startsWith("'")||!['INTO','USING',';','BULK'].includes(w(i+3))){
+   flag(i,'DYNAMIC','SQL assembled at runtime or unsupported syntax. Verify binds manually.','Текст формируется при выполнении или синтаксис не поддержан. Сверьте параметры вручную.');continue;
+  }
+  try{
+   const inner=tokenize(raw.slice(1,-1).replaceAll("''","'")),slots=[];
+   for(let k=0;k<inner.length;k++)if(inner[k].v===':'&&/^[A-Z0-9_$#]+$/.test(inner[k+1]?.v||''))slots.push(inner[k+1].v);
+   const expected=['BEGIN','DECLARE','CALL'].includes(inner[0]?.v)?new Set(slots).size:slots.length;
+   show(i,'EXECUTE IMMEDIATE · '+expected+' / USING '+n);
+   if(expected!==n)flag(i,'BINDS','Placeholder count differs from USING. Check positional SQL binds and repeated names in PL/SQL.','Число параметров отличается от USING. Сверьте позиции SQL и повторные имена в PL/SQL.');
+  }catch{flag(i,'DYNAMIC','Review SQL text manually.','Проверьте текст вручную.')}
+ }
+ flush();
+ if(render){
+  const box=el('pl'),head=document.createElement('summary');
+  head.textContent='PL/SQL · '+m.routines+tr(' routines · ',' подпрограмм · ')+m.calls+tr(' calls',' вызовов');
+  box.append(head,tr('Approximate local calls and branch counts. First 300 entries.','Приблизительные связи и число ветвлений. Первые 300 записей.'));
+  for(const {i,label} of rows){
+   const b=document.createElement('button');b.textContent=label;
+   b.onclick=()=>{sql.focus();sql.setSelectionRange(t[i].at,t[i].end);sql.scrollTop=Math.max(0,(s.slice(0,t[i].at).split('\n').length-3)*parseFloat(getComputedStyle(sql).lineHeight));sync()};
+   box.append(b);
+  }
+ }
+ return m;
+}
+
 function profile(s,notes,render){
  const tokens=tokenize(s),stack=[false],p={selects:0,joins:0,depth:0,branches:0},tips=new Map();
  let active=0;
@@ -419,8 +523,9 @@ function profile(s,notes,render){
  optimization(s,tokens,add);
  const blocks=dependencies(tokens,add);if(render)drawMap(blocks,tokens,s);
  if(tips.has('FILTER_FN'))tips.delete('OL009');
+ p.plsql=plsql(s,tokens,add,render);
  const ranked=[...tips.values()];
- for(const tip of ranked)tip.priority=['FANOUT','OL012','OL025','OL017','LEFT_JOIN'].includes(tip.key)?1:['SOURCE','STAR','OL035'].includes(tip.key)?3:2;
+ for(const tip of ranked)tip.priority=['BINDS','HANDLER','FANOUT','OL012','OL025','OL017','LEFT_JOIN'].includes(tip.key)?1:['SOURCE','STAR','OL035'].includes(tip.key)?3:2;
  ranked.sort((a,b)=>a.priority-b.priority);
  return {...p,tips:ranked};
 }
@@ -662,7 +767,7 @@ el('export').onclick=()=>{
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
 function reset(){
- el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
+ el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
  highlight();

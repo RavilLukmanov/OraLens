@@ -132,6 +132,21 @@ with sync_playwright() as pw:
         sql.fill(query)
         page.click("#run")
         assert key in page.text_content("#profile")
+    sql.fill("create or replace package body demo as procedure helper is begin null; end helper; procedure run(p_unused number) is spare number; unused_var number; begin helper; open cur; commit; commit; execute immediate 'select :x+:x from dual' into spare using 1; exception when others then null; end run; end demo;")
+    page.click("#run")
+    page.click("#pl summary")
+    assert "RUN → HELPER" in page.inner_text("#pl")
+    for key in ["PARAM", "LOCAL", "DOUBLE_COMMIT", "BINDS", "CURSOR_CLOSE", "HANDLER"]:
+        assert key in page.text_content("#profile")
+    page.get_by_text("RUN → HELPER", exact=True).click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "helper"
+    for statement in [
+        "begin execute immediate 'begin f(:p,:p); end;' using 1; end;",
+        "begin execute immediate 'select :p+:p from dual' into n using 1,2; end;",
+    ]:
+        sql.fill(statement)
+        page.click("#run")
+        assert "BINDS" not in page.text_content("#profile")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4
