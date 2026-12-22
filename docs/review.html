@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/Yc8aj4trd770c5eRLCrM4u52i7FaopsbFcdZf5V6fM='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H2tkrDLyTeKn8d6PoN0wdrIu2riPjfkW0yXaxWjDzxE='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -22,6 +22,7 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 @media(forced-colors:active){#paint{display:none}#sql.lit{color:CanvasText}}
 #rules pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#102839;color:#e3f6ff;border-radius:8px}#rules b{display:block;margin-top:12px}a{overflow-wrap:anywhere}
 [hidden]{display:none!important}.bars label{display:block;font-size:.9rem;font-weight:600;margin:8px 0}.bars progress{display:block;width:100%;height:13px;accent-color:#087561}.bars .warning{accent-color:#b95113}#fileList{max-height:230px;overflow:auto}#fileList button{display:block;max-width:100%;text-align:left;overflow-wrap:anywhere;margin:5px 0}#batchState:empty{margin:0}
+#map:empty{display:none}#map input{width:100%;padding:10px}#map>div{max-height:320px;overflow:auto}#map button{max-width:100%;overflow-wrap:anywhere;margin:3px;padding:6px;background:#e1f3ef;color:#11463e}#map button:first-child{background:#12384b;color:white}#map>div>div{border-bottom:1px solid #ccc;padding:6px 0}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
@@ -32,7 +33,7 @@ button:disabled{opacity:.55;cursor:default}#sample{min-width:0}#status{margin:8p
 <div class="editor"><pre id="paint" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
 <div class="row"><button id="run"></button><button id="format"></button><button id="undo" disabled></button><button id="clear"></button></div>
 <div id="status" role="status"></div><small id="size"></small> · <small id="shortcut"></small></section>
-<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><div id="stats" class="bars"></div><div id="results"></div></section></div>
+<section><h2 id="notes"></h2><p id="state" role="status"></p><div id="profile" style="overflow-wrap:anywhere"></div><details id="map"></details><div id="stats" class="bars"></div><div id="results"></div></section></div>
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
@@ -302,7 +303,99 @@ function optimization(s,t,add){
  finish();
 }
 
-function profile(s,notes){
+function dependencies(t,add){
+ const blocks=[],stack=[],w=i=>t[i]?.v, names=new Map(),edges=[];
+ const stop=new Set('ON JOIN LEFT RIGHT FULL OUTER INNER CROSS NATURAL WHERE GROUP ORDER UNION MINUS INTERSECT HAVING CONNECT START FETCH OFFSET USING FOR MODEL PIVOT UNPIVOT AS SELECT BY'.split(' '));
+ const id=v=>v&&/^[A-Z][A-Z0-9_$#]*$/.test(v)&&!stop.has(v)&&!['QUOTED_ID','STRING_LITERAL'].includes(v);
+ let q=null,seq=1,depth=0,previous=null;
+ const key=n=>seq+'/'+n;
+ function block(i){
+  const decl=w(i-1)==='('&&w(i-2)==='AS'&&id(w(i-3))?w(i-3):null;
+  const b={n:blocks.length+1,i,seq,depth,decl,parent:stack[stack.length-1],sources:[],refs:[],aliases:new Set(),children:[],used:false};
+  if(decl)names.set(key(decl),b);
+  if(b.parent)b.parent.children.push(b);
+  if(previous){previous.next=b;previous=null}
+  blocks.push(b);return b;
+ }
+ for(let i=0;i<t.length;i++){
+  const a=w(i),b=w(i+1);
+  if(a===';'){seq++;q=previous=null;continue}
+  if(a==='('){stack.push(q);depth++;continue}
+  if(a===')'){q=stack.pop();depth--;continue}
+  if(a==='SELECT'){q=block(i);continue}
+  if(!q)continue;
+  if(id(a)&&b==='.')q.refs.push([a,i]);
+  if(depth!==q.depth)continue;
+  if(['UNION','MINUS','INTERSECT'].includes(a)){q.op=a+(b==='ALL'?' ALL':'');previous=q;q=null;continue}
+  if(a==='GROUP'&&b==='BY')q.group=i+2;
+  if(a==='FROM')q.from=i;
+  if(!['FROM','JOIN'].includes(a))continue;
+  if(b==='('){q.inline=true;continue}
+  if(!id(b))continue;
+  let j=i+2,name=b;
+  if(w(j)==='.'&&id(w(j+1))){name+='.'+w(j+1);j+=2}
+  const alias=id(w(j))?w(j):name.split('.').pop();
+  q.aliases.add(alias);
+  const target=names.get(key(name));
+  if(target&&target!==q)target.used=true;
+  q.sources.push({name,alias,i:i+1,target,kind:a});
+  if(a==='JOIN'&&w(j+1)==='ON'&&w(j+3)==='.'&&w(j+5)==='='&&w(j+7)==='.'){
+   const left=w(j+2),right=w(j+6);
+   if(left===alias||right===alias)edges.push([q,left===alias?right:left]);
+  }
+ }
+ for(const q of blocks){
+  if(q.decl&&!q.used)add('CTE_UNUSED','No direct FROM or JOIN reference to a CTE found. Verify comma joins and indirect references.','Не найдена прямая ссылка на CTE через FROM или JOIN. Проверьте связи через запятую и косвенные ссылки.');
+  for(const [name,i] of q.refs){
+   if(q.aliases.has(name))continue;
+   let outer=q.parent;
+   while(outer&&!outer.aliases.has(name))outer=outer.parent;
+   if(outer){q.outer={name,i,target:outer};add('CORRELATED','Outer alias referenced. Check Starts and actual rows before testing a join or preaggregation.','Ссылка на внешний псевдоним. Проверьте Starts и фактические строки перед заменой на JOIN или агрегацию.');break}
+  }
+  if(w(q.i+1)==='DISTINCT'&&q.group&&q.from){
+   const fields=t.slice(q.i+2,q.from).map(x=>x.v);
+   if(fields.length&&fields.every((v,k)=>v===w(q.group+k)&&(k%2?v===',':id(v)))&&[undefined,';',')','ORDER','HAVING'].includes(w(q.group+fields.length)))
+    add('DISTINCT_GROUP','Projection matches simple GROUP BY keys. Compare results without DISTINCT.','Поля совпадают с простыми ключами GROUP BY. Сравните результат без DISTINCT.');
+  }
+  if(q.op==='UNION'&&q.next){
+   const tag=b=>/^\d{1,12}$/.test(w(b.i+1))&&w(b.i+2)===','?Number(w(b.i+1)):null;
+   if(tag(q)!==null&&tag(q.next)!==null&&tag(q)!==tag(q.next))add('UNION_TAG','Different numeric tags separate adjacent branches. Verify duplicates inside each branch and the rest of the chain before UNION ALL.','Числовые метки различают соседние ветви. Перед UNION ALL проверьте дубли внутри ветвей и остальные части цепочки.');
+  }
+ }
+ for(const [q,base] of edges){
+  if(q.hubs?.has(base))add('FANOUT','Multiple joins share a source alias. Check one-to-many keys on both sides and compare totals before and after each join.','Несколько JOIN связаны с одним псевдонимом. Проверьте связи один-ко-многим и суммы до и после каждого соединения.');
+  (q.hubs??=new Set()).add(base);
+ }
+ return blocks;
+}
+function drawMap(blocks,t,s){
+ const panel=el('map');panel.replaceChildren();if(!blocks.length)return;
+ const title=document.createElement('summary'),search=document.createElement('input'),list=document.createElement('div'),count=document.createElement('small');
+ title.textContent=tr('Query map','Карта запросов')+' · '+blocks.length;
+ search.type='search';search.placeholder=tr('Table, alias, CTE, Q…','Таблица, псевдоним, CTE, Q…');search.setAttribute('aria-label',search.placeholder);
+ panel.append(title,search,count,list);
+ function draw(){
+  list.replaceChildren();let total=0;
+  for(const b of blocks){
+   const nodes=[['Q'+b.n+(b.decl?' · '+b.decl:''),b.i],...b.sources.map(x=>[x.kind+' '+x.name+(x.alias!==x.name?' '+x.alias:'')+(x.target?' → Q'+x.target.n:''),x.i]),...b.children.map(x=>['↳ Q'+x.n,x.i])];
+   if(b.outer)nodes.push(['↰ '+b.outer.name+' → Q'+b.outer.target.n,b.outer.i]);
+   if(b.next)nodes.push([b.op+' → Q'+b.next.n,b.next.i]);
+   if(!nodes.some(([label])=>label.includes(search.value.trim().toUpperCase())))continue;
+   if(++total>100)continue;
+   const row=document.createElement('div');
+   for(const [label,i] of nodes){
+    const button=document.createElement('button');button.textContent=label;
+    button.onclick=()=>{const {at,end}=t[i];sql.focus();sql.setSelectionRange(at,end);sql.scrollTop=Math.max(0,(s.slice(0,at).split('\n').length-3)*parseFloat(getComputedStyle(sql).lineHeight));sql.scrollLeft=Math.max(0,(at-s.lastIndexOf('\n',at)-12)*parseFloat(getComputedStyle(sql).fontSize)*.6);sync()};
+    row.append(button);
+   }
+   list.append(row);
+  }
+  count.textContent=' '+Math.min(100,total)+' / '+total+tr(' · Simple SELECT, FROM and JOIN only',' · Только простые SELECT, FROM и JOIN');
+ }
+ search.oninput=draw;draw();
+}
+
+function profile(s,notes,render){
  const tokens=tokenize(s),stack=[false],p={selects:0,joins:0,depth:0,branches:0},tips=new Map();
  let active=0;
  function add(k,en,ru){tips.set(k,{key:k,en,ru})}
@@ -324,9 +417,10 @@ function profile(s,notes){
  }
  for(const {code} of notes)if(['OL009','OL011','OL012','OL013','OL017','OL025','OL035'].includes(code))add(code,rules[code][1],ruRules[code][1]);
  optimization(s,tokens,add);
+ const blocks=dependencies(tokens,add);if(render)drawMap(blocks,tokens,s);
  if(tips.has('FILTER_FN'))tips.delete('OL009');
  const ranked=[...tips.values()];
- for(const tip of ranked)tip.priority=['OL012','OL025','OL017','LEFT_JOIN'].includes(tip.key)?1:['SOURCE','STAR','OL035'].includes(tip.key)?3:2;
+ for(const tip of ranked)tip.priority=['FANOUT','OL012','OL025','OL017','LEFT_JOIN'].includes(tip.key)?1:['SOURCE','STAR','OL035'].includes(tip.key)?3:2;
  ranked.sort((a,b)=>a.priority-b.priority);
  return {...p,tips:ranked};
 }
@@ -568,7 +662,7 @@ el('export').onclick=()=>{
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
 function reset(){
- el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
+ el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
  highlight();
@@ -579,7 +673,7 @@ function analyze(){
   const notes=review(s),lines=[0],columns=new Uint32Array(s.length+1);
   for(let j=0;j<s.length;j++){if(s[j]==='\n')lines.push(j+1);else columns[j+1]=columns[j]+(s.codePointAt(j)>65535?0:1)}
   let row=0;
-  const p=profile(s,notes),panel=el('profile');
+  const p=profile(s,notes,true),panel=el('profile');
   panel.textContent='SELECT · '+p.selects+' / JOIN · '+p.joins+tr(' / Nested levels · ',' / Вложенность · ')+p.depth+tr(' / Set operators · ',' / Операторы множеств · ')+p.branches;
   const details=document.createElement('details'),head=document.createElement('summary');
   head.textContent=tr('Performance checks · ','Проверки производительности · ')+p.tips.length;

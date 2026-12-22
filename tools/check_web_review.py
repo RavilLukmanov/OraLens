@@ -113,6 +113,25 @@ with sync_playwright() as pw:
         sql.fill(f"select (select id from t where x='a'),(SELECT id FROM t WHERE x='{literal}') from dual")
         page.click("#run")
         assert ("SUBQUERY" in page.text_content("#profile")) == (literal == "a")
+    sql.fill("with scoped as (select id from books) select a.id from scoped a where exists (select 1 from loans b where b.id=a.id)")
+    page.click("#run")
+    assert "CORRELATED" in page.text_content("#profile")
+    assert "CTE_UNUSED" not in page.text_content("#profile")
+    page.click("#map summary")
+    page.fill("#map input", "books")
+    assert page.locator("#map button").count() == 2
+    page.locator("#map button").last.click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "books"
+    page.click("#map summary")
+    for query, key in [
+        ("select a.id from t a join b x on x.id=a.id join c y on y.id=a.id", "FANOUT"),
+        ("select distinct id from t group by id", "DISTINCT_GROUP"),
+        ("select 1,id from t union select 2,id from u", "UNION_TAG"),
+        ("with z as (select id from t) select id from u", "CTE_UNUSED"),
+    ]:
+        sql.fill(query)
+        page.click("#run")
+        assert key in page.text_content("#profile")
     example = "select 'from where' from dual /* keep */ where id=null"
     sql.fill(example)
     assert page.locator("#paint .kw").count() == 4
