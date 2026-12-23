@@ -247,7 +247,7 @@ def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=
     return sorted(findings, key=lambda x: (x.line, x.column))
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('file', type=Path)
     parser.add_argument('--encoding', choices=('utf-8-sig', 'utf-8', 'cp1251'), default='utf-8-sig',
@@ -270,3 +270,7 @@ if __name__ == '__main__':
     if not results:
         rules = '/'.join(RULES if catalog else BASIC_RULES)
         print(f'No {rules} warnings. SQL validity was not checked.')
+
+
+if __name__ == '__main__':
+    main()
