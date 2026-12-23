@@ -6,4 +6,5 @@
 <main><h1>Contradictory equalities (OL022)</h1><p>One numeric ID cannot equal both values. Use IN if either value is acceptable.</p><h2>Before</h2><pre><code>SELECT title FROM books WHERE id=2 AND id=3;</code></pre>
 <h2>After</h2><pre><code>SELECT title FROM books WHERE id IN (2,3);</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL022">Try OL022 in your browser →</a></main></html>
+<a href="../review.html#OL022">Try OL022 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

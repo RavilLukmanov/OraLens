@@ -2,7 +2,7 @@
 
 ## Choose a build
 
-Open GitHub → Releases → v1.1.0. Choose Windows x64 or macOS arm64. Verify the archive using SHA256SUMS.txt and extract the ZIP. Keep the whole OraLens folder together. Launch OraLens.exe on Windows or OraLens from Terminal on Apple silicon. The builds are unsigned. If blocked, use the source instructions below.
+Open GitHub → Releases → v1.2.0. Choose Windows x64 or macOS arm64. Verify the archive using SHA256SUMS.txt and extract the ZIP. Keep the whole OraLens folder together. Launch OraLens.exe on Windows or OraLens from Terminal on Apple silicon. The builds are unsigned. If blocked, use the source instructions below.
 
 ## A five-minute tour
 
@@ -260,7 +260,7 @@ Choose **Import Data → Load Sample Schema**. Close the dialog, open [performan
 With the sample schema, analyze [oracle_review.sql](core/oracle_review.sql).
 OL010 checks text versus numeric literals in either order and direct
 column comparisons in a single-table WHERE or a two-table JOIN ON.
-The warning describes a conversion risk. Actual values are never read.
+The message includes the resolved owner, table, column and type on both sides when known. A numeric literal is labelled without printing its value. This is a risk of ORA-01722, not proof of a failing row. Actual values are never read.
 
 OL025 counts a direct legacy (+) join as an edge. In the three-table
 example, adding the missing condition removes the finding. OL012 reports

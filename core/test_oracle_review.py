@@ -58,3 +58,19 @@ class OracleReview(unittest.TestCase):
         sql = (HERE / 'oracle_review.sql').read_text(encoding='utf-8')
         self.assertEqual([f.code for f in analyze(sql, DATA)],
                          ['OL010', 'OL010', 'OL025', 'OL012', 'OL015'])
+
+class ConversionEvidence(unittest.TestCase):
+    def test_comparison_names_both_types(self):
+        sql = 'select * from demo.books b join demo.authors a on a.author_id=b.title'
+        warning = next(r for r in analyze(sql, DATA) if r.code == 'OL010')
+        self.assertIn('DEMO.AUTHORS.AUTHOR_ID (NUMBER) vs DEMO.BOOKS.TITLE (VARCHAR2)', warning.message)
+        self.assertEqual(warning.column, sql.index('=') + 1)
+
+    def test_literal_not_echoed(self):
+        warning, = analyze('select * from books where 987654=title', DATA)
+        self.assertIn('DEMO.BOOKS.TITLE (VARCHAR2) vs numeric literal', warning.message)
+        self.assertNotIn('987654', warning.message)
+
+    def test_unknown_column_no_guess(self):
+        self.assertFalse(any(r.code == 'OL010' for r in
+                            analyze('select * from books where missing=title', DATA)))

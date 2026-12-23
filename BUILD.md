@@ -35,3 +35,34 @@ To regenerate screenshots, install Chrome and `playwright==1.51.0` in a separate
 
 
 Archive names include VERSION. Push builds never publish. To publish, review the changelog, set VERSION to a stable X.Y.Z and update the heading in RELEASE.md to `# OraLens X.Y.Z` with matching notes. After checks pass, run Package OraLens manually on main with the same version. Both packaged self-tests must pass. Development versions are rejected by the publish step.
+
+## Release checks and publication
+
+Use VERSION as the product version. Update current download instructions, badges,
+both landing pages, VS Code metadata, ROADMAP.md, RELEASE.md and the first
+versioned CHANGELOG.md section together. Keep historical release notes intact.
+
+Run from the root with Python 3.9+ and Node 22.
+
+    python3 -m unittest core.test_release_docs -v
+    python3 -m unittest discover -s core
+    python3 -m unittest test_desktop
+    python3 tools/compare_engines.py
+
+For a rehearsal, run Package OraLens and Publish OraLens CLI from Actions on
+main with Publish unchecked. Leave the optional version blank. Inspect the
+archives, VSIX, wheel and source distribution in the respective runs.
+A rehearsal does not exercise the final upload or environment approval.
+
+For a stable release, review the commit and all checks first. Changing
+.github/release-version on main starts a GitHub release. Changing
+cli/publish-version on main independently requests PyPI publication.
+Each marker must match VERSION at publication time. Leave the markers
+untouched during development. For a manual GitHub release, enable Publish
+and enter the exact stable version. A manual PyPI publish requires Publish
+and a matching CLI marker. Avoid triggering the same release twice.
+
+Before approving PyPI, verify main, the commit, the version and the package
+artifacts in the run. Use Review deployments, choose pypi and select
+Approve and deploy. Reject unexpected requests. After publication check
+the tag, SHA256SUMS.txt and a clean install of the published CLI.

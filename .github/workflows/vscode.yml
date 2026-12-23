@@ -1,0 +1,50 @@
+name: VS Code integration
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths: ['vscode/**', 'tools/*vscode*.cjs', '.github/workflows/vscode.yml', 'core/**']
+  push:
+    paths: ['vscode/**', 'tools/*vscode*.cjs', '.github/workflows/vscode.yml', 'core/**']
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          python3 cli/stage.py "$RUNNER_TEMP/pkg"
+          "$RUNNER_TEMP/venv/bin/pip" install "$RUNNER_TEMP/pkg"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts @vscode/test-electron@2.5.2
+      - run: |
+          ORALENS_PYTHON="$RUNNER_TEMP/venv/bin/python" node tools/test_vscode.cjs
+          export NODE_PATH="$RUNNER_TEMP/editor/node_modules"
+          xvfb-run -a node - <<'JS'
+          const {runTests}=require('@vscode/test-electron');
+          const {resolve}=require('node:path');
+          runTests({
+            extensionDevelopmentPath:resolve('vscode'),
+            extensionTestsPath:resolve('tools/vscode-test.cjs'),
+            launchArgs:['--disable-extensions','--disable-gpu']
+          }).catch(err=>{console.error(err);process.exit(1)});
+          JS
+
+      - name: Build and verify extension
+        run: |
+          npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts @vscode/vsce@4.1.1
+          mkdir -p downloads
+          cd vscode
+          version=$(node -p "require('./package.json').version")
+          "$RUNNER_TEMP/editor/node_modules/.bin/vsce" package --no-dependencies -o "../downloads/oralens-$version.vsix"
+          unzip -tq "../downloads/oralens-$version.vsix"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: OraLens-VSIX
+          path: downloads/*.vsix
+          if-no-files-found: error

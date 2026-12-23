@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y9WZiirawrPL2+lkKYjaXZGcSKUYa3m8wNQCrHvMpvA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a43gadnc9gOLuRQJcXBl0SSI/mjGxqpBrrbpFsstiAk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -52,13 +52,14 @@ body.dark{background:#0b1924;color:#e3edf6;color-scheme:dark}.dark :is(section,d
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
-<noscript>JavaScript required / Включите JavaScript</noscript></main>
+<noscript>JavaScript required / Включите JavaScript</noscript><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main>
 <script>
 'use strict';
 const rules={
  OL035:["Repeated function in SELECT", "A repeated expression can be accidental. Remove the duplicate if the output contract permits.", "SELECT UPPER(title), UPPER(title) FROM books;"],
  OL033:["Cursor without CLOSE", "Check ownership and exception paths. Close an explicit cursor when its work is complete.", "BEGIN OPEN c_books; FETCH c_books INTO r; END;"],
- OL031:["Missing group key", "Include the grouping column so readers can identify each total.", "SELECT SUM(price) FROM books GROUP BY author_id;"],
+ OL031:["Redundant DISTINCT on group keys", "Remove DISTINCT when the output includes every simple grouping key.", "SELECT DISTINCT author_id, SUM(price) FROM books GROUP BY author_id;"],
  OL028:["Nullable aggregate in NOT IN", "MAX on empty input returns NULL. Exclude the NULL group if an empty exclusion list should keep all IDs.", "SELECT id FROM books WHERE id NOT IN (SELECT MAX(book_id) FROM loans);"],
  OL027:["Division by an aggregate", "A zero total can raise ORA-01476. NULLIF returns NULL instead if that fits the report.", "SELECT SUM(price) / SUM(quantity) FROM books;"],
  OL025:["Disconnected tables", "Without a join condition each author is paired with every book. Specify the relationship.", "SELECT * FROM authors, books;"],
@@ -80,7 +81,7 @@ const rules={
  OL015:['Silent exception','WHEN OTHERS discards the error. Check whether to record or propagate it.',"BEGIN\n  refresh_books();\nEXCEPTION\n  WHEN OTHERS THEN NULL;\nEND;"],
  OL018:['Literal zero divisor','Define the expected result for a zero denominator.',"SELECT price / 0 FROM books;"],
  OL024:['NULL in NOT IN','NULL makes unmatched comparisons unknown. Check the list and the intended result for missing IDs.',"SELECT title FROM books WHERE author_id NOT IN (2, 5, NULL);"],
- OL026:['Unfiltered change','No outer WHERE found. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
+ OL026:['Unfiltered change','The outer WHERE is missing or always true. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
 };
 function tokenize(s,paint=false){
  const out=[];
@@ -113,22 +114,146 @@ function tokenize(s,paint=false){
  }
  return out;
 }
-function extra(t,note){
+// Only reason about complete, simple predicate groups. Unknown forms stay unclassified.
+function predicateChecks(t,note){
+ const v=t.map(x=>x.v),name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'');
+ const number=x=>/^\d+$/.test(x)&&Number.isSafeInteger(+x);
+ const ops=['=','<>','!=','<','>','<=','>='];
+ function constraints(a,pos){
+  const bounds=new Map();
+  let conflict=false,repeated=false;
+  for(let i=0;i<a.length;){
+   let x=a[i++],op=a[i++],y=a[i++];
+   if(number(x)&&name(y)){
+    [x,y]=[y,x];op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op;
+   }
+   if(!name(x))return;
+   const b=bounds.get(x)||{lo:-Infinity,hi:Infinity,excluded:new Set()};
+   bounds.set(x,b);
+   if(op==='IS'){
+    if(y==='NOT'&&a[i++]==='NULL')b.present=true;
+    else if(y==='NULL'){if(b.absent)repeated=true;b.absent=true}
+    else return;
+   }else{
+    if(!number(y))return;
+    b.present=true;
+    const n=+y;
+    if(op==='BETWEEN'){
+     if(a[i++]!=='AND'||!number(a[i]))return;
+     b.lo=Math.max(n,b.lo);b.hi=Math.min(+a[i++],b.hi);
+    }else if(op==='='){
+     if(b.equal===n)repeated=true;
+     b.equal=n;b.lo=Math.max(n,b.lo);b.hi=Math.min(n,b.hi);
+    }else if(op==='!='||op==='<>')b.excluded.add(n);
+    else if(ops.includes(op)){
+     const lower=op.startsWith('>'),side=lower?'lo':'hi';
+     if(b[side]!== (lower?-Infinity:Infinity))repeated=true;
+     b[side]=lower?Math.max(n,b.lo):Math.min(n,b.hi);
+     if(op.length===1)b.excluded.add(n);
+    }else return;
+   }
+   if((b.absent&&b.present)||b.lo>b.hi||(b.lo===b.hi&&b.excluded.has(b.lo)))conflict=true;
+   if(i<a.length&&a[i++]!=='AND')return;
+  }
+  if(conflict||repeated)note(conflict?'OL022':'OL023',pos);
+ }
+ function rejects(a,alias,depth=0){
+  if(depth>32)return false;
+  let level=0,start=0,between=false,group=false;
+  for(let i=0;i<=a.length;i++){
+   if(a[i]==='(')level++;
+   if(a[i]===')')level--;
+   if(level)continue;
+   if(a[i]==='BETWEEN')between=true;
+   if(a[i]==='AND'&&between){between=false;continue}
+   if(i<a.length&&!['AND','OR'].includes(a[i]))continue;
+   const p=a.slice(start,i);start=i+1;
+   if(p[0]==='('&&p.at(-1)===')')group ||= rejects(p.slice(1,-1),alias,depth+1);
+   else if(p[0]===alias&&p[1]==='.'&&name(p[2])){
+    const rhs=p.slice(4);
+    group ||= (p[3]==='IS'&&rhs.join(' ')==='NOT NULL')||
+      ((ops.includes(p[3])||p[3]==='LIKE')&&((rhs.length===1&&(number(rhs[0])||rhs[0]==='STRING_LITERAL'))||
+       (rhs.length===2&&rhs[0]===':'&&name(rhs[1]))))||
+      (p[3]==='BETWEEN'&&number(p[4])&&p[5]==='AND'&&number(p[6])&&p.length===7)||
+      (p[3]==='IN'&&p[4]==='('&&p.at(-1)===')'&&p.slice(5,-1).every(x=>number(x)||x===','||x==='STRING_LITERAL'));
+   }
+   if(a[i]==='OR'){if(!group)return false;group=false}
+  }
+  return group;
+ }
+ for(let i=0;i<v.length;i++){
+  if(!['WHERE','WHEN'].includes(v[i]))continue;
+  let j=i+1;
+  while(j<v.length&&j-i<=512&&![';','GROUP','ORDER','THEN','RETURNING','UNION','HAVING'].includes(v[j]))j++;
+  if(j-i>512)continue;
+  const a=v.slice(i+1,j);
+  constraints(a,i+1);
+  if(v[i]!=='WHERE'||a.includes('SELECT'))continue;
+  let k=i-1;
+  while(k>=0&&i-k<256&&!['FROM',';','WHERE'].includes(v[k]))k--;
+  if(v[k]!=='FROM')continue;
+  const tables=v.slice(k+1,i),nullable=new Set();
+  for(let n=0;n<tables.length;n++){
+   if(tables[n]!=='LEFT')continue;
+   const m=n+(tables[n+1]==='OUTER'?2:1);
+   if(tables[m]==='JOIN'&&name(tables[m+2])&&tables[m+3]==='ON')nullable.add(tables[m+2]);
+  }
+  for(let n=0;n<a.length;n++){
+   if(a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
+  }
+  for(const alias of nullable)if(rejects(a,alias))note('OL004',i+1+a.indexOf(alias));
+  if(tables.includes(',')&&!nullable.size&&!a.includes('OR')){
+   const aliases=tables.join(' ').split(' , ').map(s=>s.match(/^\w+(?: \. \w+)? (\w+)$/)?.[1]);
+   if(aliases.includes(undefined)||new Set(aliases).size!==aliases.length)continue;
+   const connected=new Set();
+   let simple=true;
+   for(const term of a.join(' ').split(' AND ')){
+    const match=term.match(/^(\w+) \. \w+ (=|<>|!=|>=|<=|>|<) (\w+) \. \w+$/);
+    if(match&&match[1]!==match[3]){connected.add(match[1]);connected.add(match[3])}
+    else if(!/^\w+ \. \w+ (?:IS (?:NOT )?NULL|(?:=|<>|!=|>=|<=|>|<) (?:\d+|STRING_LITERAL|: \w+))$/.test(term))simple=false;
+   }
+   if(simple&&aliases.some(x=>!connected.has(x)))note('OL025',k+1+tables.indexOf(','));
+  }
+ }
+}
+
+function extra(t,note,source){
+ predicateChecks(t,note);
  const w=i=>t[i]?.v, id=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||''), num=x=>/^\d+$/.test(x);
+ const boundary=x=>[undefined,';',')','AND','OR','ORDER','GROUP','HAVING'].includes(x);
+ function dateEnd(i){
+  if(w(i)==='DATE'&&w(i+1)==='STRING_LITERAL')return i+2;
+  if(w(i)==='TO_DATE'&&w(i+1)==='('&&w(i+2)==='STRING_LITERAL'&&w(i+3)===','&&w(i+4)==='STRING_LITERAL'&&w(i+5)===')'){
+   const mask=source.slice(t[i+4].at,t[i+4].end);
+   if(/^'(?:DD[./-]MM[./-](?:YYYY|RRRR)|YYYY[./-]MM[./-]DD)'$/i.test(mask))return i+6;
+  }
+ }
  const cursors=new Map();
- let into=false,select=false,keys=new Set(),calls=new Set(),left=new Set(),depth=0,where=false,star=false;
+ let into=false,select=false,keys=new Set(),calls=new Set(),depth=0,star=false;
  for(let i=0;i<t.length;i++){
   const a=w(i),b=w(i+1),c=w(i+2),d=w(i+3),e=w(i+4),f=w(i+5),g=w(i+6);
-  if(a==='BETWEEN'&&b==='DATE'&&c==='STRING_LITERAL'&&d==='AND'&&e==='DATE'&&f==='STRING_LITERAL')note('OL003',i);
+  if(a==='BETWEEN'||a==='<='){
+   const start=dateEnd(i+1),end=a==='BETWEEN'?(start&&w(start)==='AND'&&dateEnd(start+1)):start;
+   if(end&&boundary(w(end)))note('OL003',i);
+  }
+  if(a==='NOT'&&b==='IN'&&c==='('&&d==='SELECT'&&['SUM','AVG','MAX','MIN'].includes(e)&&f==='('){
+   let j=i+6;
+   if(w(j)==='DISTINCT')j++;
+   if(id(w(j))&&w(j+1)==='.')j+=2;
+   if(id(w(j))&&w(j+1)===')'&&w(j+2)==='FROM'){
+    j+=3;
+    while(j<i+128&&w(j)&&!['(',')',';','GROUP','HAVING','UNION','MINUS','INTERSECT'].includes(w(j)))j++;
+    if(w(j)===')')note('OL028',i+4);
+   }
+  }
   if(a==='/'&&['SUM','COUNT','AVG','MAX','MIN'].includes(b)&&c==='(')note('OL027',i+1);
-  if(a==='NOT'&&b==='IN'&&c==='('&&d==='SELECT'&&['SUM','AVG','MAX','MIN'].includes(e)&&f==='('&&id(g)&&w(i+7)===')'&&w(i+8)==='FROM'&&id(w(i+9))&&w(i+10)===')')note('OL028',i+4);
   if(a==='(')depth++;
   if(a===')')depth--;
   if(depth)continue;
-  if(a===';'){into=select=where=false;keys.clear();calls.clear();left.clear();star=false}
+  if(a===';'){into=select=false;keys.clear();calls.clear();star=false}
   if(a==='OPEN'&&id(b)&&[';','('].includes(c))cursors.set(b,i);
   if(a==='CLOSE')cursors.delete(b);
-  if(a==='SELECT'){select=true;keys.clear();calls.clear();left.clear();where=false}
+  if(a==='SELECT'){select=true;keys.clear();calls.clear();}
   if(select&&a==='INTO'){into=true;select=false}
   if(select&&a==='FROM'){
    select=false;
@@ -137,24 +262,49 @@ function extra(t,note){
   if(select&&a==='*')star=true;
   if(select&&id(a)){
    keys.add(a);
-   if(['UPPER','LOWER','TRIM','TRUNC','LENGTH'].includes(a)&&b==='('&&id(c)&&!['STRING_LITERAL','QUOTED_ID'].includes(c)&&d===')'){
-    const key=a+'.'+c;
+   if(['UPPER','LOWER','TRIM','TRUNC','LENGTH','ABS','ROUND'].includes(a)&&b==='('&&id(c)&&!['STRING_LITERAL','QUOTED_ID'].includes(c)&&(d===')'||(d==='.'&&id(e)&&f===')'))){
+    const key=a+'.'+c+(d==='.'?'.'+e:'');
     if(calls.has(key))note('OL035',i);
     calls.add(key);
    }
   }
-  if(a==='LEFT'&&b==='JOIN'&&id(c)&&id(d)&&e==='ON')left.add(d);
-  if(a==='WHERE')where=true;
-  if(where&&['WHERE','AND'].includes(a)&&left.has(b)&&c==='.'&&id(d)&&e==='='&&(num(f)||f==='STRING_LITERAL')&&[undefined,';','GROUP','ORDER'].includes(g)&&w(i-1)!=='OR')note('OL004',i+1);
-  if(where&&['WHERE','AND'].includes(w(i-1))&&id(a)&&b==='='&&num(c)&&d==='AND'&&e===a&&f==='='&&num(g)&&Number(c)!==Number(g)&&[undefined,';','AND','OR','ORDER','GROUP'].includes(w(i+7)))note('OL022',i);
+
   if(a==='GROUP'&&b==='BY'){
    if(into)note('OL020',i);
-   else if(id(c)&&!keys.has(c)&&!keys.has('*')&&[undefined,';','ORDER','HAVING'].includes(d)&&!keys.has('ALL')&&!keys.has('DISTINCT')&&!star)note('OL031',i+2);
+   else if(keys.has('DISTINCT')&&!star){
+    const projected=new Set();
+    let j=i-1;
+    while(j>=0&&!['SELECT',';'].includes(w(j)))j--;
+    if(w(j+1)!=='DISTINCT')continue;
+    for(j+=2;j<i&&w(j)!=='FROM';j++){
+     if([',','DISTINCT'].includes(w(j-1))&&id(w(j))&&[',','FROM'].includes(w(j+1)))projected.add(w(j));
+    }
+    j=i+2;
+    while(projected.has(w(j))&&w(j+1)===',')j+=2;
+    if(projected.has(w(j))&&[undefined,';','ORDER','HAVING'].includes(w(j+1)))note('OL031',i);
+   }
   }
  }
  for(const i of cursors.values())note('OL033',i);
 }
 
+// A complete true disjunct proves a tautology. Never evaluate SQL text.
+function alwaysTrue(tokens,start){
+ const words=[];
+ for(let i=start;i<tokens.length&&tokens[i].v!==';';i++){
+  if(words.length>=256)return false;
+  words.push(tokens[i].v);
+ }
+ if(words.some(x=>['CASE','SELECT','BETWEEN','WHEN'].includes(x)))return false;
+ const expr=words.join(' ').replace(/\( ([+-] )?(\d+) \)/g,'$1$2');
+ if(/[()]/.test(expr))return false;
+ return expr.split(' OR ').some(group=>group.split(' AND ').every(term=>{
+  const parts=term.match(/^((?:[+-] )?\d{1,15}) (=|<>|!=|<=|>=|<|>) ((?:[+-] )?\d{1,15})$/);
+  if(!parts)return false;
+  const x=Number(parts[1].replace(' ','')),y=Number(parts[3].replace(' ',''));
+  return {'=':x===y,'<>':x!==y,'!=':x!==y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[parts[2]];
+ }));
+}
 function review(s){
  if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
  let loops=0,dynamic=false,aggregate=-1;
@@ -173,16 +323,24 @@ function review(s){
    if(aggregate>=0&&[',','GROUP','OVER','UNION','INTERSECT','MINUS','+','-','*','/'].includes(w))aggregate=-1;
    if(aggregate>=0&&(w===';'||i===t.length-1)){note('OL013',aggregate);aggregate=-1}
   }
+  if(w==='CASE'&&prev!=='END')stack.push({caseExpr:true});
+  if(frame.caseExpr&&['WHEN','THEN','ELSE'].includes(w)){
+   frame.filter=w==='WHEN';frame.logic=null;frame.reported=false;frame.between=false;
+  }
+  if(frame.caseExpr&&w==='END')stack.pop();
   if(w==='CROSS'&&next==='JOIN')note('OL012',i);
-  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='RETURN'&&/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL)$/.test(word(i+4))&&word(i+5)===';')note('OL032',i);
+  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'){
+   const k=i+(word(i+3)==='RETURN'?4:word(i+4)===':='?5:0);
+   if(k>i&&((/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL|NULL)$/.test(word(k))&&word(k+1)===';')||
+     (word(k)==='-'&&/^\d+$/.test(word(k+1))&&word(k+2)===';')))note('OL032',i);
+  }
   if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
    const close=i+(word(i+3)==='.'?5:3);
    if(word(close)===')'&&['=','<>','!=','<','>','<=','>=','LIKE','IN','BETWEEN'].includes(word(close+1)))note('OL009',i);
   }
-  if(frame.filter&&w==='AND'&&word(i-2)==='='&&next===word(i-3)&&word(i+2)==='='&&prev===word(i+3)&&/^\d+$/.test(prev)&&['WHERE','AND','(','HAVING','ON'].includes(word(i-4))&&[undefined,';',')','AND','OR','ORDER','GROUP'].includes(word(i+4)))note('OL023',i+1);
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
   if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
-  if(w===';'){if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
+  if(w===';'){while(stack.at(-1)?.caseExpr)stack.pop();if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
   if(['SELECT','WHERE','ON','HAVING','GROUP','ORDER','UNION','MINUS','INTERSECT','JOIN','RETURNING'].includes(w)){
    frame.filter=['WHERE','ON','HAVING'].includes(w);frame.between=false;frame.logic=null;frame.reported=false;
   }
@@ -194,28 +352,28 @@ function review(s){
     frame.logic=w;
    }
   }
-  if(['=','!=','<>','^='].includes(w)&&(next==='NULL'||prev==='NULL'))note('OL005',i);
+  if(['=','!=','<>','^='].includes(w)&&(next==='NULL'||prev==='NULL'||(next==='('&&word(i+2)==='NULL'&&word(i+3)===')')))note('OL005',i);
   if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i+1);
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
-  if(w==='/'&&next==='0'&&word(i+2)!=='.'&&prev&&prev!==';')note('OL018',i+1);
+  if(w==='/'&&((next==='0'&&word(i+2)!=='.')||(next==='('&&word(i+2)==='0'&&word(i+3)===')'))&&prev&&prev!==';')note('OL018',i+1);
   if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
   if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE')){
    let depth=0,filtered=false;
    for(let j=i+1;j<t.length&&word(j)!==';';j++){
     if(word(j)==='(')depth++;
     if(word(j)===')')depth--;
-    if(!depth&&word(j)==='WHERE'){filtered=true;break}
+    if(!depth&&word(j)==='WHERE'){filtered=!alwaysTrue(t,j+1);break}
    }
    if(!filtered)note('OL026',i);
   }
  }
  if(stack.length!==1)throw Error('Unclosed parenthesis.');
- extra(t,note);return findings.sort((a,b)=>a.at-b.at);
+ extra(t,note,s);return findings.sort((a,b)=>a.at-b.at);
 }
 const ruRules={
  OL035:["Повтор функции в SELECT", "Проверьте, нужны ли оба столбца. Если формат результата позволяет, удалите повтор."],
  OL033:["Курсор без CLOSE", "Проверьте владельца курсора и обработку исключений. Закройте курсор после работы."],
- OL031:["Скрытый ключ группировки", "Добавьте поле группировки, чтобы различать итоги."],
+ OL031:["Лишний DISTINCT при группировке", "Уберите DISTINCT, если выбраны все простые ключи группировки."],
  OL028:["Агрегат в NOT IN", "MAX на пустом наборе возвращает NULL. Исключите такую группу, если нужно сохранить все ID."],
  OL027:["Деление на агрегат", "При нулевой сумме возможна ORA-01476. Используйте NULLIF, если допустим NULL."],
  OL025:["Таблицы без связи", "Каждый автор сочетается с каждой книгой. Укажите связь таблиц."],
@@ -236,7 +394,7 @@ const ruRules={
  OL021:['Склейка динамического SQL','Передавайте значения через параметры привязки и проверяйте имена объектов.'],
  OL023:['Повтор сравнения','Возможно, здесь должно быть другое поле или значение.'],
  OL024:['NULL в списке NOT IN','Для несовпавших значений результат неизвестен. Проверьте список и обработку пропусков.'],
- OL026:['Изменение без фильтра','Внешний WHERE не найден. Проверьте, нужно ли изменять все строки.'],
+ OL026:['Изменение без фильтра','Фильтр отсутствует или всегда истинен. Проверьте, нужно ли изменять все строки.'],
  OL032:['Фиксированный ответ при ошибке','Возврат константы скрывает исходную ошибку. Проверьте логику вызывающего кода.']
 };
 const controls={
@@ -805,6 +963,208 @@ Object.assign(catalog,{
 'PLS-00307':['Подходят несколько перегрузок. Уточните типы аргументов.','Ambiguous overload. Check argument types.'],
 'PLS-00394':['Число переменных FETCH не совпадает с проекцией курсора.','Match FETCH targets to cursor columns.']
 });
+Object.assign(catalog,{
+ "ORA-00018": [
+  "Исчерпан лимит сессий. Сверьте число подключений и настройки пула с администратором.",
+  "Session limit reached. Check pool size and idle sessions with the DBA."
+ ],
+ "ORA-00020": [
+  "Достигнут лимит процессов. Проверьте всплеск подключений и утечки в пуле.",
+  "Process limit reached. Inspect connection spikes and pool leaks."
+ ],
+ "ORA-00028": [
+  "Сессия завершена администратором. Перед повтором уточните состояние транзакции.",
+  "Session terminated. Verify transaction state before retrying."
+ ],
+ "ORA-00036": [
+  "Превышена глубина рекурсивного SQL. Проверьте цепочки триггеров.",
+  "Recursive SQL depth exceeded. Inspect trigger chains."
+ ],
+ "ORA-00051": [
+  "Истекло ожидание ресурса. Уточните, какая операция его удерживает.",
+  "Timed out waiting for a resource. Identify the holder."
+ ],
+ "ORA-00903": [
+  "Недопустимое имя таблицы. Проверьте подстановку имени и зарезервированные слова.",
+  "Invalid table name. Inspect generated identifiers and reserved words."
+ ],
+ "ORA-00906": [
+  "Пропущена открывающая скобка. Проверьте синтаксис списка и определения типов.",
+  "Missing left parenthesis. Check lists and type declarations."
+ ],
+ "ORA-00909": [
+  "Неверное число аргументов функции. Проверьте сигнатуру и запятые.",
+  "Invalid argument count. Verify the function signature and commas."
+ ],
+ "ORA-00910": [
+  "Задана чрезмерная длина типа. Сверьте тип и ограничения версии базы.",
+  "Declared length exceeds the limit for this data type. Check database settings."
+ ],
+ "ORA-00919": [
+  "Недопустимый вызов функции. Проверьте имя и синтаксис аргументов.",
+  "Invalid function. Verify its name and argument syntax."
+ ],
+ "ORA-00921": [
+  "Оператор SQL неожиданно закончился. Проверьте последний фрагмент после подстановок.",
+  "Unexpected end of SQL. Inspect the final generated clause."
+ ],
+ "ORA-00926": [
+  "В INSERT пропущено VALUES. Проверьте, как передаются данные.",
+  "Missing VALUES. Check the INSERT source."
+ ],
+ "ORA-00927": [
+  "Пропущен знак равенства. Проверьте присваивания в SET.",
+  "Missing equals sign. Inspect SET assignments."
+ ],
+ "ORA-00931": [
+  "Ожидается идентификатор. Проверьте имя после точки или запятой.",
+  "Missing identifier. Check the name after a dot or comma."
+ ],
+ "ORA-00955": [
+  "Имя уже занято объектом. Уточните тип объекта и текущую схему.",
+  "Name already in use. Inspect the existing object and schema."
+ ],
+ "ORA-00957": [
+  "Имя столбца повторяется. Проверьте целевой список и псевдонимы.",
+  "Duplicate column name. Review the target list and aliases."
+ ],
+ "ORA-00972": [
+  "Идентификатор слишком длинный. Проверьте длину в байтах и кавычки вокруг строк.",
+  "Identifier too long. Check byte length and quoting of literals."
+ ],
+ "ORA-00984": [
+  "Здесь нельзя ссылаться на столбец. Проверьте кавычки в VALUES.",
+  "Column not allowed here. Inspect VALUES and literal quoting."
+ ],
+ "ORA-01001": [
+  "Недопустимый курсор. Проверьте порядок OPEN, FETCH и CLOSE.",
+  "Invalid cursor. Verify OPEN, FETCH and CLOSE order."
+ ],
+ "ORA-01002": [
+  "Нарушена последовательность FETCH. Проверьте повторное чтение и COMMIT при FOR UPDATE.",
+  "Fetch out of sequence. Check cursor exhaustion and commits during FOR UPDATE."
+ ],
+ "ORA-01013": [
+  "Операция отменена. Сверьте тайм-аут клиента и ручную отмену.",
+  "Operation cancelled. Check client timeout and manual cancellation."
+ ],
+ "ORA-01017": [
+  "Не удалось войти. Проверьте выбранный сервис и учётную запись. Не вставляйте пароль в журнал.",
+  "Login rejected. Verify the service and account. Keep passwords out of logs."
+ ],
+ "ORA-01033": [
+  "База запускается или останавливается. Уточните её состояние у администратора.",
+  "Database starting or stopping. Confirm availability with the DBA."
+ ],
+ "ORA-01034": [
+  "Экземпляр Oracle недоступен. Проверьте адрес сервиса и состояние экземпляра.",
+  "Oracle unavailable. Verify the service and instance status."
+ ],
+ "ORA-01036": [
+  "Неверное имя или номер переменной привязки. Сравните параметры с текстом SQL.",
+  "Illegal bind name or number. Match supplied binds to placeholders."
+ ],
+ "ORA-01086": [
+  "Точка сохранения недоступна. Проверьте имя и границы транзакции.",
+  "Savepoint missing or invalid. Check its name and transaction boundaries."
+ ],
+ "ORA-01401": [
+  "Значение не помещается в столбец. Сравните длину и размер поля.",
+  "Inserted value too large. Compare value length and column capacity."
+ ],
+ "ORA-01407": [
+  "UPDATE присваивает NULL обязательному полю. Проверьте пустой результат подзапроса.",
+  "Cannot update a required field to NULL. Inspect empty scalar subqueries."
+ ],
+ "ORA-01410": [
+  "Некорректный ROWID. Проверьте источник и актуальность значения.",
+  "Invalid ROWID. Check its origin and validity."
+ ],
+ "ORA-01417": [
+  "В старом синтаксисе внешних соединений таблица связана с несколькими источниками. Проверьте версию и ANSI JOIN.",
+  "Legacy outer join spans multiple sources. Review database version and ANSI joins."
+ ],
+ "ORA-01426": [
+  "Числовое переполнение. Проверьте промежуточные значения выражения.",
+  "Numeric overflow. Check intermediate calculations."
+ ],
+ "ORA-01438": [
+  "Число превышает точность столбца. Сверьте NUMBER(p,s) и округление.",
+  "Value exceeds column precision. Check NUMBER(p,s) and rounding."
+ ],
+ "ORA-01461": [
+  "Значение привязано как LONG. Проверьте длину и тип параметра в драйвере.",
+  "Bind treated as LONG. Inspect driver bind types and lengths."
+ ],
+ "ORA-01489": [
+  "Слишком длинный результат конкатенации. Проверьте размер группы LISTAGG и допустимость сокращения.",
+  "Concatenation too long. Check LISTAGG group size and truncation policy."
+ ],
+ "ORA-01555": [
+  "Нужная версия данных уже недоступна. Сопоставьте время чтения с удержанием undo.",
+  "Snapshot too old. Compare query duration with undo retention."
+ ],
+ "ORA-01652": [
+  "Не удалось расширить временный сегмент. Проверьте сортировки и доступное место в указанном пространстве.",
+  "Temporary segment cannot grow. Check sorts and available tablespace."
+ ],
+ "ORA-01653": [
+  "Не удалось расширить таблицу. Уточните доступное место у администратора.",
+  "Table cannot extend. Check tablespace capacity with the DBA."
+ ],
+ "ORA-01719": [
+  "Оператор внешнего соединения (+) попал в OR или IN. Проверьте условия ANSI JOIN.",
+  "Legacy outer join operator inside OR or IN. Review ANSI join semantics."
+ ],
+ "ORA-01741": [
+  "Пустой идентификатор в двойных кавычках. Проверьте сгенерированный псевдоним.",
+  "Empty quoted identifier. Inspect the generated alias."
+ ],
+ "ORA-01745": [
+  "Недопустимое имя bind-переменной. Проверьте текст после двоеточия.",
+  "Invalid bind variable name. Inspect the token after the colon."
+ ],
+ "ORA-01785": [
+  "В ORDER BY ожидается номер позиции списка. Проверьте сортировку составного запроса.",
+  "ORDER BY requires a select-list position. Inspect compound query ordering."
+ ],
+ "ORA-01789": [
+  "Части составного запроса возвращают разное число столбцов. Раскройте звёздочки.",
+  "Set query column counts differ. Expand wildcards and compare projections."
+ ],
+ "ORA-01790": [
+  "Типы столбцов в одинаковых позициях несовместимы. Сверьте ветви UNION.",
+  "Corresponding set query columns have incompatible types. Compare each position."
+ ],
+ "ORA-01821": [
+  "Неизвестный формат даты. Проверьте элементы маски преобразования.",
+  "Date format not recognized. Inspect format elements."
+ ],
+ "ORA-01840": [
+  "Входная строка короче маски даты. Проверьте наличие времени.",
+  "Input too short for the date mask. Check missing time components."
+ ],
+ "ORA-01841": [
+  "Год вне диапазона или равен нулю. Проверьте порядок частей даты.",
+  "Year outside valid range or zero. Check date component order."
+ ],
+ "ORA-01850": [
+  "Час вне диапазона 0–23. Проверьте значение для HH24.",
+  "Hour outside 0–23. Verify the HH24 component."
+ ],
+ "ORA-02291": [
+  "Не найден родительский ключ. Сверьте значение внешнего ключа и порядок загрузки.",
+  "Parent key missing. Check foreign key values and load order."
+ ],
+ "ORA-02292": [
+  "Есть зависимые строки. Проверьте дочерние записи до изменения ключа.",
+  "Child rows exist. Review dependent records before modifying the parent."
+ ],
+ "ORA-06508": [
+  "Вызываемый модуль PL/SQL недоступен. Сверьте статус и ошибки компиляции зависимостей.",
+  "PL/SQL unit unavailable. Inspect validity and dependency compile errors."
+ ]
+});
 function inspectStatement(s,t,inner=false){
  const findings=[],w=i=>t[i]?.v,defs=new Map(),calls=[];
  function note(i,k,ru,en){findings.push({token:t[i],k,ru,en})}
@@ -876,10 +1236,192 @@ function inspectStatement(s,t,inner=false){
  return findings;
 }
 
+const repairs={
+ "ORA-01722": [
+  "Invalid number",
+  "SELECT TO_NUMBER('12X') FROM dual",
+  "SELECT TO_NUMBER('12') FROM dual",
+  "Check source data and decimal separators. Never strip arbitrary characters from identifiers."
+ ],
+ "ORA-01476": [
+  "Zero divisor",
+  "SELECT 10 / 0 FROM dual",
+  "SELECT 10 / NULLIF(0,0) FROM dual",
+  "The result becomes NULL. Confirm how missing ratios affect averages."
+ ],
+ "ORA-00936": [
+  "Missing expression",
+  "SELECT 1, FROM dual",
+  "SELECT 1 FROM dual",
+  "For generated SQL, check whether a projection was dropped."
+ ],
+ "ORA-00904": [
+  "Invalid identifier",
+  "SELECT a.id FROM books b",
+  "SELECT b.id FROM books b",
+  "Check which alias owns the column in this query block."
+ ],
+ "ORA-00907": [
+  "Missing right parenthesis",
+  "SELECT ABS(-5 FROM dual",
+  "SELECT ABS(-5) FROM dual",
+  "Count nested calls outside strings and comments."
+ ],
+ "ORA-00933": [
+  "SQL command not properly ended",
+  "SELECT * FROM books WHERE id = 1 WHERE price > 0",
+  "SELECT * FROM books WHERE id = 1 AND price > 0",
+  "Inspect the final clauses after assembling dynamic filters."
+ ],
+ "ORA-00900": [
+  "Invalid SQL statement",
+  "SELEC 1 FROM dual",
+  "SELECT 1 FROM dual",
+  "Verify the selected text contains a complete statement."
+ ],
+ "ORA-00942": [
+  "Table or view inaccessible",
+  "SELECT * FROM bookz",
+  "SELECT * FROM books",
+  "Confirm the object, owner and grants before changing a name."
+ ],
+ "ORA-00947": [
+  "Not enough values",
+  "INSERT INTO books(id,title) VALUES(1)",
+  "INSERT INTO books(id,title) VALUES(1,'Atlas')",
+  "Match the values to the target columns in order."
+ ],
+ "ORA-00913": [
+  "Too many values",
+  "INSERT INTO books(id) VALUES(1,'Atlas')",
+  "INSERT INTO books(id,title) VALUES(1,'Atlas')",
+  "Confirm the extra value belongs in title."
+ ],
+ "ORA-00932": [
+  "Inconsistent datatypes",
+  "SELECT CASE WHEN 1=1 THEN 1 ELSE 'N' END FROM dual",
+  "SELECT CASE WHEN 1=1 THEN '1' ELSE 'N' END FROM dual",
+  "Both branches now return text. Decide whether callers need numbers."
+ ],
+ "ORA-06502": [
+  "Numeric or value error",
+  "DECLARE x VARCHAR2(1); BEGIN x := 'AB'; END;",
+  "DECLARE x VARCHAR2(2); BEGIN x := 'AB'; END;",
+  "Check byte and character limits before widening a variable."
+ ],
+ "ORA-01403": [
+  "No data found",
+  "SELECT price INTO p FROM books WHERE id = 0;",
+  "BEGIN SELECT price INTO p FROM books WHERE id = 0; EXCEPTION WHEN NO_DATA_FOUND THEN p := NULL; END;",
+  "Use only when missing data is expected and NULL is acceptable."
+ ],
+ "ORA-01422": [
+  "Exact fetch returned multiple rows",
+  "SELECT id INTO v FROM books WHERE title = 'Atlas';",
+  "SELECT id INTO v FROM books WHERE id = requested_id;",
+  "Use a unique key when one row is required. Handle missing rows separately."
+ ],
+ "ORA-01861": [
+  "Literal does not match format",
+  "SELECT TO_DATE('2026-12-23','FXDD/MM/YYYY') FROM dual",
+  "SELECT TO_DATE('2026-12-23','FXYYYY-MM-DD') FROM dual",
+  "FX asks Oracle to match the mask exactly."
+ ],
+ "ORA-00905": [
+  "Missing keyword",
+  "SELECT CASE WHEN 1=1 'Y' END FROM dual",
+  "SELECT CASE WHEN 1=1 THEN 'Y' END FROM dual",
+  "Check every WHEN and THEN pair."
+ ],
+ "ORA-00911": [
+  "Invalid character",
+  "SELECT 1 FROM dual;",
+  "SELECT 1 FROM dual",
+  "For a single SQL driver call remove the client terminator. PL/SQL blocks still need internal semicolons."
+ ],
+ "ORA-00917": [
+  "Missing comma",
+  "INSERT INTO books(id,title) VALUES(1 'Atlas')",
+  "INSERT INTO books(id,title) VALUES(1,'Atlas')",
+  "Inspect the boundary between literals."
+ ],
+ "ORA-00918": [
+  "Ambiguous column",
+  "SELECT id FROM books a JOIN books b ON a.id=b.id",
+  "SELECT a.id FROM books a JOIN books b ON a.id=b.id",
+  "Pick the intended side explicitly, especially for outer joins."
+ ],
+ "ORA-00920": [
+  "Invalid relational operator",
+  "SELECT * FROM books WHERE price => 5",
+  "SELECT * FROM books WHERE price >= 5",
+  "Check whether the boundary is inclusive."
+ ],
+ "ORA-00923": [
+  "FROM keyword not found",
+  "SELECT id AS book id FROM books",
+  "SELECT id AS book_id FROM books",
+  "An alias containing a space can confuse the parser before FROM."
+ ],
+ "ORA-00928": [
+  "Missing SELECT",
+  "INSERT INTO books(id) (1)",
+  "INSERT INTO books(id) VALUES(1)",
+  "Use VALUES for a literal row and SELECT for a query source."
+ ],
+ "ORA-00934": [
+  "Group function not allowed here",
+  "SELECT COUNT(*) FROM books WHERE COUNT(*) > 1",
+  "SELECT COUNT(*) FROM books HAVING COUNT(*) > 1",
+  "HAVING filters groups after aggregation."
+ ],
+ "ORA-00937": [
+  "Not a single-group group function",
+  "SELECT title, COUNT(*) FROM books",
+  "SELECT title, COUNT(*) FROM books GROUP BY title",
+  "This produces a count per title rather than one total."
+ ],
+ "ORA-00979": [
+  "Not a GROUP BY expression",
+  "SELECT title, price, COUNT(*) FROM books GROUP BY title",
+  "SELECT title, price, COUNT(*) FROM books GROUP BY title, price",
+  "Adding price changes the grouping level. Confirm the desired grain."
+ ],
+ "ORA-01400": [
+  "Cannot insert NULL",
+  "INSERT INTO books(id) VALUES(NULL)",
+  "INSERT INTO books(id) VALUES(42)",
+  "Assume a mandatory key. Use the actual key generator in production."
+ ],
+ "ORA-01427": [
+  "Scalar subquery returned multiple rows",
+  "SELECT (SELECT id FROM books) FROM dual",
+  "SELECT (SELECT id FROM books WHERE id=42) FROM dual",
+  "Assume multiple books and a unique id. A missing match gives NULL."
+ ],
+ "ORA-01756": [
+  "Unterminated quoted string",
+  "SELECT 'O'Brien' FROM dual",
+  "SELECT 'O''Brien' FROM dual",
+  "Bind external values instead of concatenating them."
+ ],
+ "ORA-01839": [
+  "Date invalid for month",
+  "SELECT DATE '2025-02-29' FROM dual",
+  "SELECT DATE '2024-02-29' FROM dual",
+  "Check the original year. Never shift business dates automatically."
+ ],
+ "ORA-01843": [
+  "Invalid month",
+  "SELECT TO_DATE('23/12/2026','MM/DD/YYYY') FROM dual",
+  "SELECT TO_DATE('23/12/2026','DD/MM/YYYY') FROM dual",
+  "Use the input contract to resolve ambiguous day and month values."
+ ]
+};
 function readErrors(text){
  const errors=[];let pending=null,last=null;
  for(const line of text.split(/\r?\n/)){
-  const loc=line.match(/(?:\bline|строк[аеуи]?|стр\.)\s*[:=]?\s*(\d+)(?:[\s,:]+(?:column|position|столб(?:ец|це)|позици[яи]|колонка)\s*[:=]?\s*(\d+))?/i)||line.match(/^\s*(\d+)\s*[/,:]\s*(\d+)\b/);
+  const loc=line.match(/^\s*(?:Error at )?(?:line )?(\d+)\s*[,;:]\s*(?:col(?:umn)?\.?\s*)?(\d+)\b/i)||line.match(/^\s*(?:Error\s+at\s+)?[\[(](\d+)\s*[,;:]\s*(\d+)[\])]/i)||line.match(/(?:\bline|строк[аеуи]?|стр\.)\s*[:=]?\s*(\d+)(?:[\s,:]+(?:column|position|col\.?|столб(?:ец|це)|позици[яи]|колонка)\s*[:=]?\s*(\d+))?/i)||line.match(/^\s*(\d+)\s*[/,:]\s*(\d+)\b/);
   const codes=line.match(/\b(?:ORA|PLS)-\d{3,5}\b/ig)||[];
   const point=loc?{line:+loc[1],col:+loc[2]||1}:null;
   if(!codes.length&&point){
@@ -887,7 +1429,8 @@ function readErrors(text){
   }
   for(const raw of codes){
    const [prefix,num]=raw.toUpperCase().split('-'),code=prefix+'-'+num.padStart(5,'0');
-   last={code,...(point||pending)};errors.push(last);pending=code==='ORA-06550'?point:null;
+   last={code,...(point||pending)};
+   errors.push(last);pending=code==='ORA-06550'?point:null;
    if(errors.length>=100)return errors;
   }
  }
@@ -1350,7 +1893,11 @@ el('planBook').onclick=()=>{
 
 let fault=-1,logVersion=0;
 function clearFaults(){fault=-1;el('diagnosis').replaceChildren();gutters()}
-el('logText').oninput=()=>{logVersion++;clearFaults()};
+el('logText').oninput=e=>{
+ logVersion++;clearFaults();
+ if(e.inputType==='insertFromPaste' && e.target.value.length<=50000 &&
+    /\b(?:ORA|PLS)-\d{3,5}\b/i.test(e.target.value))el('diagnose').click();
+};
 el('logFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  e.target.value='';const v=++logVersion;clearFaults();
@@ -1414,7 +1961,15 @@ el('diagnose').onclick=()=>{
   add(card,'p',entry?tr(entry[1],entry[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
   if(line){
    const start=starts[line-1],stop=starts[line]===undefined?s.length:starts[line]-1;
-   if(s&&start!==undefined&&start+col-1<=stop)target(card,tr('Reported line','Строка из сообщения'),start+col-1,Math.min(stop,start+col),line-1);
+   if(s&&start!==undefined&&start+col-1<=stop){
+    const at=start+col-1;
+    const token=t.find(x=>x.at<=at&&at<x.end);
+    const end=Math.min(stop,at+100,token?.end||at+1);
+    const preview=add(card,'pre',s.slice(Math.max(start,at-65),at));
+    add(preview,'mark',s.slice(at,end)||'▏');
+    preview.append(s.slice(end,Math.min(stop,end+65)));
+    target(card,tr('Reported line','Строка из сообщения'),at,end,line-1);
+   }
    else add(card,'p',tr('Position outside current SQL.','Позиция вне текущего SQL.'));
   }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
@@ -1427,7 +1982,16 @@ el('diagnose').onclick=()=>{
   }
   if(['ORA-00907','ORA-00933','ORA-00936','PLS-00103'].includes(code))for(const x of syntax.slice(0,5))candidate(card,x,tr('Check punctuation','Проверить разделитель'));
   if(['PLS-00306','PLS-00307'].includes(code))add(card,'pre','SELECT overload, position, argument_name, data_type, in_out FROM user_arguments WHERE object_name = UPPER(:routine_name) ORDER BY subprogram_id, sequence');
-  if(entry?.[2]){add(card,'small',tr('Example · adapt before use','Пример · адаптируйте перед применением'));add(card,'pre',entry[2])}
+  if(repairs[code]){
+   const [,before,after,note]=repairs[code];
+   const box=add(card,'details','');
+   add(box,'summary',tr('Example correction · check assumptions','Пример исправления · проверьте условия'));
+   add(box,'b',tr('Before','До'));add(box,'pre',before);
+   add(box,'b',tr('Possible correction','Вариант'));add(box,'pre',after);
+   add(box,'p',note);
+   const guide=add(box,'a',tr('Read guide (EN)','Справка (EN)'));
+   guide.href=code.toLowerCase()+'.html';guide.target='_blank';guide.rel='noopener';
+  }else if(entry?.[2]){add(card,'small',tr('Example · adapt before use','Пример · адаптируйте перед применением'));add(card,'pre',entry[2])}
  }
 };
 
@@ -1437,7 +2001,7 @@ function language(){
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
  const copy={
  errorTitle:['Explain Oracle errors · ORA / PLS','Разбор ошибок Oracle · ORA / PLS'],diagnose:['Explain errors','Разобрать ошибки'],
- errorHelp:['Load matching SQL in the editor first. Paste a message or open a text log. 50 explanations. First 100 codes. Use one error stack per check. Positions refer to the compiled unit. Suggestions are local and never executed.','Сначала откройте соответствующий SQL в редакторе. Вставьте сообщение или загрузите журнал. 50 расшифровок. Первые 100 кодов. Проверяйте один стек за раз. Номера строк относятся к компилируемому объекту. Запросы не выполняются.'],
+ errorHelp:['Load matching SQL in the editor first. Paste a message or open a text log. 100 explanations. First 100 codes. Use one error stack per check. Positions refer to the compiled unit. Suggestions are local and never executed.','Сначала откройте соответствующий SQL в редакторе. Вставьте сообщение или загрузите журнал. 100 расшифровок. Первые 100 кодов. Проверяйте один стек за раз. Номера строк относятся к компилируемому объекту. Запросы не выполняются.'],
  newTab:['+ New SQL','+ Новая вкладка'],cloneTab:['Duplicate','Дублировать'],removeTab:['Close tab','Закрыть вкладку'],compare:['Compare with current','Сравнить с текущей'],
  tabHint:['Tabs last until reload. Choose a baseline to compare with the current tab.','Вкладки хранятся до перезагрузки. Выберите исходную версию для сравнения с текущей.'],
  planTitle:['Oracle execution plan · DBMS_XPLAN','План выполнения Oracle · DBMS_XPLAN'],

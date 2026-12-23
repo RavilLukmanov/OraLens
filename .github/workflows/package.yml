@@ -2,9 +2,13 @@ name: Package OraLens
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: Create a public GitHub release after verification
+        type: boolean
+        default: false
       version:
         description: Stable version matching VERSION (without v)
-        required: true
+        required: false
         type: string
   push:
     branches: [main, 'release/**']
@@ -21,26 +25,52 @@ jobs:
     timeout-minutes: 5
     outputs:
       package: ${{ steps.scope.outputs.package }}
+      release: ${{ steps.scope.outputs.release }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check release documentation before building
+        run: python3 -m unittest core.test_release_docs -v
       - id: scope
         env:
+          REQUESTED: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
           BEFORE: ${{ github.event.before }}
         run: |
           # Build on manual dispatch, a new branch or missing base history.
           package=true
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$PUBLISH" == true ]]; then
+            test "$REQUESTED" = "$(cat VERSION)"
+          fi
           if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- desktop.py desktop.html core packaging VERSION LICENSE DESKTOP.md RELEASE.md .github/workflows/{tests,package}.yml; then
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- desktop.py desktop.html core cli packaging VERSION LICENSE DESKTOP.md RELEASE.md .github/workflows/{tests,package,cli-build,pypi}.yml; then
               package=false
             fi
           fi
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git diff --name-only "$BEFORE" "$GITHUB_SHA" -- .github/release-version | grep -Fxq .github/release-version; then
+            cmp VERSION .github/release-version
+            package=true
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "package=$package" >> "$GITHUB_OUTPUT"
+  cli:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
+    uses: ./.github/workflows/cli-build.yml
+  browser:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/web-review.yml
+  editor:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/vscode.yml
   publish:
-    needs: tests
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [tests, browser, editor, changes, cli]
+    if: github.ref == 'refs/heads/main' && (inputs.publish == true || needs.changes.outputs.release == 'true')
+    concurrency: oralens-github-release
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -58,6 +88,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then RELEASE_VERSION=$(cat .github/release-version); fi
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           test "$RELEASE_VERSION" = "$(cat VERSION)"
           grep -Fxq "# OraLens $RELEASE_VERSION" RELEASE.md
@@ -65,5 +96,8 @@ jobs:
           win="OraLens-$RELEASE_VERSION-Windows-x64.zip"
           test -s "$mac"
           test -s "$win"
-          sha256sum "$mac" "$win" > SHA256SUMS.txt
-          gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OraLens $RELEASE_VERSION" --notes-file RELEASE.md "$mac" "$win" SHA256SUMS.txt
+          vsix="oralens-$(python3 -c 'import json; print(json.load(open("vscode/package.json"))["version"])').vsix"
+          unzip -tq "$vsix"
+          unzip -p "$vsix" extension/package.json | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["version"] != sys.argv[1])' "$RELEASE_VERSION"
+          sha256sum "$mac" "$win" "$vsix" > SHA256SUMS.txt
+          gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OraLens $RELEASE_VERSION" --notes-file RELEASE.md "$mac" "$win" "$vsix" SHA256SUMS.txt

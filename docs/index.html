@@ -20,9 +20,9 @@ pre{overflow-wrap:anywhere}#status,output{padding:12px;background:#edf8f6;border
 @media(max-width:480px){nav strong{width:100%}body{font-size:16px}pre{padding:12px;font-size:.82rem}th,td{padding:7px}}
 </style>
 <main><nav aria-label="Examples"><strong>OraLens</strong><a href="ru.html" lang="ru">Русский</a><a href="#filters">Filters</a><a href="#nulls">NULLs</a><a href="#plans">Plans</a><a href="#start">Get started</a></nav>
-<div class="hero"><header>ORACLE SQL &amp; PL/SQL · 1.1.0</header>
+<div class="hero"><header>ORACLE SQL &amp; PL/SQL · 1.2.0</header>
 <h1>Review Oracle SQL before you run it.</h1>
-<p>Explain 50 Oracle errors and try 25 browser checks. Desktop adds schema-aware review with 35 checks. No database connection required.</p>
+<p>Explain 100 Oracle errors and try 25 browser checks. Desktop adds schema-aware review with 35 checks. No database connection required.</p>
 <div class="actions"><a class="cta" href="review.html">Review SQL in your browser →</a><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a href="rules/">Rule guides</a><a href="#start">Get OraLens</a></div></div>
 <section><header>25 SECONDS / ORA-01722</header><h2>Which value failed to convert?</h2><p>Follow a synthetic example from a failed number conversion to a query that counts invalid values.</p><video controls playsinline preload="metadata" style="width:100%;border-radius:14px" src="demo.mp4"></video><div class="actions"><a href="review.html#errors">Explain an Oracle error</a><a href="examples.sql" download>Download the SQL lab</a><a href="https://github.com/RavilLukmanov/OraLens/issues/new?template=05-first-review.yml">Send feedback</a></div></section>
 <section id="filters"><header>01 / OPERATOR PRECEDENCE</header>
@@ -53,7 +53,9 @@ WHERE author_id NOT IN
 <h2>Help test the first review</h2><p>Load the sample schema and open the sample NOT IN query. Did you find OL002 in five minutes? Tell us which step was confusing. Feedback is public. Leave out SQL, screenshots and local URLs.</p>
 <a hidden id="feedback">Share first-run feedback →</a></section>
 <small>Illustrations with fixed data. No SQL is executed. No database or network access required.</small>
-<a id="source" hidden>Try OraLens on GitHub →</a></main>
+<a id="source" hidden>Try OraLens on GitHub →</a><p>Oracle error guides · <a href="ora-01722.html">ORA-01722</a> · <a href="ora-01476.html">ORA-01476</a> · <a href="ora-00936.html">ORA-00936</a></p><section><h2>Install the offline CLI</h2><pre>python -m pip install oralens
+oralens example.sql</pre><p><a href="https://pypi.org/project/oralens/">PyPI</a> · <a href="errors.html">100 Oracle errors (EN/RU)</a></p><img loading="lazy" referrerpolicy="no-referrer" alt="PyPI downloads per month" src="https://img.shields.io/pypi/dm/oralens"> <img loading="lazy" referrerpolicy="no-referrer" alt="GitHub stars" src="https://img.shields.io/github/stars/RavilLukmanov/OraLens"> <img loading="lazy" referrerpolicy="no-referrer" alt="PyPI version" src="https://img.shields.io/pypi/v/oralens"></section><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main>
 <script>
 const group=document.querySelector('#group');
 function render(){

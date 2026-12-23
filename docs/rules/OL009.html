@@ -6,4 +6,5 @@
 <main><h1>Function on filtered column (OL009)</h1><p>Check the access path. A range predicate or a matching function-based index may help.</p><h2>Before</h2><pre><code>SELECT * FROM books WHERE UPPER(title) = 'SQL';</code></pre>
 <h2>After</h2><pre><code>SELECT * FROM books WHERE title = 'SQL';</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL009">Try OL009 in your browser →</a></main></html>
+<a href="../review.html#OL009">Try OL009 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

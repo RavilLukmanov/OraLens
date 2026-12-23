@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORA-01403 · No data found · OraLens</title><link rel="canonical" href="https://ravillukmanov.github.io/OraLens/ora-01403.html">
+<meta name="description" content="No data found. Check SELECT INTO and the expected empty result.">
+<style>body{margin:5vh auto;padding:0 6%;max-width:760px;font:18px/1.6 system-ui;color:#162943}a{color:#00695d}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#11263d;color:#ddfff5;padding:1em;border-radius:10px}h1{line-height:1.15}li{margin:.55em 0}small{color:#516775}</style></head>
+<body><main><nav><a href="index.html">OraLens</a> / <a href="errors.html">Oracle error guides</a></nav>
+<h1>ORA-01403 · No data found</h1><p>No data found. Check SELECT INTO and the expected empty result.</p>
+<small>Illustrative fragments only. Exact messages depend on the schema, client and Oracle version. Do not execute DML on live data.</small>
+<h2>Before</h2><pre>SELECT price INTO p FROM books WHERE id = 0;</pre><h2>Possible correction</h2><pre>BEGIN SELECT price INTO p FROM books WHERE id = 0; EXCEPTION WHEN NO_DATA_FOUND THEN p := NULL; END;</pre>
+<h2>What to verify</h2><p>Use only when missing data is expected and NULL is acceptable.</p>
+<p>In Explain Oracle errors, paste ORA-01403 with the reported line and position. Verify the location against the exact SQL submitted.</p>
+<p><a href="review.html">Review SQL locally in your browser →</a></p><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></body></html>

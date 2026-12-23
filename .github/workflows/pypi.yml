@@ -1,0 +1,34 @@
+name: Publish OraLens CLI
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to PyPI after verification and environment approval
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: [cli/publish-version]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/cli-build.yml
+    with:
+      check_marker: ${{ github.event_name == 'push' || inputs.publish == true }}
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+    concurrency: oralens-pypi-publish
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: python-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086

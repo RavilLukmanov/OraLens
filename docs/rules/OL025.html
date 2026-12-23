@@ -6,4 +6,5 @@
 <main><h1>Disconnected tables (OL025)</h1><p>Without a join condition each author is paired with every book. Specify the relationship.</p><h2>Before</h2><pre><code>SELECT * FROM authors, books;</code></pre>
 <h2>After</h2><pre><code>SELECT * FROM authors a JOIN books b ON b.author_id=a.id;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL025">Try OL025 in your browser →</a></main></html>
+<a href="../review.html#OL025">Try OL025 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

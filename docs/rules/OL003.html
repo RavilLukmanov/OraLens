@@ -6,4 +6,5 @@
 <main><h1>End date at midnight (OL003)</h1><p>For timestamps throughout April, use a half-open range ending on May 1. Check the column type first.</p><h2>Before</h2><pre><code>SELECT id FROM books WHERE created BETWEEN DATE '2026-04-01' AND DATE '2026-04-30';</code></pre>
 <h2>After</h2><pre><code>SELECT id FROM books WHERE created &gt;= DATE '2026-04-01' AND created &lt; DATE '2026-05-01';</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL003">Try OL003 in your browser →</a></main></html>
+<a href="../review.html#OL003">Try OL003 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

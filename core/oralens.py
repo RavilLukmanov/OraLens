@@ -226,8 +226,14 @@ def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=
         findings.append(Finding(code, *source.location(position), dml.MESSAGES[code]))
     for code, position in plsql.hints(source):
         findings.append(Finding(code, *source.location(position), plsql.review_message(code, source.masked, position)))
-    for code, position in hints(source, catalog):
-        findings.append(Finding(code, *source.location(position), MESSAGES[code]))
+    comparisons = {}
+    for code, position in hints(source, catalog, comparisons):
+        message = MESSAGES[code]
+        if code == 'OL010' and position in comparisons:
+            message = comparisons.pop(position) + '. ' + message + (
+                ' Compare identifiers as text if leading zeros matter. '
+                'For numeric values verify the source format and decimal separator.')
+        findings.append(Finding(code, *source.location(position), message))
     findings.extend(midnight_ranges(source))
     if catalog:
         findings.extend(nullable_not_in(source, catalog))
@@ -247,7 +253,7 @@ def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=
     return sorted(findings, key=lambda x: (x.line, x.column))
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('file', type=Path)
     parser.add_argument('--encoding', choices=('utf-8-sig', 'utf-8', 'cp1251'), default='utf-8-sig',
@@ -270,3 +276,7 @@ if __name__ == '__main__':
     if not results:
         rules = '/'.join(RULES if catalog else BASIC_RULES)
         print(f'No {rules} warnings. SQL validity was not checked.')
+
+
+if __name__ == '__main__':
+    main()

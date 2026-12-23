@@ -6,4 +6,5 @@
 <main><h1>Literal zero divisor (OL018)</h1><p>Define the expected result for a zero denominator.</p><h2>Before</h2><pre><code>SELECT price / 0 FROM books;</code></pre>
 <h2>After</h2><pre><code>SELECT price / NULLIF(quantity,0) FROM books;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL018">Try OL018 in your browser →</a></main></html>
+<a href="../review.html#OL018">Try OL018 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

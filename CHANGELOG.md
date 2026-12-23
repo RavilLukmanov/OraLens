@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 1.2.0
+- OL010 names both resolved columns and their declared type families. Numeric literals are not reproduced.
+- The bilingual error index now includes 100 entries with local keyword search and 30 worked examples.
+- Verified the extension command in a real VS Code host. The VSIX is distributed through GitHub.
+- Online review detects pasted error stacks, marks reported text and links 30 paired examples.
+- Added a VS Code extension preview and PyPI quick starts. Desktop rules are unchanged.
+- See [architecture review](ARCHITECTURE-REVIEW.md) for boundaries and regression checks.
+
 ## 1.1.0 · 2026-12-22
 
 - Online now includes 25 checks, 50 Oracle error explanations, tab comparison, plan review and spreadsheet export.

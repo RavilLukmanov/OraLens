@@ -1,8 +1,22 @@
 ![OraLens — Local review for Oracle SQL](assets/banner.svg)
 
-![v1.1.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
+![v1.2.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
 # OraLens
+
+OraLens is an independent project and is not affiliated with Oracle Corporation.
+
+![PyPI downloads per month](https://img.shields.io/pypi/dm/oralens) ![GitHub stars](https://img.shields.io/github/stars/RavilLukmanov/OraLens) ![PyPI version](https://img.shields.io/pypi/v/oralens)
+
+## Install the [CLI from PyPI](https://pypi.org/project/oralens/)
+
+```sh
+python -m pip install oralens
+oralens example.sql
+```
+
+Save your own SQL as example.sql first. Try the [100 Oracle error explanations](https://ravillukmanov.github.io/OraLens/errors.html) or the [VS Code preview](vscode/README.md).
+Monthly package downloads include automated installs.
 
 [Try Online](https://ravillukmanov.github.io/OraLens/review.html) · [Русская версия](https://ravillukmanov.github.io/OraLens/ru.html) · [Watch 25 seconds](https://ravillukmanov.github.io/OraLens/demo.mp4) · [Give feedback](https://github.com/RavilLukmanov/OraLens/issues/new?template=05-first-review.yml)
 
@@ -12,13 +26,13 @@ Paste a query into Online and open **Explain Oracle errors**. Enter `ORA-01722` 
 
 ![ORA-01722 walkthrough with synthetic prices](docs/ora01722.gif)
 
-Online offers 25 pattern checks and 50 error explanations. Try [four before/after pairs](docs/examples.sql) or [compare editions](https://ravillukmanov.github.io/OraLens/compare.html). [Roadmap](ROADMAP.md) · [First contributions](CONTRIBUTING.md)
+Online offers 25 pattern checks and 100 error explanations. Try [four before/after pairs](docs/examples.sql) or [compare editions](https://ravillukmanov.github.io/OraLens/compare.html). [Roadmap](ROADMAP.md) · [First contributions](CONTRIBUTING.md)
 
 ## Desktop and CLI
 
 Review Oracle SQL and PL/SQL locally before running it. Trace dependencies, compare pasted execution plans and investigate risky predicates without connecting to Oracle.
 
-**OraLens 1.1.0** includes 35 SQL and PL/SQL checks. Thirty run without a schema. Choose **Releases** for Windows x64 or Apple silicon. Use the Python source for other systems.
+**OraLens 1.2.0** includes 35 SQL and PL/SQL checks. Thirty run without a schema. Choose **Releases** for Windows x64 or Apple silicon. Use the Python source for other systems.
 
 [First-run guide](DESKTOP.md) · [Release notes](RELEASE.md) · [Five-minute walkthrough](CANDIDATE.md)
 
@@ -82,7 +96,7 @@ For a second exercise, open [plsql_loop.sql](core/plsql_loop.sql). Check the unu
 
 Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization.
 
-## Run OraLens 1.1.0
+## Run OraLens 1.2.0
 
 Open **Releases** on the repository page. Download the Windows x64 or macOS Apple silicon ZIP and extract the whole folder. Launch `OraLens.exe` on Windows or `OraLens` on macOS. Leave the console open while reviewing SQL. Press Ctrl+C to stop.
 

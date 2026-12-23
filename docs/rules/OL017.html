@@ -6,4 +6,5 @@
 <main><h1>SQL inside a loop (OL017)</h1><p>Check the iteration count and whether one set operation could replace repeated work.</p><h2>Before</h2><pre><code>BEGIN FOR i IN 1..5 LOOP INSERT INTO books(id) VALUES(i); END LOOP; END;</code></pre>
 <h2>After</h2><pre><code>INSERT INTO books(id) SELECT LEVEL FROM dual CONNECT BY LEVEL &lt;= 5;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL017">Try OL017 in your browser →</a></main></html>
+<a href="../review.html#OL017">Try OL017 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

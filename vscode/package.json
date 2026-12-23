@@ -1,0 +1,16 @@
+{
+  "name":"oralens-local","displayName":"OraLens Local","version":"1.2.0",
+  "description":"Review Oracle SQL and PL/SQL offline with the OraLens Python package.",
+  "publisher":"oralens","license":"Apache-2.0","engines":{"vscode":"^1.85.0"},
+  "repository":{"type":"git","url":"https://github.com/RavilLukmanov/OraLens.git","directory":"vscode"},
+  "main":"./extension.js","categories":["Linters"],
+  "capabilities":{"untrustedWorkspaces":{"supported":false}},
+  "contributes":{
+    "commands":[{"command":"oralens.review","title":"OraLens: Review Active SQL"}],
+    "configuration":{"title":"OraLens","properties":{
+      "oralens.python":{"type":"string","scope":"machine","default":"","description":"Absolute Python interpreter path with oralens installed. Defaults to python3 (python on Windows)."},
+      "oralens.onSave":{"type":"boolean","default":false,"description":"Review saved SQL and PL/SQL after activating OraLens."}
+    }}
+  },
+  "activationEvents":["onLanguage:sql","onLanguage:plsql","onStartupFinished"]
+}

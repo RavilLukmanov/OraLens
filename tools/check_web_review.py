@@ -229,6 +229,12 @@ with sync_playwright() as pw:
     page.locator("#tabs button").first.click()
     assert sql.input_value().endswith("id=null")
     page.click("#errorTitle")
+    sql.fill("SELECT bad_name FROM books")
+    page.fill("#logText", "(1, 8) ORA-00904: invalid identifier")
+    page.locator("#logText").evaluate("e=>e.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste'}))")
+    assert page.inner_text("#diagnosis mark") == "bad_name"
+    assert "Possible correction" in page.locator("#diagnosis details").text_content()
+    assert sql.input_value() == "SELECT bad_name FROM books"
     sql.fill("select id,\nfrom books")
     page.fill("#logText", "ORA-06550: line 2, column 2:\nPLS-00103: unexpected token")
     page.click("#diagnose")
@@ -300,4 +306,12 @@ with sync_playwright() as pw:
     assert len(seen) == 5 and "Question 1" in page.inner_text("#count")
     assert not errors, errors
     print("All 25 demos, controls, navigation, limits, layout and network checks passed.")
+
+    page.goto((root / "docs/errors.html").as_uri())
+    assert page.locator("article").count() == 100
+    for term, code in [("01722", "ORA-01722"), ("pls-396", "PLS-00396"), ("LISTAGG", "ORA-01489")]:
+        page.fill("#search", term)
+        assert page.locator("article:visible h2").all_text_contents() == [code]
+    page.fill("#search", "несуществующийкод")
+    assert page.is_visible("#none")
     browser.close()

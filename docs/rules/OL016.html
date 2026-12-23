@@ -6,4 +6,5 @@
 <main><h1>COMMIT inside a loop (OL016)</h1><p>Check whether a failure should leave earlier iterations committed.</p><h2>Before</h2><pre><code>BEGIN FOR i IN 1..5 LOOP COMMIT; END LOOP; END;</code></pre>
 <h2>After</h2><pre><code>BEGIN FOR i IN 1..5 LOOP NULL; END LOOP; COMMIT; END;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL016">Try OL016 in your browser →</a></main></html>
+<a href="../review.html#OL016">Try OL016 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

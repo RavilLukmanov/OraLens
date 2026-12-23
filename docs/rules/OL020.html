@@ -6,4 +6,5 @@
 <main><h1>Grouped SELECT INTO (OL020)</h1><p>Several groups can raise TOO_MANY_ROWS. Use a cursor to process every group.</p><h2>Before</h2><pre><code>SELECT COUNT(*) INTO n FROM books GROUP BY author_id;</code></pre>
 <h2>After</h2><pre><code>FOR r IN (SELECT author_id, COUNT(*) n FROM books GROUP BY author_id) LOOP NULL; END LOOP;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL020">Try OL020 in your browser →</a></main></html>
+<a href="../review.html#OL020">Try OL020 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

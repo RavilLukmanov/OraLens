@@ -6,4 +6,5 @@
 <main><h1>Fixed exception status (OL032)</h1><p>A fixed return value can hide the original failure. Check the caller contract.</p><h2>Before</h2><pre><code>BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RETURN 0; END;</code></pre>
 <h2>After</h2><pre><code>BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RAISE; END;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL032">Try OL032 in your browser →</a></main></html>
+<a href="../review.html#OL032">Try OL032 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>
