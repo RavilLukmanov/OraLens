@@ -1,0 +1,47 @@
+name: Verify CLI distributions
+on:
+  workflow_call:
+    inputs:
+      check_marker:
+        type: boolean
+        default: false
+  pull_request:
+    paths: ['cli/**', 'core/**', 'VERSION', '.github/workflows/cli-build.yml', '.github/workflows/pypi.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - name: Validate release documentation and shared rules
+        run: |
+          python -m unittest core.test_release_docs -v
+          python tools/compare_engines.py
+      - name: Check publication marker
+        if: inputs.check_marker
+        run: cmp VERSION cli/publish-version
+      - name: Build, inspect and install the CLI
+        run: |
+          set -euo pipefail
+          python -m pip install build twine openpyxl
+          python -m unittest discover -s core
+          python cli/stage.py "$RUNNER_TEMP/package"
+          python -m build --outdir "$PWD/dist" "$RUNNER_TEMP/package"
+          python -m twine check --strict dist/*
+          python -m venv "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/bin/pip" install --no-index dist/*.whl
+          "$RUNNER_TEMP/check/bin/oralens" core/not_in.sql --metadata core/columns.csv | grep OL002
+          echo 'SELECT 1 FROM dual WHERE 1 = NULL;' > "$RUNNER_TEMP/check.sql"
+          "$RUNNER_TEMP/check/bin/oralens" "$RUNNER_TEMP/check.sql" | grep OL005
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: python-dist
+          path: dist/
+          if-no-files-found: error

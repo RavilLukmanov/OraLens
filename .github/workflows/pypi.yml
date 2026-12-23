@@ -1,6 +1,11 @@
 name: Publish OraLens CLI
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to PyPI after verification and environment approval
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: [cli/publish-version]
@@ -9,34 +14,14 @@ permissions:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.13'
-      - run: |
-          set -eu
-          cmp VERSION cli/publish-version
-          python -m pip install build twine openpyxl
-          python -m unittest discover -s core
-          python cli/stage.py "$RUNNER_TEMP/package"
-          python -m build --outdir "$PWD/dist" "$RUNNER_TEMP/package"
-          python -m twine check --strict dist/*
-          python -m venv "$RUNNER_TEMP/check"
-          "$RUNNER_TEMP/check/bin/pip" install --no-index dist/*.whl
-          "$RUNNER_TEMP/check/bin/oralens" core/not_in.sql --metadata core/columns.csv | grep OL002
-          echo 'SELECT 1 FROM dual WHERE 1 = NULL;' > "$RUNNER_TEMP/check.sql"
-          "$RUNNER_TEMP/check/bin/oralens" "$RUNNER_TEMP/check.sql" | grep OL005
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: python-dist
-          path: dist/
-          if-no-files-found: error
+    uses: ./.github/workflows/cli-build.yml
+    with:
+      check_marker: ${{ github.event_name == 'push' || inputs.publish == true }}
   publish:
     needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish == true)
+    concurrency: oralens-pypi-publish
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

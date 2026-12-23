@@ -2,8 +2,10 @@ name: VS Code integration
 on:
   workflow_call:
   workflow_dispatch:
+  pull_request:
+    paths: ['vscode/**', 'tools/*vscode*.cjs', '.github/workflows/vscode.yml', 'core/**']
   push:
-    paths: ['vscode/**', 'tools/vscode-test.cjs', '.github/workflows/vscode.yml', 'core/**']
+    paths: ['vscode/**', 'tools/*vscode*.cjs', '.github/workflows/vscode.yml', 'core/**']
 permissions:
   contents: read
 jobs:
@@ -21,13 +23,14 @@ jobs:
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts @vscode/test-electron@2.5.2
       - run: |
+          ORALENS_PYTHON="$RUNNER_TEMP/venv/bin/python" node tools/test_vscode.cjs
           export NODE_PATH="$RUNNER_TEMP/editor/node_modules"
           xvfb-run -a node - <<'JS'
           const {runTests}=require('@vscode/test-electron');
           const {resolve}=require('node:path');
           runTests({
             extensionDevelopmentPath:resolve('vscode'),
-            extensionTestsPath:resolve('tools/vscode-test.cjs'),
+            extensionTestsPath:resolve('tools/*vscode*.cjs'),
             launchArgs:['--disable-extensions','--disable-gpu']
           }).catch(err=>{console.error(err);process.exit(1)});
           JS

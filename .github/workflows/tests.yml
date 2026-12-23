@@ -20,7 +20,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  documentation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest core.test_release_docs -v
+      - run: python3 tools/compare_engines.py
   tests:
+    needs: documentation
     name: ${{ matrix.os }} / Python ${{ matrix.python }} / ${{ matrix.mode }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
