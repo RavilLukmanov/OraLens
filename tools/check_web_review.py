@@ -229,6 +229,12 @@ with sync_playwright() as pw:
     page.locator("#tabs button").first.click()
     assert sql.input_value().endswith("id=null")
     page.click("#errorTitle")
+    sql.fill("SELECT bad_name FROM books")
+    page.fill("#logText", "(1, 8) ORA-00904: invalid identifier")
+    page.locator("#logText").evaluate("e=>e.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste'}))")
+    assert page.inner_text("#diagnosis mark") == "bad_name"
+    assert "Possible correction" in page.locator("#diagnosis details").text_content()
+    assert sql.input_value() == "SELECT bad_name FROM books"
     sql.fill("select id,\nfrom books")
     page.fill("#logText", "ORA-06550: line 2, column 2:\nPLS-00103: unexpected token")
     page.click("#diagnose")

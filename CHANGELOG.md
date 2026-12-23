@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 1.2.0-rc.1
+- Online review detects pasted error stacks, marks reported text and links 30 paired examples.
+- Added a VS Code extension preview and PyPI quick starts. Desktop rules are unchanged.
+- See [architecture review](ARCHITECTURE-REVIEW.md) for boundaries and regression checks.
+
 ## 1.1.0 · 2026-12-22
 
 - Online now includes 25 checks, 50 Oracle error explanations, tab comparison, plan review and spreadsheet export.

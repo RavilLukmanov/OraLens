@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y9WZiirawrPL2+lkKYjaXZGcSKUYa3m8wNQCrHvMpvA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-U82gSDSn+e4buQiPva+/sH21PmiUUpNVW6solEyKTCU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -876,10 +876,192 @@ function inspectStatement(s,t,inner=false){
  return findings;
 }
 
+const repairs={
+ "ORA-01722": [
+  "Invalid number",
+  "SELECT TO_NUMBER('12X') FROM dual",
+  "SELECT TO_NUMBER('12') FROM dual",
+  "Check source data and decimal separators. Never strip arbitrary characters from identifiers."
+ ],
+ "ORA-01476": [
+  "Zero divisor",
+  "SELECT 10 / 0 FROM dual",
+  "SELECT 10 / NULLIF(0,0) FROM dual",
+  "The result becomes NULL. Confirm how missing ratios affect averages."
+ ],
+ "ORA-00936": [
+  "Missing expression",
+  "SELECT 1, FROM dual",
+  "SELECT 1 FROM dual",
+  "For generated SQL, check whether a projection was dropped."
+ ],
+ "ORA-00904": [
+  "Invalid identifier",
+  "SELECT a.id FROM books b",
+  "SELECT b.id FROM books b",
+  "Check which alias owns the column in this query block."
+ ],
+ "ORA-00907": [
+  "Missing right parenthesis",
+  "SELECT ABS(-5 FROM dual",
+  "SELECT ABS(-5) FROM dual",
+  "Count nested calls outside strings and comments."
+ ],
+ "ORA-00933": [
+  "SQL command not properly ended",
+  "SELECT * FROM books WHERE id = 1 WHERE price > 0",
+  "SELECT * FROM books WHERE id = 1 AND price > 0",
+  "Inspect the final clauses after assembling dynamic filters."
+ ],
+ "ORA-00900": [
+  "Invalid SQL statement",
+  "SELEC 1 FROM dual",
+  "SELECT 1 FROM dual",
+  "Verify the selected text contains a complete statement."
+ ],
+ "ORA-00942": [
+  "Table or view inaccessible",
+  "SELECT * FROM bookz",
+  "SELECT * FROM books",
+  "Confirm the object, owner and grants before changing a name."
+ ],
+ "ORA-00947": [
+  "Not enough values",
+  "INSERT INTO books(id,title) VALUES(1)",
+  "INSERT INTO books(id,title) VALUES(1,'Atlas')",
+  "Match the values to the target columns in order."
+ ],
+ "ORA-00913": [
+  "Too many values",
+  "INSERT INTO books(id) VALUES(1,'Atlas')",
+  "INSERT INTO books(id,title) VALUES(1,'Atlas')",
+  "Confirm the extra value belongs in title."
+ ],
+ "ORA-00932": [
+  "Inconsistent datatypes",
+  "SELECT CASE WHEN 1=1 THEN 1 ELSE 'N' END FROM dual",
+  "SELECT CASE WHEN 1=1 THEN '1' ELSE 'N' END FROM dual",
+  "Both branches now return text. Decide whether callers need numbers."
+ ],
+ "ORA-06502": [
+  "Numeric or value error",
+  "DECLARE x VARCHAR2(1); BEGIN x := 'AB'; END;",
+  "DECLARE x VARCHAR2(2); BEGIN x := 'AB'; END;",
+  "Check byte and character limits before widening a variable."
+ ],
+ "ORA-01403": [
+  "No data found",
+  "SELECT price INTO p FROM books WHERE id = 0;",
+  "BEGIN SELECT price INTO p FROM books WHERE id = 0; EXCEPTION WHEN NO_DATA_FOUND THEN p := NULL; END;",
+  "Use only when missing data is expected and NULL is acceptable."
+ ],
+ "ORA-01422": [
+  "Exact fetch returned multiple rows",
+  "SELECT id INTO v FROM books WHERE title = 'Atlas';",
+  "SELECT id INTO v FROM books WHERE id = requested_id;",
+  "Use a unique key when one row is required. Handle missing rows separately."
+ ],
+ "ORA-01861": [
+  "Literal does not match format",
+  "SELECT TO_DATE('2026-12-23','FXDD/MM/YYYY') FROM dual",
+  "SELECT TO_DATE('2026-12-23','FXYYYY-MM-DD') FROM dual",
+  "FX asks Oracle to match the mask exactly."
+ ],
+ "ORA-00905": [
+  "Missing keyword",
+  "SELECT CASE WHEN 1=1 'Y' END FROM dual",
+  "SELECT CASE WHEN 1=1 THEN 'Y' END FROM dual",
+  "Check every WHEN and THEN pair."
+ ],
+ "ORA-00911": [
+  "Invalid character",
+  "SELECT 1 FROM dual;",
+  "SELECT 1 FROM dual",
+  "For a single SQL driver call remove the client terminator. PL/SQL blocks still need internal semicolons."
+ ],
+ "ORA-00917": [
+  "Missing comma",
+  "INSERT INTO books(id,title) VALUES(1 'Atlas')",
+  "INSERT INTO books(id,title) VALUES(1,'Atlas')",
+  "Inspect the boundary between literals."
+ ],
+ "ORA-00918": [
+  "Ambiguous column",
+  "SELECT id FROM books a JOIN books b ON a.id=b.id",
+  "SELECT a.id FROM books a JOIN books b ON a.id=b.id",
+  "Pick the intended side explicitly, especially for outer joins."
+ ],
+ "ORA-00920": [
+  "Invalid relational operator",
+  "SELECT * FROM books WHERE price => 5",
+  "SELECT * FROM books WHERE price >= 5",
+  "Check whether the boundary is inclusive."
+ ],
+ "ORA-00923": [
+  "FROM keyword not found",
+  "SELECT id AS book id FROM books",
+  "SELECT id AS book_id FROM books",
+  "An alias containing a space can confuse the parser before FROM."
+ ],
+ "ORA-00928": [
+  "Missing SELECT",
+  "INSERT INTO books(id) (1)",
+  "INSERT INTO books(id) VALUES(1)",
+  "Use VALUES for a literal row and SELECT for a query source."
+ ],
+ "ORA-00934": [
+  "Group function not allowed here",
+  "SELECT COUNT(*) FROM books WHERE COUNT(*) > 1",
+  "SELECT COUNT(*) FROM books HAVING COUNT(*) > 1",
+  "HAVING filters groups after aggregation."
+ ],
+ "ORA-00937": [
+  "Not a single-group group function",
+  "SELECT title, COUNT(*) FROM books",
+  "SELECT title, COUNT(*) FROM books GROUP BY title",
+  "This produces a count per title rather than one total."
+ ],
+ "ORA-00979": [
+  "Not a GROUP BY expression",
+  "SELECT title, price, COUNT(*) FROM books GROUP BY title",
+  "SELECT title, price, COUNT(*) FROM books GROUP BY title, price",
+  "Adding price changes the grouping level. Confirm the desired grain."
+ ],
+ "ORA-01400": [
+  "Cannot insert NULL",
+  "INSERT INTO books(id) VALUES(NULL)",
+  "INSERT INTO books(id) VALUES(42)",
+  "Assume a mandatory key. Use the actual key generator in production."
+ ],
+ "ORA-01427": [
+  "Scalar subquery returned multiple rows",
+  "SELECT (SELECT id FROM books) FROM dual",
+  "SELECT (SELECT id FROM books WHERE id=42) FROM dual",
+  "Assume multiple books and a unique id. A missing match gives NULL."
+ ],
+ "ORA-01756": [
+  "Unterminated quoted string",
+  "SELECT 'O'Brien' FROM dual",
+  "SELECT 'O''Brien' FROM dual",
+  "Bind external values instead of concatenating them."
+ ],
+ "ORA-01839": [
+  "Date invalid for month",
+  "SELECT DATE '2025-02-29' FROM dual",
+  "SELECT DATE '2024-02-29' FROM dual",
+  "Check the original year. Never shift business dates automatically."
+ ],
+ "ORA-01843": [
+  "Invalid month",
+  "SELECT TO_DATE('23/12/2026','MM/DD/YYYY') FROM dual",
+  "SELECT TO_DATE('23/12/2026','DD/MM/YYYY') FROM dual",
+  "Use the input contract to resolve ambiguous day and month values."
+ ]
+};
 function readErrors(text){
  const errors=[];let pending=null,last=null;
  for(const line of text.split(/\r?\n/)){
-  const loc=line.match(/(?:\bline|строк[аеуи]?|стр\.)\s*[:=]?\s*(\d+)(?:[\s,:]+(?:column|position|столб(?:ец|це)|позици[яи]|колонка)\s*[:=]?\s*(\d+))?/i)||line.match(/^\s*(\d+)\s*[/,:]\s*(\d+)\b/);
+  const loc=line.match(/^\s*(?:Error at )?(?:line )?(\d+)\s*[,;:]\s*(?:col(?:umn)?\.?\s*)?(\d+)\b/i)||line.match(/^\s*(?:Error\s+at\s+)?[\[(](\d+)\s*[,;:]\s*(\d+)[\])]/i)||line.match(/(?:\bline|строк[аеуи]?|стр\.)\s*[:=]?\s*(\d+)(?:[\s,:]+(?:column|position|col\.?|столб(?:ец|це)|позици[яи]|колонка)\s*[:=]?\s*(\d+))?/i)||line.match(/^\s*(\d+)\s*[/,:]\s*(\d+)\b/);
   const codes=line.match(/\b(?:ORA|PLS)-\d{3,5}\b/ig)||[];
   const point=loc?{line:+loc[1],col:+loc[2]||1}:null;
   if(!codes.length&&point){
@@ -887,7 +1069,8 @@ function readErrors(text){
   }
   for(const raw of codes){
    const [prefix,num]=raw.toUpperCase().split('-'),code=prefix+'-'+num.padStart(5,'0');
-   last={code,...(point||pending)};errors.push(last);pending=code==='ORA-06550'?point:null;
+   last={code,...(point||pending)};
+   if(point && !point.col)last.col=1;errors.push(last);pending=code==='ORA-06550'?point:null;
    if(errors.length>=100)return errors;
   }
  }
@@ -1350,7 +1533,11 @@ el('planBook').onclick=()=>{
 
 let fault=-1,logVersion=0;
 function clearFaults(){fault=-1;el('diagnosis').replaceChildren();gutters()}
-el('logText').oninput=()=>{logVersion++;clearFaults()};
+el('logText').oninput=e=>{
+ logVersion++;clearFaults();
+ if(e.inputType==='insertFromPaste' && e.target.value.length<=50000 &&
+    /\b(?:ORA|PLS)-\d{3,5}\b/i.test(e.target.value))el('diagnose').click();
+};
 el('logFile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  e.target.value='';const v=++logVersion;clearFaults();
@@ -1414,7 +1601,15 @@ el('diagnose').onclick=()=>{
   add(card,'p',entry?tr(entry[1],entry[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
   if(line){
    const start=starts[line-1],stop=starts[line]===undefined?s.length:starts[line]-1;
-   if(s&&start!==undefined&&start+col-1<=stop)target(card,tr('Reported line','Строка из сообщения'),start+col-1,Math.min(stop,start+col),line-1);
+   if(s&&start!==undefined&&start+col-1<=stop){
+    const at=start+col-1;
+    const token=t.find(x=>x.at<=at&&at<x.end);
+    const end=Math.min(stop,at+100,token?.end||at+1);
+    const preview=add(card,'pre',s.slice(Math.max(start,at-65),at));
+    add(preview,'mark',s.slice(at,end)||'▏');
+    preview.append(s.slice(end,Math.min(stop,end+65)));
+    target(card,tr('Reported line','Строка из сообщения'),at,end,line-1);
+   }
    else add(card,'p',tr('Position outside current SQL.','Позиция вне текущего SQL.'));
   }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
@@ -1427,7 +1622,16 @@ el('diagnose').onclick=()=>{
   }
   if(['ORA-00907','ORA-00933','ORA-00936','PLS-00103'].includes(code))for(const x of syntax.slice(0,5))candidate(card,x,tr('Check punctuation','Проверить разделитель'));
   if(['PLS-00306','PLS-00307'].includes(code))add(card,'pre','SELECT overload, position, argument_name, data_type, in_out FROM user_arguments WHERE object_name = UPPER(:routine_name) ORDER BY subprogram_id, sequence');
-  if(entry?.[2]){add(card,'small',tr('Example · adapt before use','Пример · адаптируйте перед применением'));add(card,'pre',entry[2])}
+  if(repairs[code]){
+   const [,before,after,note]=repairs[code];
+   const box=add(card,'details','');
+   add(box,'summary',tr('Example correction · check assumptions','Пример исправления · проверьте условия'));
+   add(box,'b',tr('Before','До'));add(box,'pre',before);
+   add(box,'b',tr('Possible correction','Вариант'));add(box,'pre',after);
+   add(box,'p',note);
+   const guide=add(box,'a',tr('Read guide (EN)','Справка (EN)'));
+   guide.href=code.toLowerCase()+'.html';guide.target='_blank';guide.rel='noopener';
+  }else if(entry?.[2]){add(card,'small',tr('Example · adapt before use','Пример · адаптируйте перед применением'));add(card,'pre',entry[2])}
  }
 };
 

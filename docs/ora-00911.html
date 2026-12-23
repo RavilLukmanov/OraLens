@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORA-00911 · Invalid character · OraLens</title><link rel="canonical" href="https://ravillukmanov.github.io/OraLens/ora-00911.html">
+<meta name="description" content="Invalid character. Check separators and pasted punctuation.">
+<style>body{margin:5vh auto;padding:0 6%;max-width:760px;font:18px/1.6 system-ui;color:#162943}a{color:#00695d}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#11263d;color:#ddfff5;padding:1em;border-radius:10px}h1{line-height:1.15}li{margin:.55em 0}small{color:#516775}</style></head>
+<body><main><nav><a href="index.html">OraLens</a> / <a href="errors.html">Oracle error guides</a></nav>
+<h1>ORA-00911 · Invalid character</h1><p>Invalid character. Check separators and pasted punctuation.</p>
+<small>Illustrative fragments only. Exact messages depend on the schema, client and Oracle version. Do not execute DML on live data.</small>
+<h2>Before</h2><pre>SELECT 1 FROM dual;</pre><h2>Possible correction</h2><pre>SELECT 1 FROM dual</pre>
+<h2>What to verify</h2><p>For a single SQL driver call remove the client terminator. PL/SQL blocks still need internal semicolons.</p>
+<p>In Explain Oracle errors, paste ORA-00911 with the reported line and position. Verify the location against the exact SQL submitted.</p>
+<p><a href="review.html">Review SQL locally in your browser →</a></p></main></body></html>

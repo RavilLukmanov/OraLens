@@ -4,6 +4,18 @@
 
 # OraLens
 
+![PyPI downloads per month](https://img.shields.io/pypi/dm/oralens) ![GitHub stars](https://img.shields.io/github/stars/RavilLukmanov/OraLens) ![PyPI version](https://img.shields.io/pypi/v/oralens)
+
+## Install the [CLI from PyPI](https://pypi.org/project/oralens/)
+
+```sh
+python -m pip install oralens
+oralens example.sql
+```
+
+Save your own SQL as example.sql first. Try the [30 Oracle error guides](https://ravillukmanov.github.io/OraLens/errors.html) or the [VS Code preview](vscode/README.md).
+Monthly package downloads include automated installs.
+
 [Try Online](https://ravillukmanov.github.io/OraLens/review.html) · [Русская версия](https://ravillukmanov.github.io/OraLens/ru.html) · [Watch 25 seconds](https://ravillukmanov.github.io/OraLens/demo.mp4) · [Give feedback](https://github.com/RavilLukmanov/OraLens/issues/new?template=05-first-review.yml)
 
 ## Find the failing conversion
