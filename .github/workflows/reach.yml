@@ -1,0 +1,25 @@
+name: Weekly reach
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record public counters
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY" --jq '[.stargazers_count,.forks_count] | @tsv' > counts
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .assets[] | select(.name | endswith(".zip")) | .download_count' > downloads
+          {
+            echo '### OraLens public counters (UTC)'
+            echo '| Date | Stars | Forks | ZIP downloads (cumulative) |'
+            echo '|---|---:|---:|---:|'
+            read -r stars forks < counts
+            echo "| $(date -u +%F) | $stars | $forks | $(awk '{s+=$1} END{print s+0}' downloads) |"
+          } >> "$GITHUB_STEP_SUMMARY"
