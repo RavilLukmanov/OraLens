@@ -30,7 +30,7 @@ jobs:
           const {resolve}=require('node:path');
           runTests({
             extensionDevelopmentPath:resolve('vscode'),
-            extensionTestsPath:resolve('tools/*vscode*.cjs'),
+            extensionTestsPath:resolve('tools/vscode-test.cjs'),
             launchArgs:['--disable-extensions','--disable-gpu']
           }).catch(err=>{console.error(err);process.exit(1)});
           JS
