@@ -226,8 +226,14 @@ def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=
         findings.append(Finding(code, *source.location(position), dml.MESSAGES[code]))
     for code, position in plsql.hints(source):
         findings.append(Finding(code, *source.location(position), plsql.review_message(code, source.masked, position)))
-    for code, position in hints(source, catalog):
-        findings.append(Finding(code, *source.location(position), MESSAGES[code]))
+    comparisons = {}
+    for code, position in hints(source, catalog, comparisons):
+        message = MESSAGES[code]
+        if code == 'OL010' and position in comparisons:
+            message = comparisons.pop(position) + '. ' + message + (
+                ' Compare identifiers as text if leading zeros matter. '
+                'For numeric values verify the source format and decimal separator.')
+        findings.append(Finding(code, *source.location(position), message))
     findings.extend(midnight_ranges(source))
     if catalog:
         findings.extend(nullable_not_in(source, catalog))

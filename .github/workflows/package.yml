@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       package: ${{ steps.scope.outputs.package }}
+      release: ${{ steps.scope.outputs.release }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -37,10 +38,23 @@ jobs:
               package=false
             fi
           fi
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git diff --name-only "$BEFORE" "$GITHUB_SHA" -- .github/release-version | grep -Fxq .github/release-version; then
+            cmp VERSION .github/release-version
+            package=true
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "package=$package" >> "$GITHUB_OUTPUT"
+  browser:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/web-review.yml
+  editor:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true'
+    uses: ./.github/workflows/vscode.yml
   publish:
-    needs: tests
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [tests, browser, editor, changes]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.release == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -58,6 +72,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then RELEASE_VERSION=$(cat .github/release-version); fi
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           test "$RELEASE_VERSION" = "$(cat VERSION)"
           grep -Fxq "# OraLens $RELEASE_VERSION" RELEASE.md
@@ -65,5 +80,7 @@ jobs:
           win="OraLens-$RELEASE_VERSION-Windows-x64.zip"
           test -s "$mac"
           test -s "$win"
-          sha256sum "$mac" "$win" > SHA256SUMS.txt
-          gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OraLens $RELEASE_VERSION" --notes-file RELEASE.md "$mac" "$win" SHA256SUMS.txt
+          vsix="downloads/oralens-$(python3 -c 'import json; print(json.load(open("vscode/package.json"))["version"])').vsix"
+          unzip -tq "$vsix"
+          sha256sum "$mac" "$win" "$vsix" | sed 's@  downloads/@  @' > SHA256SUMS.txt
+          gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OraLens $RELEASE_VERSION" --notes-file RELEASE.md "$mac" "$win" "$vsix" SHA256SUMS.txt

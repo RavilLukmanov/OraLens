@@ -53,14 +53,16 @@ def field_conversions(tables, predicate, owners, catalog):
         column = target and catalog.get((*target, parts[-1]))
         if column:
             kind = column.data_type.upper().split('(')[0].strip()
+            label = '.'.join((*target, parts[-1])) + ' (' + kind + ')'
             if kind in TEXT_TYPES:
-                return 'text'
+                return 'text', label
             if kind in NUMBER_TYPES:
-                return 'number'
+                return 'number', label
 
     for match in FIELDS.finditer(predicate):
-        if {family(match[1]), family(match[3])} == {'number', 'text'}:
-            yield match.start(2)
+        left, right = family(match[1]), family(match[3])
+        if left and right and left[0] != right[0]:
+            yield match.start(2), left[1] + ' vs ' + right[1]
 
 
 # Only compare direct columns and literals. An opaque expression could hide a link.
@@ -304,7 +306,12 @@ def aggregate_not_in(sql):
                 yield tokens[i][1]
 
 
-def hints(source, catalog):
+def hints(source, catalog, details=None):
+    def conversion(position, comparison):
+        if details is not None:
+            details[position] = comparison
+        return 'OL010', position
+
     if not catalog:
         upper = source.masked.upper()
         if not any(key in upper for key in ('(', 'NOT', '/', 'LIKE', 'DISTINCT', 'CROSS', ',', 'LOWER', 'UPPER', 'TRUNC')):
@@ -344,8 +351,8 @@ def hints(source, catalog):
         joined = TWO_TABLES.fullmatch(relations) if catalog else None
         if joined:
             tables = [TABLE.fullmatch(joined[i]) for i in (1, 2)]
-            for pos in field_conversions(tables, joined[3], owners, catalog):
-                yield 'OL010', base + frm.end() + joined.start(3) + pos
+            for pos, comparison in field_conversions(tables, joined[3], owners, catalog):
+                yield conversion(base + frm.end() + joined.start(3) + pos, comparison)
         cross = CROSS.search(relations)
         parts = relations.split(',')
         if cross:
@@ -382,11 +389,13 @@ def hints(source, catalog):
             continue
         owner = owner.upper() if owner else next(iter(candidates))
         alias = (relation['alias'] or table).upper()
-        for pos in field_conversions([relation], clause, owners, catalog):
-            yield 'OL010', offset + pos
+        for pos, comparison in field_conversions([relation], clause, owners, catalog):
+            yield conversion(offset + pos, comparison)
         for m in (match for pattern in (NUMBER, REVERSED) for match in pattern.finditer(clause)):
             if m['qual'] and m['qual'].upper() != alias:
                 continue
             field = catalog.get((owner, table, m['col'].upper()))
             if field and field.data_type.upper().split('(')[0].strip() in TEXT_TYPES:
-                yield 'OL010', offset + m.start('op')
+                label = '.'.join((owner, table, m['col'].upper()))
+                kind = field.data_type.upper().split('(')[0].strip()
+                yield conversion(offset + m.start('op'), f'{label} ({kind}) vs numeric literal')

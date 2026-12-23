@@ -1,37 +1,134 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>30 Oracle errors with SQL examples · OraLens</title><link rel="canonical" href="https://ravillukmanov.github.io/OraLens/errors.html">
-<meta name="description" content="Compare common Oracle failures and possible corrections.">
-<style>body{margin:5vh auto;padding:0 6%;max-width:760px;font:18px/1.6 system-ui;color:#162943}a{color:#00695d}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#11263d;color:#ddfff5;padding:1em;border-radius:10px}h1{line-height:1.15}li{margin:.55em 0}small{color:#516775}</style></head>
-<body><main><nav><a href="index.html">OraLens</a> / <a href="errors.html">Oracle error guides</a></nav>
-<h1>30 Oracle errors with SQL examples</h1><ul><li><a href="ora-00900.html">ORA-00900 · Invalid SQL statement</a></li>
-<li><a href="ora-00904.html">ORA-00904 · Invalid identifier</a></li>
-<li><a href="ora-00905.html">ORA-00905 · Missing keyword</a></li>
-<li><a href="ora-00907.html">ORA-00907 · Missing right parenthesis</a></li>
-<li><a href="ora-00911.html">ORA-00911 · Invalid character</a></li>
-<li><a href="ora-00913.html">ORA-00913 · Too many values</a></li>
-<li><a href="ora-00917.html">ORA-00917 · Missing comma</a></li>
-<li><a href="ora-00918.html">ORA-00918 · Ambiguous column</a></li>
-<li><a href="ora-00920.html">ORA-00920 · Invalid relational operator</a></li>
-<li><a href="ora-00923.html">ORA-00923 · FROM keyword not found</a></li>
-<li><a href="ora-00928.html">ORA-00928 · Missing SELECT</a></li>
-<li><a href="ora-00932.html">ORA-00932 · Inconsistent datatypes</a></li>
-<li><a href="ora-00933.html">ORA-00933 · SQL command not properly ended</a></li>
-<li><a href="ora-00934.html">ORA-00934 · Group function not allowed here</a></li>
-<li><a href="ora-00936.html">ORA-00936 · Missing expression</a></li>
-<li><a href="ora-00937.html">ORA-00937 · Not a single-group group function</a></li>
-<li><a href="ora-00942.html">ORA-00942 · Table or view inaccessible</a></li>
-<li><a href="ora-00947.html">ORA-00947 · Not enough values</a></li>
-<li><a href="ora-00979.html">ORA-00979 · Not a GROUP BY expression</a></li>
-<li><a href="ora-01400.html">ORA-01400 · Cannot insert NULL</a></li>
-<li><a href="ora-01403.html">ORA-01403 · No data found</a></li>
-<li><a href="ora-01422.html">ORA-01422 · Exact fetch returned multiple rows</a></li>
-<li><a href="ora-01427.html">ORA-01427 · Scalar subquery returned multiple rows</a></li>
-<li><a href="ora-01476.html">ORA-01476 · Zero divisor</a></li>
-<li><a href="ora-01722.html">ORA-01722 · Invalid number</a></li>
-<li><a href="ora-01756.html">ORA-01756 · Unterminated quoted string</a></li>
-<li><a href="ora-01839.html">ORA-01839 · Date invalid for month</a></li>
-<li><a href="ora-01843.html">ORA-01843 · Invalid month</a></li>
-<li><a href="ora-01861.html">ORA-01861 · Literal does not match format</a></li>
-<li><a href="ora-06502.html">ORA-06502 · Numeric or value error</a></li></ul>
-<p><a href="review.html">Review SQL locally in your browser →</a></p></main></body></html>
+<title>100 Oracle errors · Ошибки Oracle · OraLens</title><link rel="canonical" href="https://ravillukmanov.github.io/OraLens/errors.html">
+<meta name="description" content="100 Oracle SQL and PL/SQL errors explained in English and Russian. 30 paired examples.">
+<style>body{margin:5vh auto;padding:0 6%;max-width:760px;font:18px/1.6 system-ui;color:#162943}a{color:#00695d}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#11263d;color:#ddfff5;padding:1em;border-radius:10px}h1{line-height:1.15}li{margin:.55em 0}small{color:#516775}article{border-top:1px solid #bfd4dc;padding:1em 0;scroll-margin-top:1em}
+article:target{background:#effaf8}article p{margin:.5em 0}article p[lang=ru]{color:#005d54}
+h2{font-size:1.15em;margin:0}nav{display:flex;gap:14px;flex-wrap:wrap}
+input{font:inherit;padding:.6em;border:1px solid #59707c;border-radius:6px;max-width:90%}
+header{position:sticky;top:0;background:white;padding:.7em 0;border-bottom:1px solid #bfd4dc}
+article{scroll-margin-top:6em}a:focus-visible,input:focus-visible{outline:3px solid #e8a033}
+</style></head>
+
+<body><main><nav><a href="index.html">OraLens</a><a href="ru.html" lang="ru">На главную</a><a href="review.html">Review SQL</a></nav>
+<h1>100 Oracle errors<br><span lang="ru">Справочник ошибок Oracle</span></h1>
+<p>Search by code or keyword. 30 entries include SQL examples.</p>
+<p lang="ru">Введите код или часть описания. Если в журнале несколько ошибок, сверьте первую причину и строку исходного запроса.</p>
+<header><input type="search" id="search" placeholder="01722 · NULL · дата" aria-label="Search / Найти"><output aria-live="polite" id="count"> 100 / 100</output></header>
+<article id="ORA-00001"><h2><a href="#ORA-00001">ORA-00001</a></h2><p lang="ru">Повтор уникального ключа. Сверьте ограничение и входные дубли.</p><p>Duplicate key. Check the constraint and incoming duplicates.</p></article>
+<article id="ORA-00018"><h2><a href="#ORA-00018">ORA-00018</a></h2><p lang="ru">Исчерпан лимит сессий. Сверьте число подключений и настройки пула с администратором.</p><p>Session limit reached. Check pool size and idle sessions with the DBA.</p></article>
+<article id="ORA-00020"><h2><a href="#ORA-00020">ORA-00020</a></h2><p lang="ru">Достигнут лимит процессов. Проверьте всплеск подключений и утечки в пуле.</p><p>Process limit reached. Inspect connection spikes and pool leaks.</p></article>
+<article id="ORA-00028"><h2><a href="#ORA-00028">ORA-00028</a></h2><p lang="ru">Сессия завершена администратором. Перед повтором уточните состояние транзакции.</p><p>Session terminated. Verify transaction state before retrying.</p></article>
+<article id="ORA-00036"><h2><a href="#ORA-00036">ORA-00036</a></h2><p lang="ru">Превышена глубина рекурсивного SQL. Проверьте цепочки триггеров.</p><p>Recursive SQL depth exceeded. Inspect trigger chains.</p></article>
+<article id="ORA-00051"><h2><a href="#ORA-00051">ORA-00051</a></h2><p lang="ru">Истекло ожидание ресурса. Уточните, какая операция его удерживает.</p><p>Timed out waiting for a resource. Identify the holder.</p></article>
+<article id="ORA-00054"><h2><a href="#ORA-00054">ORA-00054</a></h2><p lang="ru">Ресурс занят. Проверьте владельца блокировки и режим ожидания.</p><p>Resource busy. Check lock ownership and wait settings.</p></article>
+<article id="ORA-00060"><h2><a href="#ORA-00060">ORA-00060</a></h2><p lang="ru">Взаимоблокировка. Сравните порядок захвата ресурсов в транзакциях.</p><p>Deadlock. Compare lock ordering across transactions.</p></article>
+<article id="ORA-00900"><h2><a href="#ORA-00900">ORA-00900</a></h2><p lang="ru">Команда не распознана. Проверьте выделенный фрагмент и режим запуска SQL или PL/SQL.</p><p>Invalid statement. Check the selection and SQL or PL/SQL execution mode.</p><a href="ora-00900.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00903"><h2><a href="#ORA-00903">ORA-00903</a></h2><p lang="ru">Недопустимое имя таблицы. Проверьте подстановку имени и зарезервированные слова.</p><p>Invalid table name. Inspect generated identifiers and reserved words.</p></article>
+<article id="ORA-00904"><h2><a href="#ORA-00904">ORA-00904</a></h2><p lang="ru">Не найден идентификатор. Проверьте псевдоним, регистр в кавычках и доступность столбца в этом блоке.</p><p>Invalid identifier. Check aliases, quoted case and column scope.</p><a href="ora-00904.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00905"><h2><a href="#ORA-00905">ORA-00905</a></h2><p lang="ru">Пропущено ключевое слово. Проверьте синтаксис секции.</p><p>Missing keyword. Inspect the clause syntax.</p><a href="ora-00905.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00906"><h2><a href="#ORA-00906">ORA-00906</a></h2><p lang="ru">Пропущена открывающая скобка. Проверьте синтаксис списка и определения типов.</p><p>Missing left parenthesis. Check lists and type declarations.</p></article>
+<article id="ORA-00907"><h2><a href="#ORA-00907">ORA-00907</a></h2><p lang="ru">Проверьте закрывающую скобку и синтаксис внутри скобок.</p><p>Check closing parentheses and syntax inside them.</p><a href="ora-00907.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00909"><h2><a href="#ORA-00909">ORA-00909</a></h2><p lang="ru">Неверное число аргументов функции. Проверьте сигнатуру и запятые.</p><p>Invalid argument count. Verify the function signature and commas.</p></article>
+<article id="ORA-00910"><h2><a href="#ORA-00910">ORA-00910</a></h2><p lang="ru">Задана чрезмерная длина типа. Сверьте тип и ограничения версии базы.</p><p>Declared length exceeds the limit for this data type. Check database settings.</p></article>
+<article id="ORA-00911"><h2><a href="#ORA-00911">ORA-00911</a></h2><p lang="ru">Недопустимый символ. Проверьте разделители и скопированные символы.</p><p>Invalid character. Check separators and pasted punctuation.</p><a href="ora-00911.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00913"><h2><a href="#ORA-00913">ORA-00913</a></h2><p lang="ru">Значений больше, чем требуется. Сверьте число столбцов и выражений.</p><p>Too many values. Count columns and expressions.</p><a href="ora-00913.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00917"><h2><a href="#ORA-00917">ORA-00917</a></h2><p lang="ru">Пропущена запятая. Сверьте список выражений.</p><p>Missing comma. Inspect the expression list.</p><a href="ora-00917.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00918"><h2><a href="#ORA-00918">ORA-00918</a></h2><p lang="ru">Неоднозначное имя столбца. Укажите псевдоним таблицы.</p><p>Ambiguous column. Qualify the reference.</p><a href="ora-00918.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00919"><h2><a href="#ORA-00919">ORA-00919</a></h2><p lang="ru">Недопустимый вызов функции. Проверьте имя и синтаксис аргументов.</p><p>Invalid function. Verify its name and argument syntax.</p></article>
+<article id="ORA-00920"><h2><a href="#ORA-00920">ORA-00920</a></h2><p lang="ru">Проверьте оператор сравнения в условии.</p><p>Check the relational operator in the condition.</p><a href="ora-00920.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00921"><h2><a href="#ORA-00921">ORA-00921</a></h2><p lang="ru">Оператор SQL неожиданно закончился. Проверьте последний фрагмент после подстановок.</p><p>Unexpected end of SQL. Inspect the final generated clause.</p></article>
+<article id="ORA-00923"><h2><a href="#ORA-00923">ORA-00923</a></h2><p lang="ru">Проверьте FROM, запятые и псевдонимы в SELECT.</p><p>Inspect FROM, commas and aliases in SELECT.</p><a href="ora-00923.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00926"><h2><a href="#ORA-00926">ORA-00926</a></h2><p lang="ru">В INSERT пропущено VALUES. Проверьте, как передаются данные.</p><p>Missing VALUES. Check the INSERT source.</p></article>
+<article id="ORA-00927"><h2><a href="#ORA-00927">ORA-00927</a></h2><p lang="ru">Пропущен знак равенства. Проверьте присваивания в SET.</p><p>Missing equals sign. Inspect SET assignments.</p></article>
+<article id="ORA-00928"><h2><a href="#ORA-00928">ORA-00928</a></h2><p lang="ru">Ожидается SELECT. Проверьте подзапрос после INSERT или WITH.</p><p>SELECT expected. Check INSERT or WITH.</p><a href="ora-00928.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00931"><h2><a href="#ORA-00931">ORA-00931</a></h2><p lang="ru">Ожидается идентификатор. Проверьте имя после точки или запятой.</p><p>Missing identifier. Check the name after a dot or comma.</p></article>
+<article id="ORA-00932"><h2><a href="#ORA-00932">ORA-00932</a></h2><p lang="ru">Несовместимые типы. Сверьте операнды, ветви CASE, аргументы NVL и позиции столбцов UNION.</p><p>Incompatible types. Check operands, CASE, NVL and corresponding UNION columns.</p><a href="ora-00932.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00933"><h2><a href="#ORA-00933">ORA-00933</a></h2><p lang="ru">Неожиданное продолжение команды. Проверьте порядок секций, диалект и разделители в динамическом SQL.</p><p>Unexpected SQL clause. Check clause order, dialect and dynamic statement separators.</p><a href="ora-00933.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00934"><h2><a href="#ORA-00934">ORA-00934</a></h2><p lang="ru">Агрегат в недопустимой позиции. Проверьте HAVING.</p><p>Aggregate not allowed here. Check HAVING.</p><a href="ora-00934.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00936"><h2><a href="#ORA-00936">ORA-00936</a></h2><p lang="ru">Отсутствует выражение. Ищите лишнюю запятую, пустое условие или пропущенное значение.</p><p>Missing expression. Check commas, conditions and missing values.</p><a href="ora-00936.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00937"><h2><a href="#ORA-00937">ORA-00937</a></h2><p lang="ru">Агрегат смешан с отдельными полями. Проверьте группировку.</p><p>Check grouping of aggregate and nonaggregate expressions.</p><a href="ora-00937.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00942"><h2><a href="#ORA-00942">ORA-00942</a></h2><p lang="ru">Проверьте владельца объекта, синонимы и права на таблицу или представление.</p><p>Check owner, synonyms and privileges for the table or view.</p><a href="ora-00942.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00947"><h2><a href="#ORA-00947">ORA-00947</a></h2><p lang="ru">Значений меньше, чем ожидает приёмник. Сверьте списки по позициям.</p><p>Too few values. Align source and target columns.</p><a href="ora-00947.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00955"><h2><a href="#ORA-00955">ORA-00955</a></h2><p lang="ru">Имя уже занято объектом. Уточните тип объекта и текущую схему.</p><p>Name already in use. Inspect the existing object and schema.</p></article>
+<article id="ORA-00957"><h2><a href="#ORA-00957">ORA-00957</a></h2><p lang="ru">Имя столбца повторяется. Проверьте целевой список и псевдонимы.</p><p>Duplicate column name. Review the target list and aliases.</p></article>
+<article id="ORA-00972"><h2><a href="#ORA-00972">ORA-00972</a></h2><p lang="ru">Идентификатор слишком длинный. Проверьте длину в байтах и кавычки вокруг строк.</p><p>Identifier too long. Check byte length and quoting of literals.</p></article>
+<article id="ORA-00979"><h2><a href="#ORA-00979">ORA-00979</a></h2><p lang="ru">Выражение не входит в группировку. Сравните SELECT и GROUP BY.</p><p>Compare projected expressions with GROUP BY.</p><a href="ora-00979.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-00984"><h2><a href="#ORA-00984">ORA-00984</a></h2><p lang="ru">Здесь нельзя ссылаться на столбец. Проверьте кавычки в VALUES.</p><p>Column not allowed here. Inspect VALUES and literal quoting.</p></article>
+<article id="ORA-01001"><h2><a href="#ORA-01001">ORA-01001</a></h2><p lang="ru">Недопустимый курсор. Проверьте порядок OPEN, FETCH и CLOSE.</p><p>Invalid cursor. Verify OPEN, FETCH and CLOSE order.</p></article>
+<article id="ORA-01002"><h2><a href="#ORA-01002">ORA-01002</a></h2><p lang="ru">Нарушена последовательность FETCH. Проверьте повторное чтение и COMMIT при FOR UPDATE.</p><p>Fetch out of sequence. Check cursor exhaustion and commits during FOR UPDATE.</p></article>
+<article id="ORA-01008"><h2><a href="#ORA-01008">ORA-01008</a></h2><p lang="ru">Не все параметры связаны. Проверьте USING и заполнение переменных.</p><p>Missing bind values. Check USING and client bindings.</p></article>
+<article id="ORA-01013"><h2><a href="#ORA-01013">ORA-01013</a></h2><p lang="ru">Операция отменена. Сверьте тайм-аут клиента и ручную отмену.</p><p>Operation cancelled. Check client timeout and manual cancellation.</p></article>
+<article id="ORA-01017"><h2><a href="#ORA-01017">ORA-01017</a></h2><p lang="ru">Не удалось войти. Проверьте выбранный сервис и учётную запись. Не вставляйте пароль в журнал.</p><p>Login rejected. Verify the service and account. Keep passwords out of logs.</p></article>
+<article id="ORA-01031"><h2><a href="#ORA-01031">ORA-01031</a></h2><p lang="ru">Недостаточно прав. Проверьте пользователя и прямые разрешения.</p><p>Insufficient privileges. Check identity and direct grants.</p></article>
+<article id="ORA-01033"><h2><a href="#ORA-01033">ORA-01033</a></h2><p lang="ru">База запускается или останавливается. Уточните её состояние у администратора.</p><p>Database starting or stopping. Confirm availability with the DBA.</p></article>
+<article id="ORA-01034"><h2><a href="#ORA-01034">ORA-01034</a></h2><p lang="ru">Экземпляр Oracle недоступен. Проверьте адрес сервиса и состояние экземпляра.</p><p>Oracle unavailable. Verify the service and instance status.</p></article>
+<article id="ORA-01036"><h2><a href="#ORA-01036">ORA-01036</a></h2><p lang="ru">Неверное имя или номер переменной привязки. Сравните параметры с текстом SQL.</p><p>Illegal bind name or number. Match supplied binds to placeholders.</p></article>
+<article id="ORA-01086"><h2><a href="#ORA-01086">ORA-01086</a></h2><p lang="ru">Точка сохранения недоступна. Проверьте имя и границы транзакции.</p><p>Savepoint missing or invalid. Check its name and transaction boundaries.</p></article>
+<article id="ORA-01400"><h2><a href="#ORA-01400">ORA-01400</a></h2><p lang="ru">В обязательный столбец передан NULL. Проверьте источник.</p><p>NULL in a mandatory column. Inspect the source.</p><a href="ora-01400.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01401"><h2><a href="#ORA-01401">ORA-01401</a></h2><p lang="ru">Значение не помещается в столбец. Сравните длину и размер поля.</p><p>Inserted value too large. Compare value length and column capacity.</p></article>
+<article id="ORA-01403"><h2><a href="#ORA-01403">ORA-01403</a></h2><p lang="ru">Строка не найдена. Проверьте фильтр SELECT INTO и ожидаемое поведение при пустой выборке.</p><p>No data found. Check SELECT INTO and the expected empty result.</p><a href="ora-01403.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01407"><h2><a href="#ORA-01407">ORA-01407</a></h2><p lang="ru">UPDATE присваивает NULL обязательному полю. Проверьте пустой результат подзапроса.</p><p>Cannot update a required field to NULL. Inspect empty scalar subqueries.</p></article>
+<article id="ORA-01410"><h2><a href="#ORA-01410">ORA-01410</a></h2><p lang="ru">Некорректный ROWID. Проверьте источник и актуальность значения.</p><p>Invalid ROWID. Check its origin and validity.</p></article>
+<article id="ORA-01417"><h2><a href="#ORA-01417">ORA-01417</a></h2><p lang="ru">В старом синтаксисе внешних соединений таблица связана с несколькими источниками. Проверьте версию и ANSI JOIN.</p><p>Legacy outer join spans multiple sources. Review database version and ANSI joins.</p></article>
+<article id="ORA-01422"><h2><a href="#ORA-01422">ORA-01422</a></h2><p lang="ru">Точная выборка вернула несколько строк. Проверьте уникальность ключа и JOIN.</p><p>Exact fetch returned multiple rows. Check keys and joins.</p><a href="ora-01422.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01426"><h2><a href="#ORA-01426">ORA-01426</a></h2><p lang="ru">Числовое переполнение. Проверьте промежуточные значения выражения.</p><p>Numeric overflow. Check intermediate calculations.</p></article>
+<article id="ORA-01427"><h2><a href="#ORA-01427">ORA-01427</a></h2><p lang="ru">Скалярный подзапрос вернул несколько строк. Проверьте ключи.</p><p>Scalar subquery returned multiple rows. Check keys.</p><a href="ora-01427.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01438"><h2><a href="#ORA-01438">ORA-01438</a></h2><p lang="ru">Число превышает точность столбца. Сверьте NUMBER(p,s) и округление.</p><p>Value exceeds column precision. Check NUMBER(p,s) and rounding.</p></article>
+<article id="ORA-01461"><h2><a href="#ORA-01461">ORA-01461</a></h2><p lang="ru">Значение привязано как LONG. Проверьте длину и тип параметра в драйвере.</p><p>Bind treated as LONG. Inspect driver bind types and lengths.</p></article>
+<article id="ORA-01476"><h2><a href="#ORA-01476">ORA-01476</a></h2><p lang="ru">Делитель равен нулю. NULLIF подходит, если результат NULL допустим.</p><p>Zero divisor. Use NULLIF only when NULL is acceptable.</p><a href="ora-01476.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01489"><h2><a href="#ORA-01489">ORA-01489</a></h2><p lang="ru">Слишком длинный результат конкатенации. Проверьте размер группы LISTAGG и допустимость сокращения.</p><p>Concatenation too long. Check LISTAGG group size and truncation policy.</p></article>
+<article id="ORA-01555"><h2><a href="#ORA-01555">ORA-01555</a></h2><p lang="ru">Нужная версия данных уже недоступна. Сопоставьте время чтения с удержанием undo.</p><p>Snapshot too old. Compare query duration with undo retention.</p></article>
+<article id="ORA-01652"><h2><a href="#ORA-01652">ORA-01652</a></h2><p lang="ru">Не удалось расширить временный сегмент. Проверьте сортировки и доступное место в указанном пространстве.</p><p>Temporary segment cannot grow. Check sorts and available tablespace.</p></article>
+<article id="ORA-01653"><h2><a href="#ORA-01653">ORA-01653</a></h2><p lang="ru">Не удалось расширить таблицу. Уточните доступное место у администратора.</p><p>Table cannot extend. Check tablespace capacity with the DBA.</p></article>
+<article id="ORA-01719"><h2><a href="#ORA-01719">ORA-01719</a></h2><p lang="ru">Оператор внешнего соединения (+) попал в OR или IN. Проверьте условия ANSI JOIN.</p><p>Legacy outer join operator inside OR or IN. Review ANSI join semantics.</p></article>
+<article id="ORA-01722"><h2><a href="#ORA-01722">ORA-01722</a></h2><p lang="ru">Текст не удалось преобразовать в число. Проверьте TO_NUMBER, сравнения текста с числами и десятичный разделитель. Если код хранится как текст, сравнивайте его с текстом.</p><p>Number conversion failed. Check TO_NUMBER, mixed comparisons and decimal settings. Compare text codes with text.</p><a href="ora-01722.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01741"><h2><a href="#ORA-01741">ORA-01741</a></h2><p lang="ru">Пустой идентификатор в двойных кавычках. Проверьте сгенерированный псевдоним.</p><p>Empty quoted identifier. Inspect the generated alias.</p></article>
+<article id="ORA-01745"><h2><a href="#ORA-01745">ORA-01745</a></h2><p lang="ru">Недопустимое имя bind-переменной. Проверьте текст после двоеточия.</p><p>Invalid bind variable name. Inspect the token after the colon.</p></article>
+<article id="ORA-01756"><h2><a href="#ORA-01756">ORA-01756</a></h2><p lang="ru">Не закрыта строка. Проверьте удвоение апострофов.</p><p>Unterminated string. Check doubled quotes.</p><a href="ora-01756.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01785"><h2><a href="#ORA-01785">ORA-01785</a></h2><p lang="ru">В ORDER BY ожидается номер позиции списка. Проверьте сортировку составного запроса.</p><p>ORDER BY requires a select-list position. Inspect compound query ordering.</p></article>
+<article id="ORA-01789"><h2><a href="#ORA-01789">ORA-01789</a></h2><p lang="ru">Части составного запроса возвращают разное число столбцов. Раскройте звёздочки.</p><p>Set query column counts differ. Expand wildcards and compare projections.</p></article>
+<article id="ORA-01790"><h2><a href="#ORA-01790">ORA-01790</a></h2><p lang="ru">Типы столбцов в одинаковых позициях несовместимы. Сверьте ветви UNION.</p><p>Corresponding set query columns have incompatible types. Compare each position.</p></article>
+<article id="ORA-01821"><h2><a href="#ORA-01821">ORA-01821</a></h2><p lang="ru">Неизвестный формат даты. Проверьте элементы маски преобразования.</p><p>Date format not recognized. Inspect format elements.</p></article>
+<article id="ORA-01830"><h2><a href="#ORA-01830">ORA-01830</a></h2><p lang="ru">После разбора даты остались символы. Проверьте часть времени.</p><p>Date mask ends too soon. Check time fields.</p></article>
+<article id="ORA-01839"><h2><a href="#ORA-01839">ORA-01839</a></h2><p lang="ru">Такой даты в месяце нет. Проверьте день и високосный год.</p><p>Invalid day for the month. Check leap years.</p><a href="ora-01839.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01840"><h2><a href="#ORA-01840">ORA-01840</a></h2><p lang="ru">Входная строка короче маски даты. Проверьте наличие времени.</p><p>Input too short for the date mask. Check missing time components.</p></article>
+<article id="ORA-01841"><h2><a href="#ORA-01841">ORA-01841</a></h2><p lang="ru">Год вне диапазона или равен нулю. Проверьте порядок частей даты.</p><p>Year outside valid range or zero. Check date component order.</p></article>
+<article id="ORA-01843"><h2><a href="#ORA-01843">ORA-01843</a></h2><p lang="ru">Некорректный месяц. Проверьте порядок полей и язык месяца.</p><p>Invalid month. Check field order and date language.</p><a href="ora-01843.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-01847"><h2><a href="#ORA-01847">ORA-01847</a></h2><p lang="ru">День вне диапазона для месяца. Проверьте DD.</p><p>Day outside month range. Check DD.</p></article>
+<article id="ORA-01850"><h2><a href="#ORA-01850">ORA-01850</a></h2><p lang="ru">Час вне диапазона 0–23. Проверьте значение для HH24.</p><p>Hour outside 0–23. Verify the HH24 component.</p></article>
+<article id="ORA-01858"><h2><a href="#ORA-01858">ORA-01858</a></h2><p lang="ru">В числовой части даты обнаружен другой символ. Проверьте маску.</p><p>Non-numeric character in date field. Verify mask.</p></article>
+<article id="ORA-01861"><h2><a href="#ORA-01861">ORA-01861</a></h2><p lang="ru">Значение не соответствует формату. Проверьте маску даты и тип входа.</p><p>Literal does not match the format. Check the date mask and input type.</p><a href="ora-01861.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-02291"><h2><a href="#ORA-02291">ORA-02291</a></h2><p lang="ru">Не найден родительский ключ. Сверьте значение внешнего ключа и порядок загрузки.</p><p>Parent key missing. Check foreign key values and load order.</p></article>
+<article id="ORA-02292"><h2><a href="#ORA-02292">ORA-02292</a></h2><p lang="ru">Есть зависимые строки. Проверьте дочерние записи до изменения ключа.</p><p>Child rows exist. Review dependent records before modifying the parent.</p></article>
+<article id="ORA-06502"><h2><a href="#ORA-06502">ORA-06502</a></h2><p lang="ru">Ошибка значения или преобразования. Сверьте длину буфера, точность числа и тип присваивания.</p><p>Value or conversion error. Check buffer length, numeric precision and assignments.</p><a href="ora-06502.html">SQL example · Пример (EN)</a></article>
+<article id="ORA-06503"><h2><a href="#ORA-06503">ORA-06503</a></h2><p lang="ru">Функция завершилась без значения. Проверьте все ветви RETURN.</p><p>Function ended without a value. Check RETURN paths.</p></article>
+<article id="ORA-06508"><h2><a href="#ORA-06508">ORA-06508</a></h2><p lang="ru">Вызываемый модуль PL/SQL недоступен. Сверьте статус и ошибки компиляции зависимостей.</p><p>PL/SQL unit unavailable. Inspect validity and dependency compile errors.</p></article>
+<article id="ORA-06512"><h2><a href="#ORA-06512">ORA-06512</a></h2><p lang="ru">Строка стека вызовов. Найдите первичную ошибку и откройте именно указанный объект.</p><p>Stack frame. Locate the underlying error and open the named object.</p></article>
+<article id="ORA-06550"><h2><a href="#ORA-06550">ORA-06550</a></h2><p lang="ru">Ошибка компиляции. Смотрите следующее сообщение PLS или ORA и позицию перед ним.</p><p>Compilation error. Inspect the following PLS or ORA message and its location.</p></article>
+<article id="ORA-12899"><h2><a href="#ORA-12899">ORA-12899</a></h2><p lang="ru">Значение длиннее столбца. Сравните LENGTH и LENGTHB.</p><p>Value too long. Compare LENGTH and LENGTHB.</p></article>
+<article id="PLS-00103"><h2><a href="#PLS-00103">PLS-00103</a></h2><p lang="ru">Неожиданный символ. Проверьте предыдущий оператор, кавычки, скобки и завершение блока.</p><p>Unexpected symbol. Inspect the preceding statement, quotes, parentheses and block endings.</p></article>
+<article id="PLS-00201"><h2><a href="#PLS-00201">PLS-00201</a></h2><p lang="ru">Имя не объявлено или недоступно. Проверьте область видимости и права.</p><p>Identifier not declared or inaccessible. Check scope and privileges.</p></article>
+<article id="PLS-00302"><h2><a href="#PLS-00302">PLS-00302</a></h2><p lang="ru">Компонент не объявлен. Проверьте спецификацию пакета.</p><p>Component not declared. Inspect the package specification.</p></article>
+<article id="PLS-00306"><h2><a href="#PLS-00306">PLS-00306</a></h2><p lang="ru">Не совпадают число или типы аргументов вызова. Сверьте перегрузку, режимы IN/OUT и порядок аргументов.</p><p>Wrong argument count or types. Check overloads, modes and argument order.</p></article>
+<article id="PLS-00307"><h2><a href="#PLS-00307">PLS-00307</a></h2><p lang="ru">Подходят несколько перегрузок. Уточните типы аргументов.</p><p>Ambiguous overload. Check argument types.</p></article>
+<article id="PLS-00382"><h2><a href="#PLS-00382">PLS-00382</a></h2><p lang="ru">Тип выражения не подходит. Сопоставьте типы источника и приёмника.</p><p>Expression has the wrong type. Compare source and target types.</p></article>
+<article id="PLS-00394"><h2><a href="#PLS-00394">PLS-00394</a></h2><p lang="ru">Число переменных FETCH не совпадает с проекцией курсора.</p><p>Match FETCH targets to cursor columns.</p></article>
+<article id="PLS-00396"><h2><a href="#PLS-00396">PLS-00396</a></h2><p lang="ru">Число столбцов подзапроса INSERT не совпадает с целевым списком. Раскройте звёздочку и сопоставьте позиции.</p><p>INSERT subquery column count differs from the target list. Expand wildcards and match positions.</p></article>
+<p id="none" hidden>No matches · Ничего не найдено</p></main>
+<script>
+const input=document.querySelector('#search'), entries=[...document.querySelectorAll('article')];
+function filter(){
+ const q=input.value.trim().toLowerCase().replace(/^(ora|pls)\s*[- ]?\s*(\d{1,5})$/,(_,p,n)=>p+'-'+n.padStart(5,'0'));
+ let count=0;
+ for(const entry of entries){
+  entry.hidden=!entry.textContent.toLowerCase().includes(q);
+  if(!entry.hidden)count++;
+ }
+ document.querySelector('#count').textContent=' '+count+' / '+entries.length;
+ document.querySelector('#none').hidden=!!count;
+}
+input.addEventListener('input',filter);
+window.addEventListener('hashchange',()=>{input.value='';filter()});
+filter();
+</script></body></html>

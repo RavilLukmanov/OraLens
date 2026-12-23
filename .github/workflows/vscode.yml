@@ -1,5 +1,6 @@
 name: VS Code integration
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     paths: ['vscode/**', 'tools/vscode-test.cjs', '.github/workflows/vscode.yml', 'core/**']

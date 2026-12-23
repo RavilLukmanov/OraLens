@@ -306,4 +306,12 @@ with sync_playwright() as pw:
     assert len(seen) == 5 and "Question 1" in page.inner_text("#count")
     assert not errors, errors
     print("All 25 demos, controls, navigation, limits, layout and network checks passed.")
+
+    page.goto((root / "docs/errors.html").as_uri())
+    assert page.locator("article").count() == 100
+    for term, code in [("01722", "ORA-01722"), ("pls-396", "PLS-00396"), ("LISTAGG", "ORA-01489")]:
+        page.fill("#search", term)
+        assert page.locator("article:visible h2").all_text_contents() == [code]
+    page.fill("#search", "несуществующийкод")
+    assert page.is_visible("#none")
     browser.close()

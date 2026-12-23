@@ -1,5 +1,6 @@
 name: Browser SQL review
 on:
+  workflow_call:
   push:
     paths: ['docs/**', 'tools/check_web_review.py', '.github/workflows/web-review.yml']
   pull_request:
