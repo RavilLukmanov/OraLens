@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dGtfr2tKg/zMjE43x7bNLKFgOFj5SghtAKlaNSgczXo='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a43gadnc9gOLuRQJcXBl0SSI/mjGxqpBrrbpFsstiAk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -52,13 +52,14 @@ body.dark{background:#0b1924;color:#e3edf6;color-scheme:dark}.dark :is(section,d
 <section><div class="row"><button id="export" disabled></button><a href="practice.html">SQL quiz</a> <a href="compare.html">Online vs Desktop</a> <a id="library" href="rules/"></a></div>
 <p id="upsell"></p><a href="./#start" id="desktop"></a></section>
 <details id="guide"><summary id="summary"></summary><p id="scope"></p><input type="search" id="search"><p id="matches"></p><ul id="rules"></ul></details>
-<noscript>JavaScript required / Включите JavaScript</noscript></main>
+<noscript>JavaScript required / Включите JavaScript</noscript><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main>
 <script>
 'use strict';
 const rules={
  OL035:["Repeated function in SELECT", "A repeated expression can be accidental. Remove the duplicate if the output contract permits.", "SELECT UPPER(title), UPPER(title) FROM books;"],
  OL033:["Cursor without CLOSE", "Check ownership and exception paths. Close an explicit cursor when its work is complete.", "BEGIN OPEN c_books; FETCH c_books INTO r; END;"],
- OL031:["Missing group key", "Include the grouping column so readers can identify each total.", "SELECT SUM(price) FROM books GROUP BY author_id;"],
+ OL031:["Redundant DISTINCT on group keys", "Remove DISTINCT when the output includes every simple grouping key.", "SELECT DISTINCT author_id, SUM(price) FROM books GROUP BY author_id;"],
  OL028:["Nullable aggregate in NOT IN", "MAX on empty input returns NULL. Exclude the NULL group if an empty exclusion list should keep all IDs.", "SELECT id FROM books WHERE id NOT IN (SELECT MAX(book_id) FROM loans);"],
  OL027:["Division by an aggregate", "A zero total can raise ORA-01476. NULLIF returns NULL instead if that fits the report.", "SELECT SUM(price) / SUM(quantity) FROM books;"],
  OL025:["Disconnected tables", "Without a join condition each author is paired with every book. Specify the relationship.", "SELECT * FROM authors, books;"],
@@ -80,7 +81,7 @@ const rules={
  OL015:['Silent exception','WHEN OTHERS discards the error. Check whether to record or propagate it.',"BEGIN\n  refresh_books();\nEXCEPTION\n  WHEN OTHERS THEN NULL;\nEND;"],
  OL018:['Literal zero divisor','Define the expected result for a zero denominator.',"SELECT price / 0 FROM books;"],
  OL024:['NULL in NOT IN','NULL makes unmatched comparisons unknown. Check the list and the intended result for missing IDs.',"SELECT title FROM books WHERE author_id NOT IN (2, 5, NULL);"],
- OL026:['Unfiltered change','No outer WHERE found. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
+ OL026:['Unfiltered change','The outer WHERE is missing or always true. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
 };
 function tokenize(s,paint=false){
  const out=[];
@@ -113,22 +114,146 @@ function tokenize(s,paint=false){
  }
  return out;
 }
-function extra(t,note){
+// Only reason about complete, simple predicate groups. Unknown forms stay unclassified.
+function predicateChecks(t,note){
+ const v=t.map(x=>x.v),name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'');
+ const number=x=>/^\d+$/.test(x)&&Number.isSafeInteger(+x);
+ const ops=['=','<>','!=','<','>','<=','>='];
+ function constraints(a,pos){
+  const bounds=new Map();
+  let conflict=false,repeated=false;
+  for(let i=0;i<a.length;){
+   let x=a[i++],op=a[i++],y=a[i++];
+   if(number(x)&&name(y)){
+    [x,y]=[y,x];op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op;
+   }
+   if(!name(x))return;
+   const b=bounds.get(x)||{lo:-Infinity,hi:Infinity,excluded:new Set()};
+   bounds.set(x,b);
+   if(op==='IS'){
+    if(y==='NOT'&&a[i++]==='NULL')b.present=true;
+    else if(y==='NULL'){if(b.absent)repeated=true;b.absent=true}
+    else return;
+   }else{
+    if(!number(y))return;
+    b.present=true;
+    const n=+y;
+    if(op==='BETWEEN'){
+     if(a[i++]!=='AND'||!number(a[i]))return;
+     b.lo=Math.max(n,b.lo);b.hi=Math.min(+a[i++],b.hi);
+    }else if(op==='='){
+     if(b.equal===n)repeated=true;
+     b.equal=n;b.lo=Math.max(n,b.lo);b.hi=Math.min(n,b.hi);
+    }else if(op==='!='||op==='<>')b.excluded.add(n);
+    else if(ops.includes(op)){
+     const lower=op.startsWith('>'),side=lower?'lo':'hi';
+     if(b[side]!== (lower?-Infinity:Infinity))repeated=true;
+     b[side]=lower?Math.max(n,b.lo):Math.min(n,b.hi);
+     if(op.length===1)b.excluded.add(n);
+    }else return;
+   }
+   if((b.absent&&b.present)||b.lo>b.hi||(b.lo===b.hi&&b.excluded.has(b.lo)))conflict=true;
+   if(i<a.length&&a[i++]!=='AND')return;
+  }
+  if(conflict||repeated)note(conflict?'OL022':'OL023',pos);
+ }
+ function rejects(a,alias,depth=0){
+  if(depth>32)return false;
+  let level=0,start=0,between=false,group=false;
+  for(let i=0;i<=a.length;i++){
+   if(a[i]==='(')level++;
+   if(a[i]===')')level--;
+   if(level)continue;
+   if(a[i]==='BETWEEN')between=true;
+   if(a[i]==='AND'&&between){between=false;continue}
+   if(i<a.length&&!['AND','OR'].includes(a[i]))continue;
+   const p=a.slice(start,i);start=i+1;
+   if(p[0]==='('&&p.at(-1)===')')group ||= rejects(p.slice(1,-1),alias,depth+1);
+   else if(p[0]===alias&&p[1]==='.'&&name(p[2])){
+    const rhs=p.slice(4);
+    group ||= (p[3]==='IS'&&rhs.join(' ')==='NOT NULL')||
+      ((ops.includes(p[3])||p[3]==='LIKE')&&((rhs.length===1&&(number(rhs[0])||rhs[0]==='STRING_LITERAL'))||
+       (rhs.length===2&&rhs[0]===':'&&name(rhs[1]))))||
+      (p[3]==='BETWEEN'&&number(p[4])&&p[5]==='AND'&&number(p[6])&&p.length===7)||
+      (p[3]==='IN'&&p[4]==='('&&p.at(-1)===')'&&p.slice(5,-1).every(x=>number(x)||x===','||x==='STRING_LITERAL'));
+   }
+   if(a[i]==='OR'){if(!group)return false;group=false}
+  }
+  return group;
+ }
+ for(let i=0;i<v.length;i++){
+  if(!['WHERE','WHEN'].includes(v[i]))continue;
+  let j=i+1;
+  while(j<v.length&&j-i<=512&&![';','GROUP','ORDER','THEN','RETURNING','UNION','HAVING'].includes(v[j]))j++;
+  if(j-i>512)continue;
+  const a=v.slice(i+1,j);
+  constraints(a,i+1);
+  if(v[i]!=='WHERE'||a.includes('SELECT'))continue;
+  let k=i-1;
+  while(k>=0&&i-k<256&&!['FROM',';','WHERE'].includes(v[k]))k--;
+  if(v[k]!=='FROM')continue;
+  const tables=v.slice(k+1,i),nullable=new Set();
+  for(let n=0;n<tables.length;n++){
+   if(tables[n]!=='LEFT')continue;
+   const m=n+(tables[n+1]==='OUTER'?2:1);
+   if(tables[m]==='JOIN'&&name(tables[m+2])&&tables[m+3]==='ON')nullable.add(tables[m+2]);
+  }
+  for(let n=0;n<a.length;n++){
+   if(a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
+  }
+  for(const alias of nullable)if(rejects(a,alias))note('OL004',i+1+a.indexOf(alias));
+  if(tables.includes(',')&&!nullable.size&&!a.includes('OR')){
+   const aliases=tables.join(' ').split(' , ').map(s=>s.match(/^\w+(?: \. \w+)? (\w+)$/)?.[1]);
+   if(aliases.includes(undefined)||new Set(aliases).size!==aliases.length)continue;
+   const connected=new Set();
+   let simple=true;
+   for(const term of a.join(' ').split(' AND ')){
+    const match=term.match(/^(\w+) \. \w+ (=|<>|!=|>=|<=|>|<) (\w+) \. \w+$/);
+    if(match&&match[1]!==match[3]){connected.add(match[1]);connected.add(match[3])}
+    else if(!/^\w+ \. \w+ (?:IS (?:NOT )?NULL|(?:=|<>|!=|>=|<=|>|<) (?:\d+|STRING_LITERAL|: \w+))$/.test(term))simple=false;
+   }
+   if(simple&&aliases.some(x=>!connected.has(x)))note('OL025',k+1+tables.indexOf(','));
+  }
+ }
+}
+
+function extra(t,note,source){
+ predicateChecks(t,note);
  const w=i=>t[i]?.v, id=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||''), num=x=>/^\d+$/.test(x);
+ const boundary=x=>[undefined,';',')','AND','OR','ORDER','GROUP','HAVING'].includes(x);
+ function dateEnd(i){
+  if(w(i)==='DATE'&&w(i+1)==='STRING_LITERAL')return i+2;
+  if(w(i)==='TO_DATE'&&w(i+1)==='('&&w(i+2)==='STRING_LITERAL'&&w(i+3)===','&&w(i+4)==='STRING_LITERAL'&&w(i+5)===')'){
+   const mask=source.slice(t[i+4].at,t[i+4].end);
+   if(/^'(?:DD[./-]MM[./-](?:YYYY|RRRR)|YYYY[./-]MM[./-]DD)'$/i.test(mask))return i+6;
+  }
+ }
  const cursors=new Map();
- let into=false,select=false,keys=new Set(),calls=new Set(),left=new Set(),depth=0,where=false,star=false;
+ let into=false,select=false,keys=new Set(),calls=new Set(),depth=0,star=false;
  for(let i=0;i<t.length;i++){
   const a=w(i),b=w(i+1),c=w(i+2),d=w(i+3),e=w(i+4),f=w(i+5),g=w(i+6);
-  if(a==='BETWEEN'&&b==='DATE'&&c==='STRING_LITERAL'&&d==='AND'&&e==='DATE'&&f==='STRING_LITERAL')note('OL003',i);
+  if(a==='BETWEEN'||a==='<='){
+   const start=dateEnd(i+1),end=a==='BETWEEN'?(start&&w(start)==='AND'&&dateEnd(start+1)):start;
+   if(end&&boundary(w(end)))note('OL003',i);
+  }
+  if(a==='NOT'&&b==='IN'&&c==='('&&d==='SELECT'&&['SUM','AVG','MAX','MIN'].includes(e)&&f==='('){
+   let j=i+6;
+   if(w(j)==='DISTINCT')j++;
+   if(id(w(j))&&w(j+1)==='.')j+=2;
+   if(id(w(j))&&w(j+1)===')'&&w(j+2)==='FROM'){
+    j+=3;
+    while(j<i+128&&w(j)&&!['(',')',';','GROUP','HAVING','UNION','MINUS','INTERSECT'].includes(w(j)))j++;
+    if(w(j)===')')note('OL028',i+4);
+   }
+  }
   if(a==='/'&&['SUM','COUNT','AVG','MAX','MIN'].includes(b)&&c==='(')note('OL027',i+1);
-  if(a==='NOT'&&b==='IN'&&c==='('&&d==='SELECT'&&['SUM','AVG','MAX','MIN'].includes(e)&&f==='('&&id(g)&&w(i+7)===')'&&w(i+8)==='FROM'&&id(w(i+9))&&w(i+10)===')')note('OL028',i+4);
   if(a==='(')depth++;
   if(a===')')depth--;
   if(depth)continue;
-  if(a===';'){into=select=where=false;keys.clear();calls.clear();left.clear();star=false}
+  if(a===';'){into=select=false;keys.clear();calls.clear();star=false}
   if(a==='OPEN'&&id(b)&&[';','('].includes(c))cursors.set(b,i);
   if(a==='CLOSE')cursors.delete(b);
-  if(a==='SELECT'){select=true;keys.clear();calls.clear();left.clear();where=false}
+  if(a==='SELECT'){select=true;keys.clear();calls.clear();}
   if(select&&a==='INTO'){into=true;select=false}
   if(select&&a==='FROM'){
    select=false;
@@ -137,24 +262,49 @@ function extra(t,note){
   if(select&&a==='*')star=true;
   if(select&&id(a)){
    keys.add(a);
-   if(['UPPER','LOWER','TRIM','TRUNC','LENGTH'].includes(a)&&b==='('&&id(c)&&!['STRING_LITERAL','QUOTED_ID'].includes(c)&&d===')'){
-    const key=a+'.'+c;
+   if(['UPPER','LOWER','TRIM','TRUNC','LENGTH','ABS','ROUND'].includes(a)&&b==='('&&id(c)&&!['STRING_LITERAL','QUOTED_ID'].includes(c)&&(d===')'||(d==='.'&&id(e)&&f===')'))){
+    const key=a+'.'+c+(d==='.'?'.'+e:'');
     if(calls.has(key))note('OL035',i);
     calls.add(key);
    }
   }
-  if(a==='LEFT'&&b==='JOIN'&&id(c)&&id(d)&&e==='ON')left.add(d);
-  if(a==='WHERE')where=true;
-  if(where&&['WHERE','AND'].includes(a)&&left.has(b)&&c==='.'&&id(d)&&e==='='&&(num(f)||f==='STRING_LITERAL')&&[undefined,';','GROUP','ORDER'].includes(g)&&w(i-1)!=='OR')note('OL004',i+1);
-  if(where&&['WHERE','AND'].includes(w(i-1))&&id(a)&&b==='='&&num(c)&&d==='AND'&&e===a&&f==='='&&num(g)&&Number(c)!==Number(g)&&[undefined,';','AND','OR','ORDER','GROUP'].includes(w(i+7)))note('OL022',i);
+
   if(a==='GROUP'&&b==='BY'){
    if(into)note('OL020',i);
-   else if(id(c)&&!keys.has(c)&&!keys.has('*')&&[undefined,';','ORDER','HAVING'].includes(d)&&!keys.has('ALL')&&!keys.has('DISTINCT')&&!star)note('OL031',i+2);
+   else if(keys.has('DISTINCT')&&!star){
+    const projected=new Set();
+    let j=i-1;
+    while(j>=0&&!['SELECT',';'].includes(w(j)))j--;
+    if(w(j+1)!=='DISTINCT')continue;
+    for(j+=2;j<i&&w(j)!=='FROM';j++){
+     if([',','DISTINCT'].includes(w(j-1))&&id(w(j))&&[',','FROM'].includes(w(j+1)))projected.add(w(j));
+    }
+    j=i+2;
+    while(projected.has(w(j))&&w(j+1)===',')j+=2;
+    if(projected.has(w(j))&&[undefined,';','ORDER','HAVING'].includes(w(j+1)))note('OL031',i);
+   }
   }
  }
  for(const i of cursors.values())note('OL033',i);
 }
 
+// A complete true disjunct proves a tautology. Never evaluate SQL text.
+function alwaysTrue(tokens,start){
+ const words=[];
+ for(let i=start;i<tokens.length&&tokens[i].v!==';';i++){
+  if(words.length>=256)return false;
+  words.push(tokens[i].v);
+ }
+ if(words.some(x=>['CASE','SELECT','BETWEEN','WHEN'].includes(x)))return false;
+ const expr=words.join(' ').replace(/\( ([+-] )?(\d+) \)/g,'$1$2');
+ if(/[()]/.test(expr))return false;
+ return expr.split(' OR ').some(group=>group.split(' AND ').every(term=>{
+  const parts=term.match(/^((?:[+-] )?\d{1,15}) (=|<>|!=|<=|>=|<|>) ((?:[+-] )?\d{1,15})$/);
+  if(!parts)return false;
+  const x=Number(parts[1].replace(' ','')),y=Number(parts[3].replace(' ',''));
+  return {'=':x===y,'<>':x!==y,'!=':x!==y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[parts[2]];
+ }));
+}
 function review(s){
  if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
  let loops=0,dynamic=false,aggregate=-1;
@@ -173,16 +323,24 @@ function review(s){
    if(aggregate>=0&&[',','GROUP','OVER','UNION','INTERSECT','MINUS','+','-','*','/'].includes(w))aggregate=-1;
    if(aggregate>=0&&(w===';'||i===t.length-1)){note('OL013',aggregate);aggregate=-1}
   }
+  if(w==='CASE'&&prev!=='END')stack.push({caseExpr:true});
+  if(frame.caseExpr&&['WHEN','THEN','ELSE'].includes(w)){
+   frame.filter=w==='WHEN';frame.logic=null;frame.reported=false;frame.between=false;
+  }
+  if(frame.caseExpr&&w==='END')stack.pop();
   if(w==='CROSS'&&next==='JOIN')note('OL012',i);
-  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='RETURN'&&/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL)$/.test(word(i+4))&&word(i+5)===';')note('OL032',i);
+  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'){
+   const k=i+(word(i+3)==='RETURN'?4:word(i+4)===':='?5:0);
+   if(k>i&&((/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL|NULL)$/.test(word(k))&&word(k+1)===';')||
+     (word(k)==='-'&&/^\d+$/.test(word(k+1))&&word(k+2)===';')))note('OL032',i);
+  }
   if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
    const close=i+(word(i+3)==='.'?5:3);
    if(word(close)===')'&&['=','<>','!=','<','>','<=','>=','LIKE','IN','BETWEEN'].includes(word(close+1)))note('OL009',i);
   }
-  if(frame.filter&&w==='AND'&&word(i-2)==='='&&next===word(i-3)&&word(i+2)==='='&&prev===word(i+3)&&/^\d+$/.test(prev)&&['WHERE','AND','(','HAVING','ON'].includes(word(i-4))&&[undefined,';',')','AND','OR','ORDER','GROUP'].includes(word(i+4)))note('OL023',i+1);
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
   if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
-  if(w===';'){if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
+  if(w===';'){while(stack.at(-1)?.caseExpr)stack.pop();if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
   if(['SELECT','WHERE','ON','HAVING','GROUP','ORDER','UNION','MINUS','INTERSECT','JOIN','RETURNING'].includes(w)){
    frame.filter=['WHERE','ON','HAVING'].includes(w);frame.between=false;frame.logic=null;frame.reported=false;
   }
@@ -194,28 +352,28 @@ function review(s){
     frame.logic=w;
    }
   }
-  if(['=','!=','<>','^='].includes(w)&&(next==='NULL'||prev==='NULL'))note('OL005',i);
+  if(['=','!=','<>','^='].includes(w)&&(next==='NULL'||prev==='NULL'||(next==='('&&word(i+2)==='NULL'&&word(i+3)===')')))note('OL005',i);
   if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i+1);
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
-  if(w==='/'&&next==='0'&&word(i+2)!=='.'&&prev&&prev!==';')note('OL018',i+1);
+  if(w==='/'&&((next==='0'&&word(i+2)!=='.')||(next==='('&&word(i+2)==='0'&&word(i+3)===')'))&&prev&&prev!==';')note('OL018',i+1);
   if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
   if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE')){
    let depth=0,filtered=false;
    for(let j=i+1;j<t.length&&word(j)!==';';j++){
     if(word(j)==='(')depth++;
     if(word(j)===')')depth--;
-    if(!depth&&word(j)==='WHERE'){filtered=true;break}
+    if(!depth&&word(j)==='WHERE'){filtered=!alwaysTrue(t,j+1);break}
    }
    if(!filtered)note('OL026',i);
   }
  }
  if(stack.length!==1)throw Error('Unclosed parenthesis.');
- extra(t,note);return findings.sort((a,b)=>a.at-b.at);
+ extra(t,note,s);return findings.sort((a,b)=>a.at-b.at);
 }
 const ruRules={
  OL035:["Повтор функции в SELECT", "Проверьте, нужны ли оба столбца. Если формат результата позволяет, удалите повтор."],
  OL033:["Курсор без CLOSE", "Проверьте владельца курсора и обработку исключений. Закройте курсор после работы."],
- OL031:["Скрытый ключ группировки", "Добавьте поле группировки, чтобы различать итоги."],
+ OL031:["Лишний DISTINCT при группировке", "Уберите DISTINCT, если выбраны все простые ключи группировки."],
  OL028:["Агрегат в NOT IN", "MAX на пустом наборе возвращает NULL. Исключите такую группу, если нужно сохранить все ID."],
  OL027:["Деление на агрегат", "При нулевой сумме возможна ORA-01476. Используйте NULLIF, если допустим NULL."],
  OL025:["Таблицы без связи", "Каждый автор сочетается с каждой книгой. Укажите связь таблиц."],
@@ -236,7 +394,7 @@ const ruRules={
  OL021:['Склейка динамического SQL','Передавайте значения через параметры привязки и проверяйте имена объектов.'],
  OL023:['Повтор сравнения','Возможно, здесь должно быть другое поле или значение.'],
  OL024:['NULL в списке NOT IN','Для несовпавших значений результат неизвестен. Проверьте список и обработку пропусков.'],
- OL026:['Изменение без фильтра','Внешний WHERE не найден. Проверьте, нужно ли изменять все строки.'],
+ OL026:['Изменение без фильтра','Фильтр отсутствует или всегда истинен. Проверьте, нужно ли изменять все строки.'],
  OL032:['Фиксированный ответ при ошибке','Возврат константы скрывает исходную ошибку. Проверьте логику вызывающего кода.']
 };
 const controls={

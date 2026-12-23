@@ -1,6 +1,16 @@
 # OraLens 1.2 review
 
-SpannerCG traces on the local 1.0 checkout were cross-checked against the 1.1 Python sources.
+Reproduce the checks from the repository root with Python 3.9+ and Node 22.
+Run `python3 -m unittest discover -s core`, `python3 -m unittest test_desktop` and `python3 tools/compare_engines.py`.
+The last command compares finding codes and multiplicities for 25 shared rules across 740 synthetic inputs.
+Five procedural deletes trigger an additional OL026 warning in the browser. The test locks those differences explicitly.
+Locations, explanations, schema checks and general SQL equivalence are outside its scope.
+
+## Incremental extraction plan
+
+1. Extract the browser tokenizer and rules into source modules. Run corpus checks against the generated HTML.
+2. Separate desktop transport, rendering and local state behind tested interfaces.
+3. Bundle both entry points as offline files, regenerate CSP hashes and fail CI on stale output. Verify offline startup before switching builds.
 The diagram below is a dependency inventory, not a coverage claim.
 
 | Path | Risk | Regression check |

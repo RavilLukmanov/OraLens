@@ -18,3 +18,5 @@ __pycache__/
 snippets.json
 snippets ([0-9]*).json
 snippets [0-9]*.json
+
+*.vsix

@@ -4,6 +4,8 @@
 
 # OraLens
 
+OraLens is an independent project and is not affiliated with Oracle Corporation.
+
 ![PyPI downloads per month](https://img.shields.io/pypi/dm/oralens) ![GitHub stars](https://img.shields.io/github/stars/RavilLukmanov/OraLens) ![PyPI version](https://img.shields.io/pypi/v/oralens)
 
 ## Install the [CLI from PyPI](https://pypi.org/project/oralens/)

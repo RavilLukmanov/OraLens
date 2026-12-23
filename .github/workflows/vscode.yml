@@ -31,3 +31,17 @@ jobs:
             launchArgs:['--disable-extensions','--disable-gpu']
           }).catch(err=>{console.error(err);process.exit(1)});
           JS
+
+      - name: Build and verify extension
+        run: |
+          npm install --prefix "$RUNNER_TEMP/editor" --ignore-scripts @vscode/vsce@4.1.1
+          mkdir -p downloads
+          cd vscode
+          version=$(node -p "require('./package.json').version")
+          "$RUNNER_TEMP/editor/node_modules/.bin/vsce" package --no-dependencies -o "../downloads/oralens-$version.vsix"
+          unzip -tq "../downloads/oralens-$version.vsix"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: OraLens-VSIX
+          path: downloads/*.vsix
+          if-no-files-found: error

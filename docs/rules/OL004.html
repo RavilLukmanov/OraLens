@@ -6,4 +6,5 @@
 <main><h1>LEFT JOIN filtered in WHERE (OL004)</h1><p>Move the filter into ON if authors without matching books should remain.</p><h2>Before</h2><pre><code>SELECT a.id FROM authors a LEFT JOIN books b ON b.author_id=a.id WHERE b.active=1;</code></pre>
 <h2>After</h2><pre><code>SELECT a.id FROM authors a LEFT JOIN books b ON b.author_id=a.id AND b.active=1;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL004">Try OL004 in your browser →</a></main></html>
+<a href="../review.html#OL004">Try OL004 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

@@ -80,7 +80,7 @@ jobs:
           win="OraLens-$RELEASE_VERSION-Windows-x64.zip"
           test -s "$mac"
           test -s "$win"
-          vsix="downloads/oralens-$(python3 -c 'import json; print(json.load(open("vscode/package.json"))["version"])').vsix"
+          vsix="oralens-$(python3 -c 'import json; print(json.load(open("vscode/package.json"))["version"])').vsix"
           unzip -tq "$vsix"
-          sha256sum "$mac" "$win" "$vsix" | sed 's@  downloads/@  @' > SHA256SUMS.txt
+          sha256sum "$mac" "$win" "$vsix" > SHA256SUMS.txt
           gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OraLens $RELEASE_VERSION" --notes-file RELEASE.md "$mac" "$win" "$vsix" SHA256SUMS.txt

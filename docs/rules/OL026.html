@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Unfiltered change (OL026) · Oracle SQL · OraLens</title><meta name="description" content="No outer WHERE found. Confirm the intended row scope before executing.">
+<title>Unfiltered change (OL026) · Oracle SQL · OraLens</title><meta name="description" content="The outer WHERE is missing or always true. Confirm the intended row scope before executing.">
 <style>body{margin:5vh auto;padding:0 6%;max-width:48rem;font:18px/1.6 system-ui;color:#17364a;background:#f6faf9}a{color:#006958}h1{line-height:1.2}pre{background:#102839;color:#e3f6ff;padding:1.3rem;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:12px}li{margin:.5rem 0}nav{display:flex;gap:2rem;flex-wrap:wrap}</style>
 <nav><a href="../">OraLens</a><a href="./">Rule index</a><a href="../review.html">Review SQL locally</a></nav>
-<main><h1>Unfiltered change (OL026)</h1><p>No outer WHERE found. Confirm the intended row scope before executing.</p><h2>Before</h2><pre><code>UPDATE books SET available = 0;</code></pre>
+<main><h1>Unfiltered change (OL026)</h1><p>The outer WHERE is missing or always true. Confirm the intended row scope before executing.</p><h2>Before</h2><pre><code>UPDATE books SET available = 0;</code></pre>
 <h2>After</h2><pre><code>UPDATE books SET available=0 WHERE id=5;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL026">Try OL026 in your browser →</a></main></html>
+<a href="../review.html#OL026">Try OL026 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

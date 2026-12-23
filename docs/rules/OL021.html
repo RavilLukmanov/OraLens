@@ -6,4 +6,5 @@
 <main><h1>Concatenated dynamic SQL (OL021)</h1><p>Bind values and validate any identifiers assembled into the statement.</p><h2>Before</h2><pre><code>BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=' || book_id; END;</code></pre>
 <h2>After</h2><pre><code>BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=:1' USING book_id; END;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL021">Try OL021 in your browser →</a></main></html>
+<a href="../review.html#OL021">Try OL021 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>

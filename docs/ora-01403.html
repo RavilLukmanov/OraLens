@@ -9,4 +9,5 @@
 <h2>Before</h2><pre>SELECT price INTO p FROM books WHERE id = 0;</pre><h2>Possible correction</h2><pre>BEGIN SELECT price INTO p FROM books WHERE id = 0; EXCEPTION WHEN NO_DATA_FOUND THEN p := NULL; END;</pre>
 <h2>What to verify</h2><p>Use only when missing data is expected and NULL is acceptable.</p>
 <p>In Explain Oracle errors, paste ORA-01403 with the reported line and position. Verify the location against the exact SQL submitted.</p>
-<p><a href="review.html">Review SQL locally in your browser →</a></p></main></body></html>
+<p><a href="review.html">Review SQL locally in your browser →</a></p><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></body></html>

@@ -9,4 +9,5 @@
 <h2>Before</h2><pre>SELECT (SELECT id FROM books) FROM dual</pre><h2>Possible correction</h2><pre>SELECT (SELECT id FROM books WHERE id=42) FROM dual</pre>
 <h2>What to verify</h2><p>Assume multiple books and a unique id. A missing match gives NULL.</p>
 <p>In Explain Oracle errors, paste ORA-01427 with the reported line and position. Verify the location against the exact SQL submitted.</p>
-<p><a href="review.html">Review SQL locally in your browser →</a></p></main></body></html>
+<p><a href="review.html">Review SQL locally in your browser →</a></p><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></body></html>

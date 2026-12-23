@@ -6,4 +6,5 @@
 <main><h1>Cursor without CLOSE (OL033)</h1><p>Check ownership and exception paths. Close an explicit cursor when its work is complete.</p><h2>Before</h2><pre><code>BEGIN OPEN c_books; FETCH c_books INTO r; END;</code></pre>
 <h2>After</h2><pre><code>BEGIN OPEN c_books; FETCH c_books INTO r; CLOSE c_books; END;</code></pre>
 <p>This alternative can change the result. Check it against your requirements. OraLens flags patterns without running SQL.</p>
-<a href="../review.html#OL033">Try OL033 in your browser →</a></main></html>
+<a href="../review.html#OL033">Try OL033 in your browser →</a><p><small>OraLens is independent and is not affiliated with Oracle Corporation.</small></p>
+</main></html>
