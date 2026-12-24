@@ -8,8 +8,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = {
-    'docs/review.html': ('review-engine', 'review-features', 'review-ui'),
-    'desktop.html': ('desktop',),
+    'docs/review.html': ('review-engine', 'error-diagnostics', 'review-features', 'review-ui'),
+    'desktop.html': ('error-diagnostics', 'desktop',),
 }
 
 

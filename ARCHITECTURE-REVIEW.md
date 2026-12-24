@@ -8,6 +8,8 @@ Locations, explanations, schema checks and general SQL equivalence are outside i
 
 ## Offline bundles
 
+The [shared error parser and catalog](web/error-diagnostics.js) are bundled into both editors. Run `node tools/test_error_diagnostics.cjs` to validate log formats, roles and source mapping. Logs stay in the local UI. Named frames require an explicitly matching qualified source. Anonymous frames and uncertain source offsets cannot be linked automatically.
+
 The browser source is split into [rule engine](web/review-engine.js),
 [additional analysis and messages](web/review-features.js) and
 [UI](web/review-ui.js). [Desktop JavaScript](web/desktop.js) is maintained separately

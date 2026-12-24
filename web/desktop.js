@@ -515,6 +515,48 @@ for(const btn of document.querySelectorAll('button')){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip()})
 let planVersion=0
+// The shared offline error parser never sends log contents via localPost.
+function renderOracleDiagnosis(){
+ const box=$('oracleDiagnosis'),log=$('oracleLog').value,source=q.value,doc=active;
+ box.replaceChildren()
+ if(log.length>2000000){box.textContent='Limit 2 million characters. Paste one error stack.';return}
+ const errors=readErrors(log),first=errors.find(e=>e.role==='cause')
+ if(!errors.length){box.textContent='Paste a message beginning with an ORA or PLS code.';return}
+ box.append(el('b',first?'Likely first cause · '+first.code:'Only context messages. Include the underlying error.'))
+ if(errors.length===100)box.append(el('p','First 100 error records shown.'))
+ for(const error of errors){
+  const card=el('article',''),info=errorCatalog[error.code],extra=errorExtra(error)
+  const role=({cause:'Possible cause',frame:'Stack frame',compile:'Compilation context',context:'Execution context',detail:'Additional detail'})[error.role]
+  card.append(el('strong',error.code+(error.line?' · '+error.line+':'+error.col:'')),el('small',' · '+role+(error.object?' · '+error.object:'')))
+  if(error.message)card.append(el('pre',error.message))
+  card.append(el('p',info?.[1]||extra?.[1]||'Code not in the local reference. Inspect the complete Oracle message.'))
+  if(info&&extra)card.append(el('p',extra[1]))
+  const location=errorLocation(error,source),reason=errorReason(location.reason)
+  if(reason)card.append(el('p',reason[1]))
+  if(!location.reason){
+   const label='Reported line · '+(location.line+1),button=el('button',label)
+   const row=source.split('\n')[location.line]
+   card.append(el('pre',row.slice(0,1000)),button)
+   button.onclick=()=>{
+    if(doc!==active||source!==q.value){renderOracleDiagnosis();return}
+    const size=(source.slice(location.at).match(/^[\w$#]+|^<>|^!=/)||[' '])[0].length
+    $('oracleErrors').close()
+    revealOffset(location.at,Math.min(location.end,location.at+size))
+   }
+  }
+  const templates=errorChecks(error)
+  if(templates.length){
+   card.append(el('p','Read-only checks · supply bind values and verify object permissions.'))
+   for(const query of templates)card.append(el('pre',query))
+  }
+  box.append(card)
+ }
+}
+$('errorsOpen').onclick=()=>{$('oracleDiagnosis').replaceChildren();$('oracleErrors').showModal()}
+$('errorsClose').onclick=()=>$('oracleErrors').close()
+$('oracleDiagnose').onclick=renderOracleDiagnosis
+$('oracleLog').oninput=()=>$('oracleDiagnosis').replaceChildren()
+$('oracleClear').onclick=()=>{$('oracleLog').value='';$('oracleDiagnosis').replaceChildren();$('oracleLog').focus()}
 $('planOpen').onclick=()=>$('plans').showModal()
 $('planClose').onclick=()=>$('plans').close()
 function clearPlanReport(){

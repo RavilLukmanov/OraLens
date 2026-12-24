@@ -89,6 +89,25 @@ def check(binary):
             assert field.evaluate(selection) == [start, start + 7]
             expect(field).to_have_value(sql)
             print('Declaration and return navigation passed')
+            source = 'create or replace procedure app.q is\nbegin\n  null;\nend;'
+            field.fill(source)
+            page.locator('#errorsOpen').click()
+            log = 'ORA-06502: character to number conversion error\nORA-06512: at "APP.P", line 3'
+            requests = []
+            page.on('request', lambda request: requests.append(request.post_data or ''))
+            page.locator('#oracleLog').fill(log)
+            page.locator('#oracleDiagnose').click()
+            frame = page.locator('#oracleDiagnosis article').last
+            expect(frame).to_contain_text('Object not verified')
+            expect(frame.get_by_role('button', name='Reported line', exact=False)).to_have_count(0)
+            page.locator('#errorsClose').click()
+            field.fill(source.replace('app.q', 'app.p'))
+            page.locator('#errorsOpen').click()
+            page.locator('#oracleDiagnose').click()
+            frame.get_by_role('button', name='Reported line', exact=False).click()
+            assert field.evaluate('q => q.selectionStart') == source.index('  null')
+            assert all('character to number conversion error' not in data for data in requests)
+            print('Offline error stack diagnosis and object navigation passed')
         with editor(binary, browser, normal=True) as page:
             expect(page.locator('#schema')).to_contain_text('No schema loaded')
             print('Fresh launch passed')

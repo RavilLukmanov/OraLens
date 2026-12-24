@@ -268,6 +268,24 @@ with sync_playwright() as pw:
         sql.fill(statement)
         page.click("#diagnose")
         assert hint in page.inner_text("#diagnosis")
+    # Do not jump from a named stack frame into a different object.
+    source = "create or replace procedure app.q is\nbegin\n  null;\nend;"
+    sql.fill(source)
+    page.fill("#logText", 'ORA-06502: character to number conversion error\nORA-06512: at "APP.P", line 3')
+    page.click("#diagnose")
+    frame = page.locator("#diagnosis article").last
+    assert "APP.P" in frame.inner_text() and "Object not verified" in frame.inner_text()
+    assert frame.get_by_role("button", name="Reported line", exact=False).count() == 0
+    assert "FROM all_source" in frame.inner_text()
+    sql.fill(source.replace("app.q", "app.p"))
+    page.click("#diagnose")
+    frame.get_by_role("button", name="Reported line", exact=False).click()
+    assert sql.evaluate("q=>q.selectionStart") == source.index("  null")
+    page.fill("#logText", "ORA-01722: invalid number\nORA-03302: invalid string value: ORA-12345")
+    page.click("#diagnose")
+    assert page.locator("#diagnosis article").count() == 2
+    assert "Additional detail" in page.locator("#diagnosis article").last.inner_text()
+    assert "ORA-12345" in page.locator("#diagnosis article").last.inner_text()
     page.click("#errorTitle")
     page.click("#planTitle")
     plan = """| Id | Operation | Name | Starts | E-Rows | A-Rows | Buffers | Cost (%CPU) |

@@ -452,7 +452,9 @@ el('logFile').onchange=async e=>{
 };
 el('diagnose').onclick=()=>{
  clearFaults();
- const list=el('diagnosis'),errors=readErrors(el('logText').value),s=sql.value;
+ const list=el('diagnosis'),log=el('logText').value,s=sql.value;
+ if(log.length>2000000){list.textContent=tr('Limit 2 million characters. Paste one error stack.','Лимит 2 млн символов. Вставьте один стек.');return}
+ const errors=readErrors(log);
  if(!errors.length){list.textContent=tr('Paste an ORA or PLS code.','Вставьте сообщение с кодом ORA или PLS.');return}
  let t=[],syntax=[];
  if(s.length<=500000)try{
@@ -467,8 +469,7 @@ el('diagnose').onclick=()=>{
   syntax.push(...stack.slice(0,20));
  }catch(e){list.append(errorText(e))}
  const numeric=suspects(s,t);
- const wrappers=new Set(['ORA-06550','ORA-06512','ORA-04088','ORA-00604','ORA-12801']);
- const primary=errors.find(x=>!wrappers.has(x.code));
+ const primary=errors.find(x=>x.role==='cause');
  const checks=inspectStatement(s,t);
  const dateIssue=errors.some(x=>x.code.startsWith('ORA-018'));
  const chain=document.createElement('p');
@@ -477,10 +478,11 @@ el('diagnose').onclick=()=>{
   add(list,'b',tr('Likely first cause · ','Вероятная первопричина · ')+primary.code);
   const steps=add(list,'ol','');
   add(steps,'li',tr('Match the source and reported line. Stack frames can refer to other objects.','Сверьте объект и номер строки. Кадры стека могут относиться к другим объектам.'));
-  const entry=catalog[primary.code];
+  const entry=errorCatalog[primary.code];
   add(steps,'li',entry?tr(entry[1],entry[0]):tr('Check the full Oracle message.','Проверьте полный текст сообщения Oracle.'));
   add(steps,'li',tr('Reproduce on test data, correct one cause, then recompile or rerun and check remaining errors.','Воспроизведите на тестовых данных, исправьте одну причину, повторите компиляцию или запуск и проверьте оставшиеся ошибки.'));
  }else add(list,'p',tr('Only context messages. Include the underlying error.','Только контекст. Добавьте исходную ошибку.'));
+ if(errors.length===100)add(list,'p',tr('First 100 error records shown.','Показаны первые 100 записей об ошибках.'));
  if(dateIssue)add(list,'pre',"SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT','NLS_DATE_LANGUAGE','NLS_TIMESTAMP_FORMAT')");
  if(errors.some(x=>['ORA-01756','PLS-00103'].includes(x.code)))add(list,'pre',"SELECT 'O''Brien' FROM dual");
  if(checks.length){
@@ -497,33 +499,46 @@ el('diagnose').onclick=()=>{
   while(l+1<h){const mid=(l+h)>>1;if(starts[mid]<=x.at)l=mid;else h=mid}
   target(card,label,x.at,x.end,l);
  }
- for(const {code,line,col} of errors){
-  const card=add(list,'article',''),entry=catalog[code];
+ for(const error of errors){
+  const {code,line,col,role,object,message}=error;
+  const card=add(list,'article',''),entry=errorCatalog[code],extra=errorExtra(error);
   add(card,'strong',code+(line?' · '+line+':'+col:''));
-  add(card,'p',entry?tr(entry[1],entry[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
+  const roles={
+   cause:['Possible cause','Возможная причина'],frame:['Stack frame','Кадр стека'],
+   compile:['Compilation context','Контекст компиляции'],context:['Execution context','Контекст выполнения'],
+   detail:['Additional detail','Дополнительные данные']
+  };
+  add(card,'small',' · '+tr(...roles[role])+(object?' · '+object:''));
+  if(message)add(card,'pre',message);
+  add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
+  if(extra&&entry)add(card,'p',tr(extra[1],extra[0]));
   if(line){
-   const start=starts[line-1],stop=starts[line]===undefined?s.length:starts[line]-1;
-   if(s&&start!==undefined&&start+col-1<=stop){
-    const at=start+col-1;
+   const location=errorLocation(error,s);
+   const reason=errorReason(location.reason);
+   if(reason)add(card,'p',tr(reason[1],reason[0]));
+   else if(!location.reason){
+    const {at,line:row,end:stop}=location, start=starts[row];
     const token=t.find(x=>x.at<=at&&at<x.end);
     const end=Math.min(stop,at+100,token?.end||at+1);
     const preview=add(card,'pre',s.slice(Math.max(start,at-65),at));
     add(preview,'mark',s.slice(at,end)||'▏');
     preview.append(s.slice(end,Math.min(stop,end+65)));
-    target(card,tr('Reported line','Строка из сообщения'),at,end,line-1);
+    target(card,tr('Reported line','Строка из сообщения'),at,end,row);
    }
-   else add(card,'p',tr('Position outside current SQL.','Позиция вне текущего SQL.'));
   }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
    for(const x of numeric.hits.slice(0,5))candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
    if(code==='ORA-01722'){
     add(card,'p',tr('Read-only draft · Oracle 12.2+. Verify identifiers, filters and NLS. Counting can scan the table.','Черновик для Oracle 12.2+. Сверьте имена, фильтры и NLS. Подсчёт может прочитать всю таблицу.'));
     add(card,'pre',numeric.query||'SELECT COUNT(*) FROM your_table WHERE VALIDATE_CONVERSION(your_column AS NUMBER) = 0');
-    add(card,'pre',"SELECT parameter, value FROM nls_session_parameters WHERE parameter = 'NLS_NUMERIC_CHARACTERS'");
-   }else add(card,'pre',"SELECT column_name, data_type, data_length FROM user_tab_columns WHERE table_name = UPPER(:table_name) ORDER BY column_id");
+   }
   }
   if(['ORA-00907','ORA-00933','ORA-00936','PLS-00103'].includes(code))for(const x of syntax.slice(0,5))candidate(card,x,tr('Check punctuation','Проверить разделитель'));
-  if(['PLS-00306','PLS-00307'].includes(code))add(card,'pre','SELECT overload, position, argument_name, data_type, in_out FROM user_arguments WHERE object_name = UPPER(:routine_name) ORDER BY subprogram_id, sequence');
+  const templates=errorChecks(error);
+  if(templates.length){
+   add(card,'p',tr('Read-only checks · supply bind values and verify object permissions.','Проверочные SELECT · задайте значения bind-переменных и проверьте доступ к объектам.'));
+   for(const query of templates)add(card,'pre',query);
+  }
   if(repairs[code]){
    const [,before,after,note]=repairs[code];
    const box=add(card,'details','');
@@ -543,7 +558,7 @@ function language(){
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
  const copy={
  errorTitle:['Explain Oracle errors · ORA / PLS','Разбор ошибок Oracle · ORA / PLS'],diagnose:['Explain errors','Разобрать ошибки'],
- errorHelp:['Load matching SQL in the editor first. Paste a message or open a text log. 100 explanations. First 100 codes. Use one error stack per check. Positions refer to the compiled unit. Suggestions are local and never executed.','Сначала откройте соответствующий SQL в редакторе. Вставьте сообщение или загрузите журнал. 100 расшифровок. Первые 100 кодов. Проверяйте один стек за раз. Номера строк относятся к компилируемому объекту. Запросы не выполняются.'],
+ errorHelp:['Load matching SQL and paste one error stack or open a text log. Named frames only link to an explicitly matching source. Original messages and possible causes stay local. Suggestions are never executed.','Откройте соответствующий SQL и вставьте один стек или загрузите журнал. Именованные кадры связываются только с совпадающим объектом. Исходные сообщения и возможные причины остаются локально. Запросы не выполняются.'],
  newTab:['+ New SQL','+ Новая вкладка'],cloneTab:['Duplicate','Дублировать'],removeTab:['Close tab','Закрыть вкладку'],compare:['Compare with current','Сравнить с текущей'],
  tabHint:['Tabs last until reload. Choose a baseline to compare with the current tab.','Вкладки хранятся до перезагрузки. Выберите исходную версию для сравнения с текущей.'],
  planTitle:['Oracle execution plan · DBMS_XPLAN','План выполнения Oracle · DBMS_XPLAN'],

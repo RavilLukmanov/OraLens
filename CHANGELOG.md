@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Explain pasted Oracle and PL/SQL Developer error stacks in Desktop and the browser using a shared offline parser.
+- Distinguish root-cause candidates, compiler context, call frames and supplemental messages. Only link named frames to matching qualified source units.
+- Show original messages locally and offer bind-based dictionary checks for source and argument metadata.
 - Separate offline browser and Desktop JavaScript from the HTML and verify generated bundles in CI.
 - Browser checks distinguish NULL assignment from comparison and handle additional zero literals and grouped constant DML filters.
 - Compare targeted synthetic regressions across both analysis engines.

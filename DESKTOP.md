@@ -617,3 +617,10 @@ The dashboard counts warnings, review items and distinct rules matched across th
 Choose **HTML** next to **Export JSON** in Review after running analysis. Open `oralens-report.html` in a browser with JavaScript enabled. The report works without OraLens, an internet connection or an Oracle client. It always includes every page and starts with its own filters. Editing SQL disables both exports until analysis runs again.
 
 The HTML contains a UTC generation time, rule names, codes, levels, counts and original line and column numbers. It excludes SQL, source file names, schema contents and diagnostic messages. JSON retains full messages that may name database objects. Inspect either file before sharing.
+
+
+## Explain Oracle errors
+
+Choose **Oracle Errors**, paste one error stack from Oracle or PL/SQL Developer, and select **Explain errors**. OraLens separates possible causes from compiler context and call frames. Original messages and any invalid input values stay inside the local dialog. They are never sent to the local review endpoint.
+
+Load the matching source before using a reported line. Named stack frames require an explicitly matching qualified object name, and a frame with no verified object is not linked automatically. Positions remain based on the submitted source and can differ from Oracle's compiled source. The read-only dictionary queries are templates with bind placeholders. Supply the correct owner, object and type and verify your privileges before using them in Oracle. OraLens does not run them.

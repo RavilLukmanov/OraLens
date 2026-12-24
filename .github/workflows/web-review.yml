@@ -2,9 +2,9 @@ name: Browser SQL review
 on:
   workflow_call:
   push:
-    paths: ['docs/**', 'web/**', 'tools/bundle_web.py', 'tools/check_web_regressions.py', 'core/**', 'tools/compare_engines.*', 'tools/check_web_review.py', '.github/workflows/web-review.yml']
+    paths: ['docs/**', 'web/**', 'tools/bundle_web.py', 'tools/check_web_regressions.py', 'tools/test_error_diagnostics.cjs', 'core/**', 'tools/compare_engines.*', 'tools/check_web_review.py', '.github/workflows/web-review.yml']
   pull_request:
-    paths: ['docs/**', 'web/**', 'tools/bundle_web.py', 'tools/check_web_regressions.py', 'core/**', 'tools/compare_engines.*', 'tools/check_web_review.py', '.github/workflows/web-review.yml']
+    paths: ['docs/**', 'web/**', 'tools/bundle_web.py', 'tools/check_web_regressions.py', 'tools/test_error_diagnostics.cjs', 'core/**', 'tools/compare_engines.*', 'tools/check_web_review.py', '.github/workflows/web-review.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
       - run: python3 tools/bundle_web.py --check
       - run: python3 tools/compare_engines.py
       - run: python3 tools/check_web_regressions.py
+      - run: node tools/test_error_diagnostics.cjs
       - run: python3 -m venv .review-env
       - run: .review-env/bin/python -m pip install playwright==1.51.0
       - run: .review-env/bin/python tools/check_web_review.py
