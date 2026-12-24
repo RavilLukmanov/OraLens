@@ -79,6 +79,7 @@ desktop.js. Run these commands from the repository root before committing.
     python3 tools/bundle_web.py --check
     python3 tools/check_web_regressions.py
     node tools/test_error_diagnostics.cjs
+    node tools/test_diagnostic_evidence.cjs
 
 Commit changed source files and their generated HTML together. The build
 updates the browser Content Security Policy script digest. The generated

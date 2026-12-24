@@ -108,6 +108,18 @@ def check(binary):
             assert field.evaluate('q => q.selectionStart') == source.index('  null')
             assert all('character to number conversion error' not in data for data in requests)
             print('Offline error stack diagnosis and object navigation passed')
+            statement = "begin execute immediate 'delete from t where id=:x or id=:x' using 1; end;"
+            field.fill(statement)
+            page.locator('#errorsOpen').click()
+            page.locator('#oracleLog').fill('ORA-01008: not all variables bound')
+            page.locator('#oracleDiagnose').click()
+            candidate = page.locator('#oracleDiagnosis button').filter(has_text='bind placeholders / USING')
+            expect(candidate).to_have_count(1)
+            expect(candidate).to_contain_text('2 ≠ 1')
+            expect(candidate).to_contain_text('Code match')
+            candidate.click()
+            assert field.evaluate('q => q.value.slice(q.selectionStart,q.selectionEnd)').lower() == 'execute'
+            print('Shared source evidence and dynamic bind navigation passed')
         with editor(binary, browser, normal=True) as page:
             expect(page.locator('#schema')).to_contain_text('No schema loaded')
             print('Fresh launch passed')

@@ -624,3 +624,16 @@ The HTML contains a UTC generation time, rule names, codes, levels, counts and o
 Choose **Oracle Errors**, paste one error stack from Oracle or PL/SQL Developer, and select **Explain errors**. OraLens separates possible causes from compiler context and call frames. Original messages and any invalid input values stay inside the local dialog. They are never sent to the local review endpoint.
 
 Load the matching source before using a reported line. Named stack frames require an explicitly matching qualified object name, and a frame with no verified object is not linked automatically. Positions remain based on the submitted source and can differ from Oracle's compiled source. The read-only dictionary queries are templates with bind placeholders. Supply the correct owner, object and type and verify your privileges before using them in Oracle. OraLens does not run them.
+
+
+The source evidence section ranks candidate explanations by the error code and
+reported position. Explicit counts and calendar checks are distinguished from
+heuristics. It recognizes constant dynamic SQL, including alternative quoting
+and literal concatenation, common date formats, local routine signatures with
+named and default parameters, INSERT and SELECT INTO counts, mixed expression
+types, and exception handling patterns. A matching code or line does not prove
+a root cause. Runtime-generated SQL, complex overload resolution, wildcard
+projections and types that require database metadata cannot be fully resolved
+offline. For stored objects, the ALL_ERRORS template helps retrieve compiler
+messages in sequence. For anonymous blocks, use the actual submitted text and
+error stack.

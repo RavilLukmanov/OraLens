@@ -366,6 +366,7 @@ function errorLocation(error,source){
  return {line,at,end:Math.min(start+row.length,limit)};
 }
 function errorExtra(error){
+ if(['ORA-01006','ORA-01008','ORA-01036'].includes(error.code))return ['Сопоставьте placeholders и USING в итоговом SQL. Повторы имён в обычном SQL считаются по позициям, а в анонимном PL/SQL-блоке и CALL — по уникальным именам.','Compare placeholders with USING in the final SQL. Repeated names use positional association in SQL, and unique names in anonymous PL/SQL blocks and CALL.'];
  if(/^ORA-20\d{3}$/.test(error.code))return ['Прикладная ошибка. Найдите RAISE_APPLICATION_ERROR с этим кодом и проверьте условия вызова.','Application-defined error. Find RAISE_APPLICATION_ERROR with this code and inspect its condition.'];
  if(error.code==='ORA-06502'){
   const m=error.message.toLowerCase();
@@ -384,17 +385,24 @@ function errorReason(reason){
 }
 // Templates contain only bind placeholders, never values from the user's log.
 function errorChecks(error){
- if(error.role==='frame'&&error.object)return [
+ const queries=[];
+ if(error.role==='frame'&&error.object)queries.push(
   "SELECT line, text FROM all_source WHERE owner = UPPER(:owner) AND name = UPPER(:object_name) AND type = UPPER(:object_type) AND line BETWEEN GREATEST(1, :error_line - 3) AND :error_line + 3 ORDER BY line"
- ];
- if(['PLS-00306','PLS-00307'].includes(error.code))return [
+ );
+ if(['PLS-00306','PLS-00307'].includes(error.code))queries.push(
   "SELECT package_name, object_name, subprogram_id, overload, position, argument_name, data_type, in_out, defaulted FROM all_arguments WHERE owner = UPPER(:owner) AND object_name = UPPER(:routine_name) ORDER BY package_name, subprogram_id, sequence"
- ];
- if(error.code==='ORA-01722')return [
+ );
+ if(error.role==='compile'||error.code.startsWith('PLS-'))queries.push(
+  "SELECT sequence, line, position, text FROM all_errors WHERE owner = UPPER(:owner) AND name = UPPER(:object_name) AND type = UPPER(:object_type) ORDER BY sequence"
+ );
+ if(error.code==='ORA-01722')queries.push(
   "SELECT parameter, value FROM nls_session_parameters WHERE parameter = 'NLS_NUMERIC_CHARACTERS'"
- ];
- if(['ORA-00904','ORA-00932','ORA-06502','PLS-00382'].includes(error.code))return [
+ );
+ if(error.code.startsWith('ORA-018'))queries.push(
+  "SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT','NLS_DATE_LANGUAGE','NLS_TIMESTAMP_FORMAT','NLS_CALENDAR')"
+ );
+ if(['ORA-00904','ORA-00932','ORA-06502','PLS-00382'].includes(error.code))queries.push(
   "SELECT column_name, data_type, data_length, data_precision, data_scale FROM all_tab_columns WHERE owner = UPPER(:owner) AND table_name = UPPER(:table_name) ORDER BY column_id"
- ];
- return [];
+ );
+ return queries;
 }

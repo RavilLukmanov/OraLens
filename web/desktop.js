@@ -524,6 +524,29 @@ function renderOracleDiagnosis(){
  if(!errors.length){box.textContent='Paste a message beginning with an ORA or PLS code.';return}
  box.append(el('b',first?'Likely first cause · '+first.code:'Only context messages. Include the underlying error.'))
  if(errors.length===100)box.append(el('p','First 100 error records shown.'))
+ let ranked={findings:[],unverified:false}
+ if(source.length<=500000)try{ranked=rankedEvidence(source,errors,tokenize(source))}catch{
+  box.append(el('p','Source could not be tokenized completely. Inspect quotes and comments.'))
+ }
+ else box.append(el('p','Source evidence limit: 500,000 characters.'))
+ if(ranked.unverified)box.append(el('p','Source diagnostics skipped: no named frame matches the open SQL.'))
+ if(ranked.findings.length){
+  const block=el('section','')
+  block.append(el('b','Source evidence · verify relevance'))
+  for(const hit of ranked.findings){
+   const line=source.slice(0,hit.token.at).split('\n').length
+   const label=hit.en+' '+hit.detail+' · '+(hit.level==='strong'?'Explicit structure':'Candidate')+' · '+(hit.relevant?(hit.nearby?'Code and line match':'Code match'):(hit.nearby?'Reported line':'Independent check'))+' · '+line
+   const button=el('button',label)
+   button.onclick=()=>{
+    if(doc!==active||source!==q.value){renderOracleDiagnosis();return}
+    $('oracleErrors').close()
+    revealOffset(hit.token.at,hit.token.end)
+   }
+   const row=el('p','');row.append(button);block.append(row)
+  }
+  box.append(block)
+ }
+
  for(const error of errors){
   const card=el('article',''),info=errorCatalog[error.code],extra=errorExtra(error)
   const role=({cause:'Possible cause',frame:'Stack frame',compile:'Compilation context',context:'Execution context',detail:'Additional detail'})[error.role]

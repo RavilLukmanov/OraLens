@@ -45,4 +45,11 @@ assert.equal(readErrors(Array(105).fill('ORA-00904: test').join('\n')).length,10
 assert.match(errorChecks(e[1])[0],/FROM all_source/);
 assert.doesNotMatch(errorChecks(e[1])[0],/APP\.P/);
 assert.match(errorChecks(readErrors('PLS-00306: example')[0])[0],/subprogram_id/);
-console.log('Error diagnostics: 15 log formats and 17 role, hint, boundary and mapping assertions passed');
+for(const [kind,name] of [['PACKAGE BODY','APP.PKG'],['FUNCTION','APP.F'],['PROCEDURE','APP.P']]){
+ const error=readErrors('Compilation errors for '+kind+' '+name+'\nError: PLS-00306: wrong arguments\nLine: 3\nColumn: 2')[0];
+ assert.equal(error.kind,kind);assert.equal(error.object,name);
+ assert.ok(errorChecks(error).some(q=>q.includes('FROM all_errors')));
+}
+assert.ok(errorChecks(readErrors('ORA-01861: date mismatch')[0]).some(q=>q.includes('NLS_CALENDAR')));
+assert.match(errorExtra(readErrors('ORA-01008: not all variables bound')[0])[1],/Repeated names/);
+console.log('Error diagnostics: log formats, roles, metadata templates and source mapping passed');

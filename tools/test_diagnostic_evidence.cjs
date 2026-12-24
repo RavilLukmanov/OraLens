@@ -1,0 +1,82 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'..');
+const code=['sql-tokenizer','review-engine','error-diagnostics','diagnostic-evidence'].map(n=>fs.readFileSync(path.join(root,'web',n+'.js'),'utf8')).join('\n');
+const {inspectStatement,rankedEvidence,tokenize,readErrors,errorChecks}=vm.runInNewContext(code+'\n;({inspectStatement,rankedEvidence,tokenize,readErrors,errorChecks})');
+const scan=s=>inspectStatement(s,tokenize(s));
+const cases=[
+ ["begin execute immediate 'delete from t where id=:x or id=:x' using 1; end;",'binds'],
+ ["begin execute immediate 'delete from t where id=:x or id=:x' using 1,2; end;",null],
+ ["begin execute immediate 'begin p(:x,:x); end;' using 1; end;",null],
+ ["begin execute immediate 'begin p(:x,:y); end;' using 1; end;",'binds'],
+ ["begin execute immediate q'[select a, from t]'; end;",'dynamic-syntax'],
+ ["begin execute immediate 'select a, '||'from t'; end;",'dynamic-syntax'],
+ ["begin execute immediate v_sql using 1; end;",'dynamic-unknown'],
+ ["begin execute immediate 'select x from t where id=:x' into n using 1; end;",null],
+ ["begin execute immediate 'update t set x=1 returning id into :x' returning into n; end;",null],
+ ["begin execute immediate 'delete from t where x='':ignored''' ; end;",null],
+ ['insert into t(a,b) select nvl(a,b) from src;','insert'],
+ ['insert into app.t(a,b) select a from src;','insert'],
+ ['insert into t(a,b) values(1);','insert'],
+ ['insert into t(a,b) select * from src;',null],
+ ['insert into t(a,b) select q.* from src q;',null],
+ ['insert into t(a,b) select a*b,c from src;',null],
+ ['insert into t(a,b) select case when x=1 then a else b end,c from src;',null],
+ ['select a,b into x from t;','into'],
+ ['select a,b into x,y from t;',null],
+ ['select a,b bulk collect into x,y from t;',null],
+ ['procedure p(a number, b number default 0) is begin p(); end;','args'],
+ ['procedure p(a number, b number default 0) is begin p(1); end;',null],
+ ['procedure p(a number, b number) is begin p(b=>2,a=>1); end;',null],
+ ['procedure p(a number, b number) is begin p(a=>1,c=>2); end;','args'],
+ ['procedure p(a number) is begin p(1,2); end;','args'],
+ ['procedure p(a number) is begin other.p(1,2); end;',null],
+ ["procedure p(a number) is begin p('abc'); end;",'args-type'],
+ ["procedure p(a out number) is begin p(1); end;",'args-out'],
+ ["procedure p(a out varchar2) is begin p('x'); end;",'args-out'],
+ ['procedure p(a out number) is begin p(v); end;',null],
+ ["select case when x=1 then 1 else 'a' end from t;",'mixed'],
+ ["select nvl(1,'x') from t;",'mixed'],
+ ["select coalesce(null,2,'x') from t;",'mixed'],
+ ["select nvl2(x,'a','b') from t;",null],
+ ["select nvl(1,null) from t;",null],
+ ["select to_number('A123') from dual;",'number'],
+ ["select to_number('1E3') from dual;",null],
+ ["select to_number(code) from t;",'number'],
+ ["select * from t where '001' = 1;",'conversion'],
+ ["select * from t where code=123;",'conversion-unknown'],
+ ["select to_date('29.02.2025','dd.mm.yyyy') from dual;",'date'],
+ ["select to_date('29.02.2024','dd.mm.yyyy') from dual;",null],
+ ["select to_date('2024-01-01 24:10:00','yyyy-mm-dd hh24:mi:ss') from dual;",'date'],
+ ["select to_timestamp('2024-01-01 23:59:59','yyyy-mm-dd hh24:mi:ss') from dual;",null],
+ ["select to_date(x) from t;",'date-nls'],
+ ["select to_date('','dd.mm.yyyy') from dual;",null],
+ ["select to_date('01.02.24','dd.mm.rr') from dual;",null],
+ ["select to_date('31.02.2024','dd.mm.rrrr') from dual;",'date'],
+ ["select to_date('29.02.00','dd.mm.rr') from dual;",null],
+ ["select date '2025-02-29' from dual;",'date'],
+ ["select date '2024-02-29' from dual;",null],
+ ["update t set x='1' where id=:p;",null],
+ ["update t set x=1 where id=:p;",null],
+ ['begin null; exception when others then null; end;','exception'],
+ ['begin null; exception when others then raise; end;',null],
+ ["begin raise_application_error(-20001,'demo'); end;",'exception-stack'],
+ ["begin raise_application_error(-20001,'demo',true); end;",null],
+ ["begin raise_application_error(-20001,'demo',false); end;",'exception-stack']
+];
+for(const [sql,expected] of cases){
+ const hits=scan(sql);
+ if(expected)assert.ok(hits.some(h=>h.k===expected),sql+' -> '+JSON.stringify(hits));
+ else assert.ok(!hits.some(h=>!['conversion-unknown','dynamic-rule'].includes(h.k)),sql+' -> '+JSON.stringify(hits));
+ assert.ok(hits.every(x=>x.token.at>=0&&x.token.end<=sql.length&&x.token.at<x.token.end));
+}
+assert.equal(scan('select a,b into rec from t;').find(h=>h.k==='into').level,'candidate');
+assert.equal(scan('select a,b,c into x,y from t;').find(h=>h.k==='into').level,'strong');
+assert.ok(!scan(`begin execute immediate 'delete from t where id=:"x"' using 1; end;`).some(h=>h.k==='binds'));
+const source="select nvl(1,'a'),to_number(code) from t;";
+let ranking=rankedEvidence(source,readErrors('ORA-01722: invalid number'),tokenize(source));
+assert.ok(ranking.findings[0].relevant);
+const sql="create or replace procedure app.q is\nbegin\n  p(1);\nend;";
+assert.equal(rankedEvidence(sql,readErrors('ORA-06502: failure\nORA-06512: at "APP.P", line 3'),tokenize(sql)).unverified,true);
+assert.equal(rankedEvidence(sql,readErrors('ORA-06502: failure\nORA-06512: at "APP.Q", line 3'),tokenize(sql)).unverified,false);
+console.log('Diagnostic evidence: '+cases.length+' synthetic source cases and ranking controls passed');

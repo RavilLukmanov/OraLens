@@ -468,10 +468,10 @@ el('diagnose').onclick=()=>{
   }
   syntax.push(...stack.slice(0,20));
  }catch(e){list.append(errorText(e))}
- const numeric=suspects(s,t);
+ const ranked=rankedEvidence(s,errors,t);
+ const numeric=ranked.unverified?{hits:[],query:null}:suspects(s,t);
  const primary=errors.find(x=>x.role==='cause');
- const checks=inspectStatement(s,t);
- const dateIssue=errors.some(x=>x.code.startsWith('ORA-018'));
+ const checks=ranked.findings;
  const chain=document.createElement('p');
  chain.textContent=errors.map(x=>x.code).join(' → ');list.append(chain);
  if(primary){
@@ -483,11 +483,13 @@ el('diagnose').onclick=()=>{
   add(steps,'li',tr('Reproduce on test data, correct one cause, then recompile or rerun and check remaining errors.','Воспроизведите на тестовых данных, исправьте одну причину, повторите компиляцию или запуск и проверьте оставшиеся ошибки.'));
  }else add(list,'p',tr('Only context messages. Include the underlying error.','Только контекст. Добавьте исходную ошибку.'));
  if(errors.length===100)add(list,'p',tr('First 100 error records shown.','Показаны первые 100 записей об ошибках.'));
- if(dateIssue)add(list,'pre',"SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT','NLS_DATE_LANGUAGE','NLS_TIMESTAMP_FORMAT')");
  if(errors.some(x=>['ORA-01756','PLS-00103'].includes(x.code)))add(list,'pre',"SELECT 'O''Brien' FROM dual");
+ if(ranked.unverified)add(list,'p',tr('Source diagnostics skipped: no named frame matches the open SQL.','Проверки исходника пропущены: ни один именованный кадр не соответствует открытому SQL.'));
  if(checks.length){
-  add(list,'p',tr('Independent source checks · verify relevance','Проверки исходника · связь с ошибкой нужно подтвердить'));
-  for(const f of checks.slice(0,20))candidate(list,f.token,tr(f.en,f.ru)+' '+(f.detail||''));
+  add(list,'p',tr('Source evidence · ranked by error code and reported position; verify relevance','Признаки в исходнике · приоритет по коду и позиции ошибки; подтвердите причину'));
+  for(const f of checks)candidate(list,f.token,tr(f.en,f.ru)+' '+(f.detail||'')+' · '+tr(f.level==='strong'?'Explicit structure':'Candidate',f.level==='strong'?'Явная конструкция':'Предположение')+' · '+tr(
+   f.relevant?(f.nearby?'Code and line match':'Code match'):(f.nearby?'Reported line':'Independent check'),
+   f.relevant?(f.nearby?'Код и строка совпадают':'Совпадает код'):(f.nearby?'Строка из сообщения':'Независимая проверка')));
  }
  function add(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
  function target(card,label,at,end,line){
@@ -533,7 +535,7 @@ el('diagnose').onclick=()=>{
     add(card,'pre',numeric.query||'SELECT COUNT(*) FROM your_table WHERE VALIDATE_CONVERSION(your_column AS NUMBER) = 0');
    }
   }
-  if(['ORA-00907','ORA-00933','ORA-00936','PLS-00103'].includes(code))for(const x of syntax.slice(0,5))candidate(card,x,tr('Check punctuation','Проверить разделитель'));
+  if(!ranked.unverified&&['ORA-00907','ORA-00933','ORA-00936','PLS-00103'].includes(code))for(const x of syntax.slice(0,5))candidate(card,x,tr('Check punctuation','Проверить разделитель'));
   const templates=errorChecks(error);
   if(templates.length){
    add(card,'p',tr('Read-only checks · supply bind values and verify object permissions.','Проверочные SELECT · задайте значения bind-переменных и проверьте доступ к объектам.'));

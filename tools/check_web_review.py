@@ -286,6 +286,15 @@ with sync_playwright() as pw:
     assert page.locator("#diagnosis article").count() == 2
     assert "Additional detail" in page.locator("#diagnosis article").last.inner_text()
     assert "ORA-12345" in page.locator("#diagnosis article").last.inner_text()
+    statement = "begin execute immediate 'delete from t where id=:x or id=:x' using 1; end;"
+    sql.fill(statement)
+    page.fill("#logText", "ORA-01008: not all variables bound")
+    page.click("#diagnose")
+    candidate = page.locator("#diagnosis button").filter(has_text="bind placeholders / USING")
+    assert candidate.count() == 1
+    assert "2 ≠ 1" in candidate.inner_text() and "Code match" in candidate.inner_text()
+    candidate.click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)").lower() == "execute"
     page.click("#errorTitle")
     page.click("#planTitle")
     plan = """| Id | Operation | Name | Starts | E-Rows | A-Rows | Buffers | Cost (%CPU) |

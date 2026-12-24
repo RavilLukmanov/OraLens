@@ -10,6 +10,8 @@ Locations, explanations, schema checks and general SQL equivalence are outside i
 
 The [shared error parser and catalog](web/error-diagnostics.js) are bundled into both editors. Run `node tools/test_error_diagnostics.cjs` to validate log formats, roles and source mapping. Logs stay in the local UI. Named frames require an explicitly matching qualified source. Anonymous frames and uncertain source offsets cannot be linked automatically.
 
+The [shared diagnostic evidence module](web/diagnostic-evidence.js) uses the offline tokenizer and bounded token ranges to inspect common source patterns. Run `node tools/test_diagnostic_evidence.cjs` for synthetic positive and negative controls. Ranked evidence remains heuristic when types, scopes or runtime SQL are unavailable.
+
 The browser source is split into [rule engine](web/review-engine.js),
 [additional analysis and messages](web/review-features.js) and
 [UI](web/review-ui.js). [Desktop JavaScript](web/desktop.js) is maintained separately

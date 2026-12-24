@@ -401,6 +401,400 @@ WHERE author_id = NULL;</textarea></div>
 <small>Apply edits the current tab only. Copy and New tab use the preview. Save copy downloads a file.</small>
 </div></dialog>
 <script>
+'use strict';
+function tokenize(s,paint=false){
+ const out=[];
+ let i=0;
+ while(i<s.length){
+  const at=i,c=s[i],pair=s.slice(i,i+2);
+  if(/\s/.test(c)){i++;continue}
+  if(pair==='--'){i=s.indexOf('\n',i);if(i<0)i=s.length;if(paint)out.push({at,end:i,v:'COMMENT_TEXT'});continue}
+  if(pair==='/*'){i=s.indexOf('*/',i+2);if(i<0)throw Error('Unclosed block comment.');i+=2;if(paint)out.push({at,end:i,v:'COMMENT_TEXT'});continue}
+  let v=c,first='';
+  const q=/^n?q'/i.exec(s.slice(i,i+3));
+  if(q){
+   const open=s[i+q[0].length],close=({'[':']','{':'}','(':')','<':'>'})[open]||open;
+   i+=q[0].length+1;first=s[i];i=s.indexOf(close+"'",i);
+   if(i<0)throw Error('Unclosed alternative string.');i+=2;v='STRING_LITERAL';
+  }else if(c==="'"||c==='"'||/^n'/i.test(pair)){
+   if(/^n'/i.test(pair))i++;
+   const quote=s[i++];first=s[i];
+   while(true){
+    const j=s.indexOf(quote,i);if(j<0)throw Error('Unclosed quoted text.');
+    i=j+1;if(s[i]!==quote)break;i++;
+   }
+   v=quote==='"'?'QUOTED_ID':'STRING_LITERAL';
+  }else if(/[\w$#\u0080-\uffff]/.test(c)){
+   while(i<s.length&&/[\w$#\u0080-\uffff]/.test(s[i]))i++;
+   v=s.slice(at,i).toUpperCase();
+  }else if(['!=','<>','<=','>=',':=','=>','||','^='].includes(pair)){v=pair;i+=2}
+  else i++;
+  out.push({v,at,end:i,first});
+ }
+ return out;
+}
+'use strict';
+const rules={
+ OL035:["Repeated function in SELECT", "A repeated expression can be accidental. Remove the duplicate if the output contract permits.", "SELECT UPPER(title), UPPER(title) FROM books;"],
+ OL033:["Cursor without CLOSE", "Check ownership and exception paths. Close an explicit cursor when its work is complete.", "BEGIN OPEN c_books; FETCH c_books INTO r; END;"],
+ OL031:["Redundant DISTINCT on group keys", "Remove DISTINCT when the output includes every simple grouping key.", "SELECT DISTINCT author_id, SUM(price) FROM books GROUP BY author_id;"],
+ OL028:["Nullable aggregate in NOT IN", "MAX on empty input returns NULL. Exclude the NULL group if an empty exclusion list should keep all IDs.", "SELECT id FROM books WHERE id NOT IN (SELECT MAX(book_id) FROM loans);"],
+ OL027:["Division by an aggregate", "A zero total can raise ORA-01476. NULLIF returns NULL instead if that fits the report.", "SELECT SUM(price) / SUM(quantity) FROM books;"],
+ OL025:["Disconnected tables", "Without a join condition each author is paired with every book. Specify the relationship.", "SELECT * FROM authors, books;"],
+ OL022:["Contradictory equalities", "One numeric ID cannot equal both values. Use IN if either value is acceptable.", "SELECT title FROM books WHERE id=2 AND id=3;"],
+ OL020:["Grouped SELECT INTO", "Several groups can raise TOO_MANY_ROWS. Use a cursor to process every group.", "SELECT COUNT(*) INTO n FROM books GROUP BY author_id;"],
+ OL004:["LEFT JOIN filtered in WHERE", "Move the filter into ON if authors without matching books should remain.", "SELECT a.id FROM authors a LEFT JOIN books b ON b.author_id=a.id WHERE b.active=1;"],
+ OL003:["End date at midnight", "For timestamps throughout April, use a half-open range ending on May 1. Check the column type first.", "SELECT id FROM books WHERE created BETWEEN DATE '2026-04-01' AND DATE '2026-04-30';"],
+ OL009:['Function on filtered column','Check the access path. A range predicate or a matching function-based index may help.',"SELECT * FROM books WHERE UPPER(title) = 'SQL';"],
+ OL012:['Explicit cross join','Confirm that every combination of rows is intended.',"SELECT * FROM books CROSS JOIN authors;"],
+ OL013:['DISTINCT on one aggregate','A single ungrouped aggregate already returns at most one row.',"SELECT DISTINCT COUNT(*) FROM books;"],
+ OL016:['COMMIT inside a loop','Check whether a failure should leave earlier iterations committed.',"BEGIN FOR i IN 1..5 LOOP COMMIT; END LOOP; END;"],
+ OL017:['SQL inside a loop','Check the iteration count and whether one set operation could replace repeated work.',"BEGIN FOR i IN 1..5 LOOP INSERT INTO books(id) VALUES(i); END LOOP; END;"],
+ OL021:['Concatenated dynamic SQL','Bind values and validate any identifiers assembled into the statement.',"BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=' || book_id; END;"],
+ OL023:['Repeated comparison','Check whether a different column or value was intended.',"SELECT * FROM books WHERE id = 4 AND id = 4;"],
+ OL032:['Fixed exception status','A fixed return value can hide the original failure. Check the caller contract.',"BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RETURN 0; END;"],
+ OL001:['Mixed AND and OR','AND binds first. Add parentheses to show which branches share the filter.',"SELECT title FROM books\nWHERE category = 'History'\n   OR category = 'Science'\n  AND available = 1;"],
+ OL005:['Comparison with NULL','Use IS NULL or IS NOT NULL for a missing-value test.',"SELECT title FROM books WHERE author_id = NULL;"],
+ OL011:['Leading LIKE wildcard','A leading wildcard can limit index range scans. Check the plan and the required match.',"SELECT title FROM books WHERE title LIKE '%Oracle%';"],
+ OL015:['Silent exception','WHEN OTHERS discards the error. Check whether to record or propagate it.',"BEGIN\n  refresh_books();\nEXCEPTION\n  WHEN OTHERS THEN NULL;\nEND;"],
+ OL018:['Literal zero divisor','Define the expected result for a zero denominator.',"SELECT price / 0 FROM books;"],
+ OL024:['NULL in NOT IN','NULL makes unmatched comparisons unknown. Check the list and the intended result for missing IDs.',"SELECT title FROM books WHERE author_id NOT IN (2, 5, NULL);"],
+ OL026:['Unfiltered change','The outer WHERE is missing or always true. Confirm the intended row scope before executing.',"UPDATE books SET available = 0;"]
+};
+// Only reason about complete, simple predicate groups. Unknown forms stay unclassified.
+function predicateChecks(t,note){
+ const v=t.map(x=>x.v),name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'');
+ const number=x=>/^\d+$/.test(x)&&Number.isSafeInteger(+x);
+ const ops=['=','<>','!=','<','>','<=','>='];
+ function constraints(a,pos){
+  const bounds=new Map();
+  let conflict=false,repeated=false;
+  for(let i=0;i<a.length;){
+   let x=a[i++],op=a[i++],y=a[i++];
+   if(number(x)&&name(y)){
+    [x,y]=[y,x];op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op;
+   }
+   if(!name(x))return;
+   const b=bounds.get(x)||{lo:-Infinity,hi:Infinity,excluded:new Set()};
+   bounds.set(x,b);
+   if(op==='IS'){
+    if(y==='NOT'&&a[i++]==='NULL')b.present=true;
+    else if(y==='NULL'){if(b.absent)repeated=true;b.absent=true}
+    else return;
+   }else{
+    if(!number(y))return;
+    b.present=true;
+    const n=+y;
+    if(op==='BETWEEN'){
+     if(a[i++]!=='AND'||!number(a[i]))return;
+     b.lo=Math.max(n,b.lo);b.hi=Math.min(+a[i++],b.hi);
+    }else if(op==='='){
+     if(b.equal===n)repeated=true;
+     b.equal=n;b.lo=Math.max(n,b.lo);b.hi=Math.min(n,b.hi);
+    }else if(op==='!='||op==='<>')b.excluded.add(n);
+    else if(ops.includes(op)){
+     const lower=op.startsWith('>'),side=lower?'lo':'hi';
+     if(b[side]!== (lower?-Infinity:Infinity))repeated=true;
+     b[side]=lower?Math.max(n,b.lo):Math.min(n,b.hi);
+     if(op.length===1)b.excluded.add(n);
+    }else return;
+   }
+   if((b.absent&&b.present)||b.lo>b.hi||(b.lo===b.hi&&b.excluded.has(b.lo)))conflict=true;
+   if(i<a.length&&a[i++]!=='AND')return;
+  }
+  if(conflict||repeated)note(conflict?'OL022':'OL023',pos);
+ }
+ function rejects(a,alias,depth=0){
+  if(depth>32)return false;
+  let level=0,start=0,between=false,group=false;
+  for(let i=0;i<=a.length;i++){
+   if(a[i]==='(')level++;
+   if(a[i]===')')level--;
+   if(level)continue;
+   if(a[i]==='BETWEEN')between=true;
+   if(a[i]==='AND'&&between){between=false;continue}
+   if(i<a.length&&!['AND','OR'].includes(a[i]))continue;
+   const p=a.slice(start,i);start=i+1;
+   if(p[0]==='('&&p.at(-1)===')')group ||= rejects(p.slice(1,-1),alias,depth+1);
+   else if(p[0]===alias&&p[1]==='.'&&name(p[2])){
+    const rhs=p.slice(4);
+    group ||= (p[3]==='IS'&&rhs.join(' ')==='NOT NULL')||
+      ((ops.includes(p[3])||p[3]==='LIKE')&&((rhs.length===1&&(number(rhs[0])||rhs[0]==='STRING_LITERAL'))||
+       (rhs.length===2&&rhs[0]===':'&&name(rhs[1]))))||
+      (p[3]==='BETWEEN'&&number(p[4])&&p[5]==='AND'&&number(p[6])&&p.length===7)||
+      (p[3]==='IN'&&p[4]==='('&&p.at(-1)===')'&&p.slice(5,-1).every(x=>number(x)||x===','||x==='STRING_LITERAL'));
+   }
+   if(a[i]==='OR'){if(!group)return false;group=false}
+  }
+  return group;
+ }
+ for(let i=0;i<v.length;i++){
+  if(!['WHERE','WHEN'].includes(v[i]))continue;
+  let j=i+1;
+  while(j<v.length&&j-i<=512&&![';','GROUP','ORDER','THEN','RETURNING','UNION','HAVING'].includes(v[j]))j++;
+  if(j-i>512)continue;
+  const a=v.slice(i+1,j);
+  constraints(a,i+1);
+  if(v[i]!=='WHERE'||a.includes('SELECT'))continue;
+  let k=i-1;
+  while(k>=0&&i-k<256&&!['FROM',';','WHERE'].includes(v[k]))k--;
+  if(v[k]!=='FROM')continue;
+  const tables=v.slice(k+1,i),nullable=new Set();
+  for(let n=0;n<tables.length;n++){
+   if(tables[n]!=='LEFT')continue;
+   const m=n+(tables[n+1]==='OUTER'?2:1);
+   if(tables[m]==='JOIN'&&name(tables[m+2])&&tables[m+3]==='ON')nullable.add(tables[m+2]);
+  }
+  for(let n=0;n<a.length;n++){
+   if(a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
+  }
+  for(const alias of nullable)if(rejects(a,alias))note('OL004',i+1+a.indexOf(alias));
+  if(tables.includes(',')&&!nullable.size&&!a.includes('OR')){
+   const aliases=tables.join(' ').split(' , ').map(s=>s.match(/^\w+(?: \. \w+)? (\w+)$/)?.[1]);
+   if(aliases.includes(undefined)||new Set(aliases).size!==aliases.length)continue;
+   const connected=new Set();
+   let simple=true;
+   for(const term of a.join(' ').split(' AND ')){
+    const match=term.match(/^(\w+) \. \w+ (=|<>|!=|>=|<=|>|<) (\w+) \. \w+$/);
+    if(match&&match[1]!==match[3]){connected.add(match[1]);connected.add(match[3])}
+    else if(!/^\w+ \. \w+ (?:IS (?:NOT )?NULL|(?:=|<>|!=|>=|<=|>|<) (?:\d+|STRING_LITERAL|: \w+))$/.test(term))simple=false;
+   }
+   if(simple&&aliases.some(x=>!connected.has(x)))note('OL025',k+1+tables.indexOf(','));
+  }
+ }
+}
+
+function extra(t,note,source){
+ predicateChecks(t,note);
+ const w=i=>t[i]?.v, id=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||''), num=x=>/^\d+$/.test(x);
+ const boundary=x=>[undefined,';',')','AND','OR','ORDER','GROUP','HAVING'].includes(x);
+ function dateEnd(i){
+  if(w(i)==='DATE'&&w(i+1)==='STRING_LITERAL')return i+2;
+  if(w(i)==='TO_DATE'&&w(i+1)==='('&&w(i+2)==='STRING_LITERAL'&&w(i+3)===','&&w(i+4)==='STRING_LITERAL'&&w(i+5)===')'){
+   const mask=source.slice(t[i+4].at,t[i+4].end);
+   if(/^'(?:DD[./-]MM[./-](?:YYYY|RRRR)|YYYY[./-]MM[./-]DD)'$/i.test(mask))return i+6;
+  }
+ }
+ const cursors=new Map();
+ let into=false,select=false,keys=new Set(),calls=new Set(),depth=0,star=false;
+ for(let i=0;i<t.length;i++){
+  const a=w(i),b=w(i+1),c=w(i+2),d=w(i+3),e=w(i+4),f=w(i+5),g=w(i+6);
+  if(a==='BETWEEN'||a==='<='){
+   const start=dateEnd(i+1),end=a==='BETWEEN'?(start&&w(start)==='AND'&&dateEnd(start+1)):start;
+   if(end&&boundary(w(end)))note('OL003',i);
+  }
+  if(a==='NOT'&&b==='IN'&&c==='('&&d==='SELECT'&&['SUM','AVG','MAX','MIN'].includes(e)&&f==='('){
+   let j=i+6;
+   if(w(j)==='DISTINCT')j++;
+   if(id(w(j))&&w(j+1)==='.')j+=2;
+   if(id(w(j))&&w(j+1)===')'&&w(j+2)==='FROM'){
+    j+=3;
+    while(j<i+128&&w(j)&&!['(',')',';','GROUP','HAVING','UNION','MINUS','INTERSECT'].includes(w(j)))j++;
+    if(w(j)===')')note('OL028',i+4);
+   }
+  }
+  if(a==='/'&&['SUM','COUNT','AVG','MAX','MIN'].includes(b)&&c==='(')note('OL027',i+1);
+  if(a==='(')depth++;
+  if(a===')')depth--;
+  if(depth)continue;
+  if(a===';'){into=select=false;keys.clear();calls.clear();star=false}
+  if(a==='OPEN'&&id(b)&&[';','('].includes(c))cursors.set(b,i);
+  if(a==='CLOSE')cursors.delete(b);
+  if(a==='SELECT'){select=true;keys.clear();calls.clear();}
+  if(select&&a==='INTO'){into=true;select=false}
+  if(select&&a==='FROM'){
+   select=false;
+   if(id(b)&&c===','&&id(d)&&[undefined,';','ORDER','GROUP'].includes(e))note('OL025',i+2);
+  }
+  if(select&&a==='*')star=true;
+  if(select&&id(a)){
+   keys.add(a);
+   if(['UPPER','LOWER','TRIM','TRUNC','LENGTH','ABS','ROUND'].includes(a)&&b==='('&&id(c)&&!['STRING_LITERAL','QUOTED_ID'].includes(c)&&(d===')'||(d==='.'&&id(e)&&f===')'))){
+    const key=a+'.'+c+(d==='.'?'.'+e:'');
+    if(calls.has(key))note('OL035',i);
+    calls.add(key);
+   }
+  }
+
+  if(a==='GROUP'&&b==='BY'){
+   if(into)note('OL020',i);
+   else if(keys.has('DISTINCT')&&!star){
+    const projected=new Set();
+    let j=i-1;
+    while(j>=0&&!['SELECT',';'].includes(w(j)))j--;
+    if(w(j+1)!=='DISTINCT')continue;
+    for(j+=2;j<i&&w(j)!=='FROM';j++){
+     if([',','DISTINCT'].includes(w(j-1))&&id(w(j))&&[',','FROM'].includes(w(j+1)))projected.add(w(j));
+    }
+    j=i+2;
+    while(projected.has(w(j))&&w(j+1)===',')j+=2;
+    if(projected.has(w(j))&&[undefined,';','ORDER','HAVING'].includes(w(j+1)))note('OL031',i);
+   }
+  }
+ }
+ for(const i of cursors.values())note('OL033',i);
+}
+
+// Prove truth only on complete predicate groups of bounded size.
+function alwaysTrue(words){
+ if(words.length>256||words.some(x=>['CASE','SELECT','BETWEEN','WHEN',','].includes(x)))return false;
+ function outer(a){
+  while(a[0]==='('&&a.at(-1)===')'){
+   let depth=0,wrapped=true;
+   for(let i=0;i<a.length-1;i++){
+    if(a[i]==='(')depth++;
+    if(a[i]===')')depth--;
+    if(depth===0){wrapped=false;break}
+   }
+   if(!wrapped)break;
+   a=a.slice(1,-1);
+  }
+  return a;
+ }
+ function parts(a,op){
+  let depth=0,start=0,out=[];
+  for(let i=0;i<a.length;i++){
+   if(a[i]==='(')depth++;
+   if(a[i]===')')depth--;
+   if(!depth&&a[i]===op){out.push(a.slice(start,i));start=i+1}
+  }
+  out.push(a.slice(start));return out;
+ }
+ function integer(a){
+  const text=outer(a).join('');
+  const tokens=outer(a);
+  return /^[+-]?\d{1,15}$/.test(text)&&(tokens.length===1||(tokens.length===2&&['+','-'].includes(tokens[0])))?Number(text):null;
+ }
+ function prove(a,depth=0){
+  if(depth>32||!a.length)return false;
+  a=outer(a);
+  for(const op of ['OR','AND']){
+   const groups=parts(a,op);
+   if(groups.length>1)return op==='OR'?groups.some(g=>prove(g,depth+1)):groups.every(g=>prove(g,depth+1));
+  }
+  for(const op of ['=','<>','!=','<','>','<=','>=']){
+   const pair=parts(a,op);
+   if(pair.length!==2)continue;
+   const x=integer(pair[0]),y=integer(pair[1]);
+   if(x===null||y===null)return false;
+   return {'=':x===y,'<>':x!==y,'!=':x!==y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[op];
+  }
+  return false;
+ }
+ return prove(words);
+}
+function unfilteredDml(t,start){
+ const words=[],positions=[];
+ let depth=0,end=start+1;
+ for(let j=start;j<t.length&&t[j].v!==';';j++){
+  const w=t[j].v;
+  if(w==='('){
+   if(!depth){words.push('()');positions.push(j)}
+   depth++;
+  }else if(w===')'){if(--depth<0)return false}
+  else if(!depth){words.push(w);positions.push(j)}
+  end=j+1;
+ }
+ if(depth)return false;
+ const verb=words[0],name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'')&&!['FROM','WHERE','SET','INTO','RETURNING','RETURN','LOG','ERRORS','END','LOOP','THEN'].includes(x);
+ let stop=words.findIndex((w,i)=>w==='RETURNING'||w==='RETURN'||(w==='LOG'&&words[i+1]==='ERRORS'));
+ if(stop<0)stop=words.length;
+ let where=words.indexOf('WHERE');
+ if(where<0||where>=stop)where=stop;
+ let i=verb==='DELETE'&&words[1]==='FROM'?2:1;
+ if(!name(words[i++]))return false;
+ if(words[i]==='.') {i++;if(!name(words[i++]))return false}
+ if(i<where&&name(words[i]))i++;
+ if(verb==='DELETE'&&i!==where)return false;
+ if(verb==='UPDATE'&&(words[i]!=='SET'||!words.slice(i+1,where-1).includes('=')))return false;
+ if(where===stop)return true;
+ return alwaysTrue(t.slice(positions[where]+1,positions[stop]??end).map(x=>x.v));
+}
+// Detect only a standalone zero literal, excluding exponent and power expressions.
+function zeroDivisor(t,i){
+ let j=i+1;
+ const wrapped=t[j]?.v==='(';
+ if(wrapped)j++;
+ if(['+','-'].includes(t[j]?.v))j++;
+ if(!/^0+$/.test(t[j]?.v||''))return false;
+ j++;
+ if(t[j]?.v==='.'){
+  if(!/^0+$/.test(t[j+1]?.v||''))return false;
+  j+=2;
+ }
+ if(wrapped&&t[j++]?.v!==')')return false;
+ return t[j]?.v!=='.'&&!(t[j]?.v==='*'&&t[j+1]?.v==='*');
+}
+function literalNull(t,index,direction){
+ let j=index,groups=0;
+ const before=direction===1?'(':')',after=direction===1?')':'(';
+ while(t[j]?.v===before){groups++;j+=direction}
+ if(t[j]?.v!=='NULL'||t[j-1]?.v===':')return false;
+ j+=direction;
+ while(groups&&t[j]?.v===after){groups--;j+=direction}
+ if(groups)return false;
+ if(direction===-1&&t[index]?.v===')'&&/^[A-Z][A-Z0-9_$#]*$/.test(t[j]?.v||'')&&!['WHERE','AND','OR','IF','ELSIF','WHEN','ON','HAVING','NOT'].includes(t[j].v))return false;
+ return !['+','-','*','/','||','.'].includes(t[j]?.v);
+}
+function review(s){
+ if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
+ let loops=0,dynamic=false,aggregate=-1;
+ const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
+ function note(code,i){findings.push({code,at:t[i].at,end:t[i].end})}
+ for(let i=0;i<t.length;i++){
+  const w=word(i),next=word(i+1),prev=word(i-1),frame=stack[stack.length-1];
+  if(stack.length===1){
+   if(w==='LOOP')loops=prev==='END'?Math.max(0,loops-1):loops+1;
+   if(loops&&w==='COMMIT')note('OL016',i);
+   if(loops&&['SELECT','UPDATE','INSERT','DELETE','MERGE'].includes(w)&&['LOOP',';','THEN','BEGIN','ELSE'].includes(prev))note('OL017',i);
+   if(w==='EXECUTE'&&next==='IMMEDIATE')dynamic=true;
+   if(['INTO','USING','RETURNING',';'].includes(w))dynamic=false;
+   if(dynamic&&w==='||'){note('OL021',i);dynamic=false}
+   if(w==='SELECT'&&next==='DISTINCT'&&['COUNT','MAX','MIN','AVG','SUM'].includes(word(i+2))&&word(i+3)==='(')aggregate=i+1;
+   if(aggregate>=0&&[',','GROUP','OVER','UNION','INTERSECT','MINUS','+','-','*','/'].includes(w))aggregate=-1;
+   if(aggregate>=0&&(w===';'||i===t.length-1)){note('OL013',aggregate);aggregate=-1}
+  }
+  if(w==='CASE'&&prev!=='END')stack.push({caseExpr:true});
+  if(frame.caseExpr&&['WHEN','THEN','ELSE'].includes(w)){
+   frame.filter=w==='WHEN';frame.logic=null;frame.reported=false;frame.between=false;
+  }
+  if(frame.caseExpr&&w==='END')stack.pop();
+  if(w==='CROSS'&&next==='JOIN')note('OL012',i);
+  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'){
+   const k=i+(word(i+3)==='RETURN'?4:word(i+4)===':='?5:0);
+   if(k>i&&((/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL|NULL)$/.test(word(k))&&word(k+1)===';')||
+     (word(k)==='-'&&/^\d+$/.test(word(k+1))&&word(k+2)===';')))note('OL032',i);
+  }
+  if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
+   const close=i+(word(i+3)==='.'?5:3);
+   if(word(close)===')'&&['=','<>','!=','<','>','<=','>=','LIKE','IN','BETWEEN'].includes(word(close+1)))note('OL009',i);
+  }
+  if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
+  if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
+  if(w===';'){while(stack.at(-1)?.caseExpr)stack.pop();if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
+  if(['SELECT','WHERE','ON','HAVING','GROUP','ORDER','UNION','MINUS','INTERSECT','JOIN','RETURNING','IF','ELSIF','THEN','ELSE','LOOP','FROM','SET'].includes(w)){
+   frame.filter=['WHERE','ON','HAVING','IF','ELSIF'].includes(w)&&prev!=='END';frame.between=false;frame.logic=null;frame.reported=false;
+  }
+  if(frame.filter){
+   if(w==='BETWEEN')frame.between=true;
+   if(w==='AND'&&frame.between)frame.between=false;
+   else if(w==='AND'||w==='OR'){
+    if(frame.logic&&frame.logic!==w&&!frame.reported){note('OL001',i);frame.reported=true}
+    frame.logic=w;
+   }
+  }
+  if(frame.filter&&['=','!=','<>','^='].includes(w)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
+  if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i+1);
+  if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
+  if(w==='/'&&prev&&prev!==';'&&zeroDivisor(t,i))note('OL018',i);
+  if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
+  if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE')){
+   if(unfilteredDml(t,i))note('OL026',i);
+  }
+ }
+ if(stack.length!==1)throw Error('Unclosed parenthesis.');
+ extra(t,note,s);return findings.sort((a,b)=>a.at-b.at);
+}
 const errorCatalog={
  'ORA-01722':['Текст не удалось преобразовать в число. Проверьте TO_NUMBER, сравнения текста с числами и десятичный разделитель. Если код хранится как текст, сравнивайте его с текстом.','Number conversion failed. Check TO_NUMBER, mixed comparisons and decimal settings. Compare text codes with text.',"WHERE code = '0012'"],
  'ORA-00932':['Несовместимые типы. Сверьте операнды, ветви CASE, аргументы NVL и позиции столбцов UNION.','Incompatible types. Check operands, CASE, NVL and corresponding UNION columns.',"CASE WHEN flag=1 THEN amount ELSE CAST(NULL AS NUMBER) END"],
@@ -769,6 +1163,7 @@ function errorLocation(error,source){
  return {line,at,end:Math.min(start+row.length,limit)};
 }
 function errorExtra(error){
+ if(['ORA-01006','ORA-01008','ORA-01036'].includes(error.code))return ['Сопоставьте placeholders и USING в итоговом SQL. Повторы имён в обычном SQL считаются по позициям, а в анонимном PL/SQL-блоке и CALL — по уникальным именам.','Compare placeholders with USING in the final SQL. Repeated names use positional association in SQL, and unique names in anonymous PL/SQL blocks and CALL.'];
  if(/^ORA-20\d{3}$/.test(error.code))return ['Прикладная ошибка. Найдите RAISE_APPLICATION_ERROR с этим кодом и проверьте условия вызова.','Application-defined error. Find RAISE_APPLICATION_ERROR with this code and inspect its condition.'];
  if(error.code==='ORA-06502'){
   const m=error.message.toLowerCase();
@@ -787,19 +1182,314 @@ function errorReason(reason){
 }
 // Templates contain only bind placeholders, never values from the user's log.
 function errorChecks(error){
- if(error.role==='frame'&&error.object)return [
+ const queries=[];
+ if(error.role==='frame'&&error.object)queries.push(
   "SELECT line, text FROM all_source WHERE owner = UPPER(:owner) AND name = UPPER(:object_name) AND type = UPPER(:object_type) AND line BETWEEN GREATEST(1, :error_line - 3) AND :error_line + 3 ORDER BY line"
- ];
- if(['PLS-00306','PLS-00307'].includes(error.code))return [
+ );
+ if(['PLS-00306','PLS-00307'].includes(error.code))queries.push(
   "SELECT package_name, object_name, subprogram_id, overload, position, argument_name, data_type, in_out, defaulted FROM all_arguments WHERE owner = UPPER(:owner) AND object_name = UPPER(:routine_name) ORDER BY package_name, subprogram_id, sequence"
- ];
- if(error.code==='ORA-01722')return [
+ );
+ if(error.role==='compile'||error.code.startsWith('PLS-'))queries.push(
+  "SELECT sequence, line, position, text FROM all_errors WHERE owner = UPPER(:owner) AND name = UPPER(:object_name) AND type = UPPER(:object_type) ORDER BY sequence"
+ );
+ if(error.code==='ORA-01722')queries.push(
   "SELECT parameter, value FROM nls_session_parameters WHERE parameter = 'NLS_NUMERIC_CHARACTERS'"
- ];
- if(['ORA-00904','ORA-00932','ORA-06502','PLS-00382'].includes(error.code))return [
+ );
+ if(error.code.startsWith('ORA-018'))queries.push(
+  "SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT','NLS_DATE_LANGUAGE','NLS_TIMESTAMP_FORMAT','NLS_CALENDAR')"
+ );
+ if(['ORA-00904','ORA-00932','ORA-06502','PLS-00382'].includes(error.code))queries.push(
   "SELECT column_name, data_type, data_length, data_precision, data_scale FROM all_tab_columns WHERE owner = UPPER(:owner) AND table_name = UPPER(:table_name) ORDER BY column_id"
- ];
- return [];
+ );
+ return queries;
+}
+/* Conservative local source evidence. No database calls or SQL execution.
+   Every result points to an existing token. Unknown types/scopes remain unknown. */
+function inspectStatement(source,tokens,inner=false){
+ const t=tokens, w=i=>t[i]?.v, out=[], pairs=new Map(), stack=[], definitions=new Map(), declarations=new Set(), calls=[];
+ if(t.length>100000)return out;
+ for(let i=0;i<t.length;i++){
+  if(w(i)==='(')stack.push(i);
+  else if(w(i)===')'&&stack.length)pairs.set(stack.pop(),i);
+ }
+ const id=v=>/^[A-Z][A-Z0-9_$#]*$/.test(v||'');
+ const number=v=>/^\d+$/.test(v||'');
+ function note(i,k,ru,en,detail='',level='candidate'){
+  if(t[i]&&out.length<100)out.push({token:t[i],k,ru,en,detail,level});
+ }
+ function text(i){
+  if(w(i)!=='STRING_LITERAL')return null;
+  const raw=source.slice(t[i].at,t[i].end);
+  if(/^n?q'/i.test(raw))return raw.slice(raw.toLowerCase().startsWith('nq')?4:3,-2);
+  return raw.slice(/^n'/i.test(raw)?2:1,-1).replaceAll("''","'");
+ }
+ function split(a,b){
+  if(b-a>8192)return null;
+  if(a===b)return [];
+  const parts=[];let start=a,caseDepth=0;
+  for(let i=a;i<b;i++){
+   if(w(i)==='('){const end=pairs.get(i);if(end===undefined||end>=b)return null;i=end;continue}
+   if(w(i)==='CASE')caseDepth++;
+   if(w(i)==='END'&&caseDepth)caseDepth--;
+   if(w(i)===','&&!caseDepth){if(i===start)return null;parts.push([start,i]);start=i+1}
+  }
+  if(caseDepth||start===b)return null;
+  parts.push([start,b]);return parts;
+ }
+ function until(a,stop,max=8192){
+  let depth=0;
+  for(let i=a;i<t.length&&i-a<max;i++){
+   const v=w(i);
+   if(v==='('){const end=pairs.get(i);if(end===undefined)return -1;i=end;continue}
+   if(v==='CASE')depth++;
+   if(v==='END'&&depth)depth--;
+   if(!depth&&stop.has(v))return i;
+   if(v===';'||v===')')return -1;
+  }
+  return -1;
+ }
+ function list(i){const end=pairs.get(i);return end===undefined?null:split(i+1,end)}
+ function wildcard(part){const [a,b]=part;return (b===a+1&&w(a)==='*')||(w(b-1)==='*'&&w(b-2)==='.'&&b-a>=3)}
+ function family(a,b){
+  while(w(a)==='('&&pairs.get(a)===b-1){a++;b--}
+  if(b===a+1){
+   if(w(a)==='STRING_LITERAL')return 'text';
+   if(number(w(a)))return 'number';
+   if(['TRUE','FALSE'].includes(w(a)))return 'boolean';
+   if(w(a)==='NULL')return 'null';
+  }
+  if(b===a+2&&['+','-'].includes(w(a))&&number(w(a+1)))return 'number';
+  if(b===a+2&&['DATE','TIMESTAMP'].includes(w(a))&&w(a+1)==='STRING_LITERAL')return 'date';
+  if(b===a+3&&number(w(a))&&w(a+1)==='.'&&number(w(a+2)))return 'number';
+  if(w(a+1)==='('&&pairs.get(a+1)===b-1){
+   if(['TO_NUMBER','COUNT','SUM','AVG','LENGTH'].includes(w(a)))return 'number';
+   if(['TO_CHAR','TO_NCHAR','UPPER','LOWER','TRIM'].includes(w(a)))return 'text';
+   if(['TO_DATE','TO_TIMESTAMP'].includes(w(a)))return 'date';
+  }
+  return 'unknown';
+ }
+ function typeFamily(v){
+  if(['NUMBER','INTEGER','PLS_INTEGER','BINARY_INTEGER','BINARY_FLOAT','BINARY_DOUBLE','FLOAT','DECIMAL'].includes(v))return 'number';
+  if(['VARCHAR2','VARCHAR','CHAR','NCHAR','NVARCHAR2','CLOB','NCLOB'].includes(v))return 'text';
+  if(['DATE','TIMESTAMP'].includes(v))return 'date';
+  if(v==='BOOLEAN')return 'boolean';
+  return 'unknown';
+ }
+ const incompatible=(a,b)=>a!==b&&!['unknown','null'].includes(a)&&!['unknown','null'].includes(b);
+ // A type difference may be accepted through implicit conversion; never call it a proven database error.
+ function mixed(i,k,parts){
+  const types=[...new Set(parts.map(([a,b])=>family(a,b)).filter(v=>!['null','unknown'].includes(v)))];
+  if(types.length>1)note(i,k,'Разные типы выражений · проверьте преобразование','Mixed expression types · verify conversion',types.join(' / '));
+ }
+ function calendarCheck(i,value,fmt){
+  if(value===null||value===''||!fmt)return;
+  const mask=fmt.replace(/^FX/,'');
+  const formats={
+   'YYYY-MM-DD':/^(\d{4})-(\d{2})-(\d{2})$/,
+   'DD.MM.YYYY':/^(\d{2})\.(\d{2})\.(\d{4})$/,
+   'DD/MM/YYYY':/^(\d{2})\/(\d{2})\/(\d{4})$/,
+   'DD-MM-YYYY':/^(\d{2})-(\d{2})-(\d{4})$/,
+   'DD.MM.RRRR':/^(\d{2})\.(\d{2})\.(\d{2}|\d{4})$/,
+   'DD.MM.RR':/^(\d{2})\.(\d{2})\.(\d{2})$/,
+   'YYYY-MM-DD HH24:MI:SS':/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/,
+   'DD.MM.YYYY HH24:MI:SS':/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})$/
+  };
+  if(!formats[mask])return;
+  const match=value.match(formats[mask]);
+  if(!match){note(i,'date','Сверьте дату и маску','Check date and mask',mask);return}
+  const partsNum=match.slice(1).map(Number);
+  const [y,m,d]=mask.startsWith('YYYY')?partsNum:partsNum.slice(0,3).reverse();
+  const uncertainYear=mask.includes('RR')&&match[3].length===2;
+  const leap=uncertainYear||y%4===0&&(y%100!==0||y%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  if((!uncertainYear&&y<1)||m<1||m>12||d<1||d>days[m-1]||partsNum[3]>23||partsNum[4]>59||partsNum[5]>59)
+   note(i,'date','Сверьте дату и маску','Check date and mask',mask,'strong');
+ }
+ function dateCheck(i,parts){
+  if(!parts?.length)return;
+  if(parts.length===1){note(i,'date-nls','Проверьте зависимость от NLS','Check NLS defaults');return}
+  const value=parts[0][1]===parts[0][0]+1?text(parts[0][0]):null;
+  const fmt=parts[1][1]===parts[1][0]+1?text(parts[1][0])?.toUpperCase():null;
+  calendarCheck(i,value,fmt);
+ }
+ function selectParts(a){
+  const start=['DISTINCT','ALL','UNIQUE'].includes(w(a))?a+1:a;
+  const j=until(start,new Set(['FROM','INTO',';','UNION','INTERSECT','MINUS']));
+  if(j<0||!['FROM','INTO'].includes(w(j)))return null;
+  const parts=split(start,j);
+  return parts&&!parts.some(wildcard)?{parts,j}:null;
+ }
+ function bindCount(items){
+  const names=[];
+  for(let i=0;i<items.length;i++)if(items[i].v===':'){
+   const name=items[i+1]?.v;
+   if(!/^(?:[A-Z][\w$#]*|\d+)$/.test(name||'')||['QUOTED_ID','STRING_LITERAL'].includes(name))return null;
+   names.push(name);
+  }
+  return ['BEGIN','DECLARE','CALL'].includes(items[0]?.v)?new Set(names).size:names.length;
+ }
+ function dynamic(i){
+  if(inner)return;
+  let j=i+2,sql=text(j);
+  if(sql!==null){
+   j++;
+   while(w(j)==='||'&&text(j+1)!==null){sql+=text(j+1);j+=2;if(sql.length>50000)break}
+  }
+  if(sql===null||sql.length>50000||![';','USING','INTO','RETURNING','BULK',undefined].includes(w(j))){
+   note(i,'dynamic-unknown','Динамический SQL · итоговый текст неизвестен','Dynamic SQL · check final SQL and USING manually');return;
+  }
+  try{
+   const innerTokens=tokenize(sql);
+   for(const hit of inspectStatement(sql,innerTokens,true))
+    note(i,hit.k,'Динамический SQL · '+hit.ru,'Dynamic SQL · '+hit.en,hit.detail,hit.level);
+   if(innerTokens.some((v,k)=>v.v===','&&innerTokens[k+1]?.v==='FROM'))
+    note(i,'dynamic-syntax','Запятая перед FROM внутри строки','Comma before FROM in SQL string','','strong');
+   try{for(const hit of review(sql).slice(0,3))
+    note(i,'dynamic-rule','Динамический SQL · '+hit.code,'Dynamic SQL · '+hit.code);
+   }catch{note(i,'dynamic-syntax','Сверьте кавычки и скобки в итоговом SQL','Check quotes and parentheses in generated SQL')}
+   // Skip RETURNING/INTO and bulk variants because their bind ownership differs.
+   if(w(j)===';'||w(j)==='USING'||w(j)===undefined){
+    const end=w(j)==='USING'?until(j+1,new Set([';','RETURNING','INTO'])):j;
+    const args=w(j)==='USING'&&end>=0&&w(end)===';'?split(j+1,end):w(j)!=='USING'?[]:null;
+    const supported=['SELECT','INSERT','UPDATE','DELETE','MERGE','BEGIN','DECLARE','CALL'].includes(innerTokens[0]?.v)&&!innerTokens.some(x=>x.v==='RETURNING');
+    if(args&&supported){const expected=bindCount(innerTokens);
+     if(expected!==null&&expected!==args.length)note(i,'binds','Динамический SQL · число bind-параметров и USING','Dynamic SQL · bind placeholders / USING',expected+' ≠ '+args.length,'strong');
+    }
+   }
+  }catch{note(i,'dynamic-syntax','Сверьте кавычки и скобки в итоговом SQL','Check quotes and parentheses in generated SQL')}
+ }
+ // Parse declared signatures with named/default parameters. Only local unqualified calls are compared.
+ for(let i=0;i<t.length;i++){
+  if(!['PROCEDURE','FUNCTION'].includes(w(i))||!id(w(i+1)))continue;
+  const name=w(i+1),open=i+2;
+  if(w(open)!=='(')continue;
+  declarations.add(i+1);
+  const parts=list(open);if(!parts)continue;
+  const params=parts.map(([a,b])=>{
+   if(!id(w(a)))return null;
+   let j=a+1,mode='IN';
+   if(w(j)==='IN'){j++;if(w(j)==='OUT'){mode='IN OUT';j++}}
+   else if(w(j)==='OUT'){mode='OUT';j++}
+   if(w(j)==='NOCOPY')j++;
+   return {name:w(a),mode,type:typeFamily(w(j)),optional:t.slice(j,b).some(x=>['DEFAULT',':='].includes(x.v))};
+  });
+  if(params.some(x=>!x))continue;
+  if(!definitions.has(name))definitions.set(name,[]);
+  definitions.get(name).push(params);
+ }
+ function checkCall(i){
+  const defs=definitions.get(w(i));if(!defs||declarations.has(i)||w(i-1)==='.'||['PROCEDURE','FUNCTION'].includes(w(i-1)))return;
+  const args=list(i+1);if(!args)return;
+  const actual=args.map(([a,b])=>({name:w(a+1)==='=>'&&id(w(a))?w(a):null,a:w(a+1)==='=>'?a+2:a,b}));
+  function match(params){
+   const used=new Set();let positional=0,named=false,typeMismatch=false,outLiteral=false;
+   for(const arg of actual){
+    if(arg.name)named=true;
+    else if(named)return {struct:false};
+    const j=arg.name?params.findIndex(p=>p.name===arg.name):positional++;
+    if(j<0||j>=params.length||used.has(j))return {struct:false};
+    used.add(j);
+    const p=params[j],f=family(arg.a,arg.b);
+    if(p.mode!=='IN'&&f!=='unknown')outLiteral=true;
+    if(incompatible(p.type,f))typeMismatch=true;
+   }
+   if(params.some((p,j)=>!p.optional&&!used.has(j)))return {struct:false};
+   return {struct:true,typeMismatch,outLiteral};
+  }
+  const matches=defs.map(match).filter(x=>x.struct);
+  if(!matches.length)note(i,'args','Число / имена аргументов вызова и объявлений','Call / declared argument counts or names',args.length+' / '+defs.map(d=>d.length).join(', '),'candidate');
+  else if(matches.every(x=>x.outLiteral))note(i,'args-out','OUT-параметр требует переменной','OUT parameter requires an assignable variable','','strong');
+  else if(matches.every(x=>x.typeMismatch))note(i,'args-type','Типы аргументов отличаются от объявлений','Call argument types differ from local declarations');
+ }
+ const filters=[false];
+ for(let i=0;i<t.length&&out.length<100;i++){
+  const a=w(i),b=w(i+1);
+  if(a==='(')filters.push(filters.at(-1));
+  if(a===')'&&filters.length>1)filters.pop();
+  if(['WHERE','ON','HAVING','WHEN','IF','ELSIF'].includes(a)&&w(i-1)!=='END')filters[filters.length-1]=true;
+  if(['SELECT','FROM','SET','VALUES','THEN','ELSE','END','GROUP','ORDER',';'].includes(a))filters[filters.length-1]=false;
+  if(a==='DATE'&&b==='STRING_LITERAL')calendarCheck(i,text(i+1),'YYYY-MM-DD');
+  if(a==='INSERT'&&b==='INTO'){
+   let k=i+3;if(w(k)==='.')k+=2; // INSERT INTO schema.table
+   if(w(k)==='('&&pairs.has(k)){
+    const dst=list(k),next=pairs.get(k)+1;
+    if(dst&&dst.every(([a,b])=>b===a+1&&(id(w(a))||w(a)==='QUOTED_ID')&&w(a)!=='STRING_LITERAL')){
+     let src=null;
+     if(w(next)==='SELECT')src=selectParts(next+1)?.parts;
+     if(w(next)==='VALUES'&&w(next+1)==='(')src=list(next+1);
+     if(src&&!src.some(wildcard)&&dst.length!==src.length)note(i,'insert','INSERT / SELECT или VALUES','INSERT / SELECT or VALUES',dst.length+' ≠ '+src.length,'strong');
+    }
+   }
+  }
+  if(a==='SELECT'){
+   const src=selectParts(i+1);
+   if(src&&w(src.j)==='INTO'&&w(src.j-1)!=='COLLECT'){
+    const end=until(src.j+1,new Set(['FROM']));
+    const dst=end>=0?split(src.j+1,end):null;
+    if(dst&&dst.length!==src.parts.length)note(i,'into','SELECT / INTO'+(dst.length===1?' · возможна запись RECORD':''),'SELECT / INTO'+(dst.length===1?' · a record target may be valid':''),src.parts.length+' ≠ '+dst.length,dst.length===1?'candidate':'strong');
+   }
+  }
+  if(b==='('&&pairs.has(i+1)){
+   const parts=list(i+1);
+   if(parts&&['TO_DATE','TO_TIMESTAMP'].includes(a))dateCheck(i,parts);
+   if(parts&&['NVL','COALESCE','NVL2'].includes(a))mixed(i,'mixed',a==='NVL2'?parts.slice(1):parts);
+   if(parts&&a==='TO_NUMBER'&&parts.length===1){
+    const [x,y]=parts[0],value=y===x+1?text(x):null;
+    if(value!==null&&/[A-Za-z]/.test(value)&&!/^[+-]?\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(value.trim()))note(i,'number','TO_NUMBER · текстовый литерал требует проверки','TO_NUMBER · check text literal');
+    else if(value===null&&family(x,y)==='unknown')note(i,'number','TO_NUMBER · проверьте значения и тип','TO_NUMBER · verify input values and type');
+   }
+   if(id(a))checkCall(i);
+   if(a==='RAISE_APPLICATION_ERROR'&&parts&&parts.length>=2&&(parts.length===2||w(parts[2][0])==='FALSE'))
+    note(i,'exception-stack','RAISE_APPLICATION_ERROR может заменить исходный стек','RAISE_APPLICATION_ERROR may replace the underlying error stack');
+  }
+  if(a==='CASE'){
+   let depth=0,branches=[],start=-1;
+   for(let j=i+1;j<t.length&&j-i<4096;j++){
+    const v=w(j);
+    if(v==='('&&pairs.has(j)){j=pairs.get(j);continue}
+    if(v==='CASE'){depth++;continue}
+    if(v==='END'&&depth){depth--;continue}
+    if(depth)continue;
+    if(['WHEN','ELSE','END'].includes(v)&&start>=0){branches.push([start,j]);start=-1}
+    if(['THEN','ELSE'].includes(v))start=j+1;
+    if(v==='END'){mixed(i,'mixed',branches);break}
+    if(v===';')break;
+   }
+  }
+  if(filters.at(-1)&&['=','<>','!=','<','>','<=','>='].includes(a)){
+   const x=family(i-1,i),y=family(i+1,i+2);
+   if(i>0&&incompatible(x,y))note(i,'conversion','Сравнение литералов разных типов','Comparison of literals with different types',x+' / '+y);
+   else if(['=','<>','!=','<','>','<=','>='].includes(a)&&number(b)&&id(w(i-1))&&!['NULL','STRING_LITERAL','QUOTED_ID'].includes(w(i-1))&&w(i-2)!==':')
+    note(i,'conversion-unknown','Числовое сравнение · уточните тип столбца','Numeric comparison · verify column datatype');
+  }
+  if(a==='WHEN'&&b==='OTHERS'&&w(i+2)==='THEN'&&['NULL','RETURN'].includes(w(i+3)))
+   note(i,'exception','Проверьте, не теряется ли исходная ошибка','Check whether the original exception is discarded');
+  if(a==='EXECUTE'&&b==='IMMEDIATE')dynamic(i);
+ }
+ return out;
+}
+const diagnosticCodes={
+ insert:['PLS-00396','ORA-00913','ORA-00947'],into:['PLS-00394','ORA-00947','ORA-00913'],
+ args:['PLS-00306','PLS-00307'], 'args-type':['PLS-00306','PLS-00382','ORA-00932','ORA-06502'],
+ 'args-out':['PLS-00306','PLS-00363'],mixed:['ORA-00932','ORA-01722','ORA-06502','PLS-00382'],
+ conversion:['ORA-01722','ORA-00932','ORA-06502'],'conversion-unknown':['ORA-01722','ORA-00932'],number:['ORA-01722','ORA-06502'],
+ date:['ORA-01830','ORA-01839','ORA-01840','ORA-01841','ORA-01843','ORA-01847','ORA-01858','ORA-01861'],
+ 'date-nls':['ORA-01843','ORA-01861'],'dynamic-syntax':['ORA-00900','ORA-00907','ORA-00933','ORA-00936','PLS-00103','ORA-01756'],
+ 'dynamic-unknown':['ORA-00900','ORA-00933','ORA-01006','ORA-01008'],binds:['ORA-01006','ORA-01008','ORA-01036'],
+ exception:['ORA-06510','ORA-06512','ORA-06502'],'exception-stack':[]
+};
+function rankedEvidence(source,errors,tokens){
+ const primary=errors.find(e=>e.role==='cause');
+ const identified=errors.filter(e=>e.object&&e.line),matched=identified.some(e=>!errorLocation(e,source).reason);
+ if(identified.length&&!matched)return {findings:[],unverified:true};
+ const locations=errors.map(e=>errorLocation(e,source)).filter(x=>!x.reason);
+ const hits=inspectStatement(source,tokens).map(hit=>{
+  const relevant=!!primary&&(diagnosticCodes[hit.k]||[]).includes(primary.code)||
+    !!primary&&/^ORA-20\d{3}$/.test(primary.code)&&hit.k==='exception-stack';
+  const nearby=locations.some(x=>source.lastIndexOf('\n',x.at-1)<hit.token.at&&hit.token.at<=x.end);
+  return {...hit,relevant,nearby,score:(relevant?4:0)+(nearby?2:0)+(hit.level==='strong'?1:0)};
+ }).sort((a,b)=>b.score-a.score||a.token.at-b.token.at);
+ return {findings:hits.slice(0,20),unverified:false};
 }
 const launchKey=location.hash.slice(1)
 if(location.hash) history.replaceState(null,'','/')
@@ -1327,6 +2017,29 @@ function renderOracleDiagnosis(){
  if(!errors.length){box.textContent='Paste a message beginning with an ORA or PLS code.';return}
  box.append(el('b',first?'Likely first cause · '+first.code:'Only context messages. Include the underlying error.'))
  if(errors.length===100)box.append(el('p','First 100 error records shown.'))
+ let ranked={findings:[],unverified:false}
+ if(source.length<=500000)try{ranked=rankedEvidence(source,errors,tokenize(source))}catch{
+  box.append(el('p','Source could not be tokenized completely. Inspect quotes and comments.'))
+ }
+ else box.append(el('p','Source evidence limit: 500,000 characters.'))
+ if(ranked.unverified)box.append(el('p','Source diagnostics skipped: no named frame matches the open SQL.'))
+ if(ranked.findings.length){
+  const block=el('section','')
+  block.append(el('b','Source evidence · verify relevance'))
+  for(const hit of ranked.findings){
+   const line=source.slice(0,hit.token.at).split('\n').length
+   const label=hit.en+' '+hit.detail+' · '+(hit.level==='strong'?'Explicit structure':'Candidate')+' · '+(hit.relevant?(hit.nearby?'Code and line match':'Code match'):(hit.nearby?'Reported line':'Independent check'))+' · '+line
+   const button=el('button',label)
+   button.onclick=()=>{
+    if(doc!==active||source!==q.value){renderOracleDiagnosis();return}
+    $('oracleErrors').close()
+    revealOffset(hit.token.at,hit.token.end)
+   }
+   const row=el('p','');row.append(button);block.append(row)
+  }
+  box.append(block)
+ }
+
  for(const error of errors){
   const card=el('article',''),info=errorCatalog[error.code],extra=errorExtra(error)
   const role=({cause:'Possible cause',frame:'Stack frame',compile:'Compilation context',context:'Execution context',detail:'Additional detail'})[error.role]
