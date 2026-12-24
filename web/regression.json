@@ -1,0 +1,155 @@
+[
+  {
+    "sql": "update t set x=null where id=:p",
+    "codes": []
+  },
+  {
+    "sql": "update t set x=(null) where id=:p",
+    "codes": []
+  },
+  {
+    "sql": "update t set x=null",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "select * from t where :null=x",
+    "codes": []
+  },
+  {
+    "sql": "select * from t where ((null))!=x",
+    "codes": [
+      "OL005"
+    ]
+  },
+  {
+    "sql": "select * from t where x=((null))",
+    "codes": [
+      "OL005"
+    ]
+  },
+  {
+    "sql": "select * from t where coalesce(null,1)=x",
+    "codes": []
+  },
+  {
+    "sql": "select * from t where f(null)=x",
+    "codes": []
+  },
+  {
+    "sql": "select * from t where x=null+1",
+    "codes": []
+  },
+  {
+    "sql": "select * from t where null+1=x",
+    "codes": []
+  },
+  {
+    "sql": "begin if x=null then null; elsif null<>x then null; end if; end;",
+    "codes": [
+      "OL005",
+      "OL005"
+    ]
+  },
+  {
+    "sql": "select x / 0.01 from t",
+    "codes": []
+  },
+  {
+    "sql": "select x / 0 ** 0 from t",
+    "codes": []
+  },
+  {
+    "sql": "select x / 00.00 from t",
+    "codes": [
+      "OL018"
+    ]
+  },
+  {
+    "sql": "select x / (-0) from t",
+    "codes": [
+      "OL018"
+    ]
+  },
+  {
+    "sql": "select x / +0.0 from t",
+    "codes": [
+      "OL018"
+    ]
+  },
+  {
+    "sql": "select x / /* ok */0 from t",
+    "codes": [
+      "OL018"
+    ]
+  },
+  {
+    "sql": "select x / 0e2 from t",
+    "codes": []
+  },
+  {
+    "sql": "delete from",
+    "codes": []
+  },
+  {
+    "sql": "update t set x=",
+    "codes": []
+  },
+  {
+    "sql": "update t set x=(select 1 from dual where id=2)",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from (select * from t where x=1)",
+    "codes": []
+  },
+  {
+    "sql": "delete from t where id=:id OR (2>1 AND 3<>4)",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from t where (id=1 or 1=1) and 2 > 1",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from t where id=1 or 1=1 and flag=:v",
+    "codes": [
+      "OL001"
+    ]
+  },
+  {
+    "sql": "delete from t where (id=1 or 1=1) and flag=:v",
+    "codes": []
+  },
+  {
+    "sql": "delete from demo.t a returning id into :id",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from t where 1=1 returning id into :id",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from t where id=:p returning id into :id",
+    "codes": []
+  },
+  {
+    "sql": "select 1 from t where x = 'NULL'",
+    "codes": []
+  },
+  {
+    "sql": "select 1 from t where x <= date '2024-01-01' + 1",
+    "codes": []
+  }
+]

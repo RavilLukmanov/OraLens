@@ -6,7 +6,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    paths: ['cli/**', 'core/**', 'VERSION', '.github/workflows/cli-build.yml', '.github/workflows/pypi.yml']
+    paths: ['cli/**', 'core/**', 'web/**', 'docs/**', 'tools/bundle_web.py', 'tools/check_web_regressions.py', 'tools/compare_engines.*', 'VERSION', '.github/workflows/cli-build.yml', '.github/workflows/pypi.yml']
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,9 @@ jobs:
       - name: Validate release documentation and shared rules
         run: |
           python -m unittest core.test_release_docs -v
+          python tools/bundle_web.py --check
           python tools/compare_engines.py
+          python tools/check_web_regressions.py
       - name: Check publication marker
         if: inputs.check_marker
         run: cmp VERSION cli/publish-version

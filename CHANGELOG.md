@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Separate offline browser and Desktop JavaScript from the HTML and verify generated bundles in CI.
+- Browser checks distinguish NULL assignment from comparison and handle additional zero literals and grouped constant DML filters.
+- Compare targeted synthetic regressions across both analysis engines.
 
 ## 1.2.0
 - OL010 names both resolved columns and their declared type families. Numeric literals are not reproduced.

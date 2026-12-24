@@ -6,11 +6,20 @@ The last command compares finding codes and multiplicities for 25 shared rules a
 Five procedural deletes trigger an additional OL026 warning in the browser. The test locks those differences explicitly.
 Locations, explanations, schema checks and general SQL equivalence are outside its scope.
 
-## Incremental extraction plan
+## Offline bundles
 
-1. Extract the browser tokenizer and rules into source modules. Run corpus checks against the generated HTML.
-2. Separate desktop transport, rendering and local state behind tested interfaces.
-3. Bundle both entry points as offline files, regenerate CSP hashes and fail CI on stale output. Verify offline startup before switching builds.
+The browser source is split into [rule engine](web/review-engine.js),
+[additional analysis and messages](web/review-features.js) and
+[UI](web/review-ui.js). [Desktop JavaScript](web/desktop.js) is maintained separately
+from its HTML. The packaged HTML remains standalone and contains no external
+script dependency. Run `python3 tools/bundle_web.py` after source edits.
+CI verifies reproducibility with `python3 tools/bundle_web.py --check` and
+checks 62 targeted SQL cases (31 queries, each also preceded by a comment)
+with `python3 tools/check_web_regressions.py`.
+
+Next, divide desktop JavaScript into transport, rendering and local state
+modules with tests for their interfaces. The extracted desktop file still
+contains these responsibilities together.
 The diagram below is a dependency inventory, not a coverage claim.
 
 | Path | Risk | Regression check |

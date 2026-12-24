@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a43gadnc9gOLuRQJcXBl0SSI/mjGxqpBrrbpFsstiAk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SGaIUns31vxbgG4f235v29SSGUNo+b3SeD14hy4u5No='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -288,22 +288,106 @@ function extra(t,note,source){
  for(const i of cursors.values())note('OL033',i);
 }
 
-// A complete true disjunct proves a tautology. Never evaluate SQL text.
-function alwaysTrue(tokens,start){
- const words=[];
- for(let i=start;i<tokens.length&&tokens[i].v!==';';i++){
-  if(words.length>=256)return false;
-  words.push(tokens[i].v);
+// Prove truth only on complete predicate groups of bounded size.
+function alwaysTrue(words){
+ if(words.length>256||words.some(x=>['CASE','SELECT','BETWEEN','WHEN',','].includes(x)))return false;
+ function outer(a){
+  while(a[0]==='('&&a.at(-1)===')'){
+   let depth=0,wrapped=true;
+   for(let i=0;i<a.length-1;i++){
+    if(a[i]==='(')depth++;
+    if(a[i]===')')depth--;
+    if(depth===0){wrapped=false;break}
+   }
+   if(!wrapped)break;
+   a=a.slice(1,-1);
+  }
+  return a;
  }
- if(words.some(x=>['CASE','SELECT','BETWEEN','WHEN'].includes(x)))return false;
- const expr=words.join(' ').replace(/\( ([+-] )?(\d+) \)/g,'$1$2');
- if(/[()]/.test(expr))return false;
- return expr.split(' OR ').some(group=>group.split(' AND ').every(term=>{
-  const parts=term.match(/^((?:[+-] )?\d{1,15}) (=|<>|!=|<=|>=|<|>) ((?:[+-] )?\d{1,15})$/);
-  if(!parts)return false;
-  const x=Number(parts[1].replace(' ','')),y=Number(parts[3].replace(' ',''));
-  return {'=':x===y,'<>':x!==y,'!=':x!==y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[parts[2]];
- }));
+ function parts(a,op){
+  let depth=0,start=0,out=[];
+  for(let i=0;i<a.length;i++){
+   if(a[i]==='(')depth++;
+   if(a[i]===')')depth--;
+   if(!depth&&a[i]===op){out.push(a.slice(start,i));start=i+1}
+  }
+  out.push(a.slice(start));return out;
+ }
+ function integer(a){
+  const text=outer(a).join('');
+  const tokens=outer(a);
+  return /^[+-]?\d{1,15}$/.test(text)&&(tokens.length===1||(tokens.length===2&&['+','-'].includes(tokens[0])))?Number(text):null;
+ }
+ function prove(a,depth=0){
+  if(depth>32||!a.length)return false;
+  a=outer(a);
+  for(const op of ['OR','AND']){
+   const groups=parts(a,op);
+   if(groups.length>1)return op==='OR'?groups.some(g=>prove(g,depth+1)):groups.every(g=>prove(g,depth+1));
+  }
+  for(const op of ['=','<>','!=','<','>','<=','>=']){
+   const pair=parts(a,op);
+   if(pair.length!==2)continue;
+   const x=integer(pair[0]),y=integer(pair[1]);
+   if(x===null||y===null)return false;
+   return {'=':x===y,'<>':x!==y,'!=':x!==y,'<':x<y,'>':x>y,'<=':x<=y,'>=':x>=y}[op];
+  }
+  return false;
+ }
+ return prove(words);
+}
+function unfilteredDml(t,start){
+ const words=[],positions=[];
+ let depth=0,end=start+1;
+ for(let j=start;j<t.length&&t[j].v!==';';j++){
+  const w=t[j].v;
+  if(w==='('){
+   if(!depth){words.push('()');positions.push(j)}
+   depth++;
+  }else if(w===')'){if(--depth<0)return false}
+  else if(!depth){words.push(w);positions.push(j)}
+  end=j+1;
+ }
+ if(depth)return false;
+ const verb=words[0],name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'')&&!['FROM','WHERE','SET','INTO','RETURNING','RETURN','LOG','ERRORS','END','LOOP','THEN'].includes(x);
+ let stop=words.findIndex((w,i)=>w==='RETURNING'||w==='RETURN'||(w==='LOG'&&words[i+1]==='ERRORS'));
+ if(stop<0)stop=words.length;
+ let where=words.indexOf('WHERE');
+ if(where<0||where>=stop)where=stop;
+ let i=verb==='DELETE'&&words[1]==='FROM'?2:1;
+ if(!name(words[i++]))return false;
+ if(words[i]==='.') {i++;if(!name(words[i++]))return false}
+ if(i<where&&name(words[i]))i++;
+ if(verb==='DELETE'&&i!==where)return false;
+ if(verb==='UPDATE'&&(words[i]!=='SET'||!words.slice(i+1,where-1).includes('=')))return false;
+ if(where===stop)return true;
+ return alwaysTrue(t.slice(positions[where]+1,positions[stop]??end).map(x=>x.v));
+}
+// Detect only a standalone zero literal, excluding exponent and power expressions.
+function zeroDivisor(t,i){
+ let j=i+1;
+ const wrapped=t[j]?.v==='(';
+ if(wrapped)j++;
+ if(['+','-'].includes(t[j]?.v))j++;
+ if(!/^0+$/.test(t[j]?.v||''))return false;
+ j++;
+ if(t[j]?.v==='.'){
+  if(!/^0+$/.test(t[j+1]?.v||''))return false;
+  j+=2;
+ }
+ if(wrapped&&t[j++]?.v!==')')return false;
+ return t[j]?.v!=='.'&&!(t[j]?.v==='*'&&t[j+1]?.v==='*');
+}
+function literalNull(t,index,direction){
+ let j=index,groups=0;
+ const before=direction===1?'(':')',after=direction===1?')':'(';
+ while(t[j]?.v===before){groups++;j+=direction}
+ if(t[j]?.v!=='NULL'||t[j-1]?.v===':')return false;
+ j+=direction;
+ while(groups&&t[j]?.v===after){groups--;j+=direction}
+ if(groups)return false;
+ if(direction===-1&&t[index]?.v===')'&&/^[A-Z][A-Z0-9_$#]*$/.test(t[j]?.v||'')&&!['WHERE','AND','OR','IF','ELSIF','WHEN','ON','HAVING','NOT'].includes(t[j].v))return false;
+ return !['+','-','*','/','||','.'].includes(t[j]?.v);
 }
 function review(s){
  if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
@@ -341,8 +425,8 @@ function review(s){
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
   if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
   if(w===';'){while(stack.at(-1)?.caseExpr)stack.pop();if(stack.length>1)throw Error('Check parentheses before the semicolon.');stack[0]={};continue}
-  if(['SELECT','WHERE','ON','HAVING','GROUP','ORDER','UNION','MINUS','INTERSECT','JOIN','RETURNING'].includes(w)){
-   frame.filter=['WHERE','ON','HAVING'].includes(w);frame.between=false;frame.logic=null;frame.reported=false;
+  if(['SELECT','WHERE','ON','HAVING','GROUP','ORDER','UNION','MINUS','INTERSECT','JOIN','RETURNING','IF','ELSIF','THEN','ELSE','LOOP','FROM','SET'].includes(w)){
+   frame.filter=['WHERE','ON','HAVING','IF','ELSIF'].includes(w)&&prev!=='END';frame.between=false;frame.logic=null;frame.reported=false;
   }
   if(frame.filter){
    if(w==='BETWEEN')frame.between=true;
@@ -352,19 +436,13 @@ function review(s){
     frame.logic=w;
    }
   }
-  if(['=','!=','<>','^='].includes(w)&&(next==='NULL'||prev==='NULL'||(next==='('&&word(i+2)==='NULL'&&word(i+3)===')')))note('OL005',i);
+  if(frame.filter&&['=','!=','<>','^='].includes(w)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
   if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i+1);
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
-  if(w==='/'&&((next==='0'&&word(i+2)!=='.')||(next==='('&&word(i+2)==='0'&&word(i+3)===')'))&&prev&&prev!==';')note('OL018',i+1);
+  if(w==='/'&&prev&&prev!==';'&&zeroDivisor(t,i))note('OL018',i);
   if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
   if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE')){
-   let depth=0,filtered=false;
-   for(let j=i+1;j<t.length&&word(j)!==';';j++){
-    if(word(j)==='(')depth++;
-    if(word(j)===')')depth--;
-    if(!depth&&word(j)==='WHERE'){filtered=!alwaysTrue(t,j+1);break}
-   }
-   if(!filtered)note('OL026',i);
+   if(unfilteredDml(t,i))note('OL026',i);
   }
  }
  if(stack.length!==1)throw Error('Unclosed parenthesis.');

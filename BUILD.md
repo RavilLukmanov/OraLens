@@ -66,3 +66,19 @@ Before approving PyPI, verify main, the commit, the version and the package
 artifacts in the run. Use Review deployments, choose pypi and select
 Approve and deploy. Reject unexpected requests. After publication check
 the tag, SHA256SUMS.txt and a clean install of the published CLI.
+
+
+## Editing the offline web interfaces
+
+Edit JavaScript in `web/`, and markup and styles in their respective HTML
+files. The browser review entry point is assembled from review-engine,
+review-features and review-ui in that order. Desktop is assembled from
+desktop.js. Run these commands from the repository root before committing.
+
+    python3 tools/bundle_web.py
+    python3 tools/bundle_web.py --check
+    python3 tools/check_web_regressions.py
+
+Commit changed source files and their generated HTML together. The build
+updates the browser Content Security Policy script digest. The generated
+pages continue to work without a network or JavaScript package installer.

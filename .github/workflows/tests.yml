@@ -28,7 +28,9 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest core.test_release_docs -v
+      - run: python3 tools/bundle_web.py --check
       - run: python3 tools/compare_engines.py
+      - run: python3 tools/check_web_regressions.py
   tests:
     needs: documentation
     name: ${{ matrix.os }} / Python ${{ matrix.python }} / ${{ matrix.mode }}
