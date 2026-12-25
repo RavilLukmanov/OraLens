@@ -63,6 +63,41 @@ const cases=[
  ["begin raise_application_error(-20001,'demo'); end;",'exception-stack'],
  ["begin raise_application_error(-20001,'demo',true); end;",null],
  ["begin raise_application_error(-20001,'demo',false); end;",'exception-stack']
+,
+ ['select from books','missing-expression'],
+ ['select distinct from books','missing-expression'],
+ ['grant select, insert, update on books to demo_user',null],
+ ['revoke select, delete on books from demo_user',null],
+ ['select , insert, update',null],
+ ['select id, from books','missing-expression'],
+ ['select id from books where','missing-expression'],
+ ['select id from books where id=','missing-expression'],
+ ['select id from books where id in ()','missing-expression'],
+ ['select id from books where id=1 and','missing-expression'],
+ ['select id from books group by','missing-expression'],
+ ['select id from books order by','missing-expression'],
+ ['select id from books limit 10','unexpected-clause'],
+ ['select limit from books',null],
+ ['select id from books fetch first 10 rows only',null],
+ ["select 'SELECT FROM' from dual",null],
+ ['select coalesce(id,0) from books',null],
+ ["select to_number('???') from dual",'number'],
+ ["select to_number('1e-3') from dual",null],
+ ["select nvl(1,'') from dual",null],
+ ["select * from books where (1) = ('abc')",'conversion'],
+ ["select * from books where 1 = b.book_id",'conversion-unknown'],
+ ["select * from books where :p=1",null],
+ ["select * from books where 'abc'||title=1",null],
+ ["select * from books where title=1+2",null],
+ ["select * from books where title=1e2",'conversion-unknown'],
+ ["begin execute immediate 'select id from books;'; end;",'dynamic-syntax'],
+ ["begin execute immediate 'begin null; end;'; end;",null],
+ ["begin execute immediate 'select id from books where id=:p' into n;",'binds'],
+ ["begin execute immediate 'select id from books where id=:p' into n using 1;",null],
+ ["begin open c for 'select id from books where id=:p'; end;",'binds'],
+ ["begin open c for 'select id from books where id=:p' using 1; end;",null],
+ ["begin open c for v_sql using 1; end;",'dynamic-unknown'],
+ ["begin open c for select id from books; end;",null]
 ];
 for(const [sql,expected] of cases){
  const hits=scan(sql);
@@ -73,6 +108,13 @@ for(const [sql,expected] of cases){
 assert.equal(scan('select a,b into rec from t;').find(h=>h.k==='into').level,'candidate');
 assert.equal(scan('select a,b,c into x,y from t;').find(h=>h.k==='into').level,'strong');
 assert.ok(!scan(`begin execute immediate 'delete from t where id=:"x"' using 1; end;`).some(h=>h.k==='binds'));
+for(const sql of ["select * from books where :p=1","select * from books where title=1+2","select * from books where 'abc'||title=1"]){
+ assert.ok(!scan(sql).some(h=>h.k.startsWith('conversion')),sql);
+}
+assert.ok(!scan("select id from books fetch first 10 rows only").some(h=>h.k==='unexpected-clause'));
+assert.ok(!scan('begin if x=1 then null; ===== if x=2 then null; end if; end if; end;').some(h=>h.k==='missing-expression'));
+const syntaxSource='select id, from books';
+assert.ok(rankedEvidence(syntaxSource,readErrors('ORA-00936: missing expression'),tokenize(syntaxSource)).findings[0].relevant);
 const source="select nvl(1,'a'),to_number(code) from t;";
 let ranking=rankedEvidence(source,readErrors('ORA-01722: invalid number'),tokenize(source));
 assert.ok(ranking.findings[0].relevant);

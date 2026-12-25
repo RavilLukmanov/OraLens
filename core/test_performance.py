@@ -38,6 +38,23 @@ class PerformanceTests(unittest.TestCase):
         self.assertFalse(self.codes('select * from books where title=1', other))
         self.assertFalse(self.codes('select * from books b join authors a on 1=1 where b.title=1'))
 
+    def test_reverse_function_filters(self):
+        for clause in (':v=upper(title)', "'X'=lower(b.title)", '1=trunc(book_id)', 'b.title=trim(title)'):
+            self.assertIn('OL009', self.codes('select * from books b where '+clause), clause)
+        for clause in (':v=upper(:name)', '1+2=trunc(book_id)', '1=trunc(sysdate)', '1=trunc(book_id)+1'):
+            self.assertNotIn('OL009', self.codes('select * from books b where '+clause), clause)
+
+    def test_numeric_column_text_conversion(self):
+        for clause in ("book_id='abc'", "'abc'=b.book_id", "b.book_id='1,2'", "title=1e2", ".5=b.title"):
+            with self.subTest(clause=clause):
+                rows = [r for r in analyze('select * from books b where '+clause, DATA) if r.code == 'OL010']
+                self.assertEqual(len(rows), 1)
+                self.assertNotIn("'abc'", rows[0].message)
+        for clause in ("book_id='123'", "book_id=''", "book_id='1e2'", "book_id=:value", "title='abc'", "book_id='abc'||suffix"):
+            self.assertNotIn('OL010', self.codes('select * from books b where '+clause), clause)
+        self.assertIn('OL010', self.codes('select b.title from books b join authors a on b.author_id=a.author_id where b.title=a.author_id'))
+        self.assertNotIn('OL010', self.codes('select b.title from books b join authors a on b.author_id=a.author_id where b.book_id=a.author_id'))
+
     def test_like(self):
         for pattern in ["'%abc'", "'_abc'", "'%a;b'"]:
             self.assertEqual(self.codes('select * from books where title like '+pattern), ['OL011'])

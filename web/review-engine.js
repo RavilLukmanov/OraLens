@@ -348,7 +348,18 @@ function review(s){
   }
   if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
    const close=i+(word(i+3)==='.'?5:3);
-   if(word(close)===')'&&['=','<>','!=','<','>','<=','>=','LIKE','IN','BETWEEN'].includes(word(close+1)))note('OL009',i);
+   const op=['=','<>','!=','<','>','<=','>='];
+   const boundary=x=>!x||['WHERE','ON','HAVING','AND','OR','(',';',')','GROUP','ORDER','THEN','ELSE','END'].includes(x);
+   let left=i-2;
+   while(left>=0&&i-left<=10&&!boundary(word(left)))left--;
+   const parts=t.slice(left+1,i-1);
+   const lhs=parts.map(x=>s.slice(x.at,x.end)).join('');
+   const direct=parts.length===1&&parts[0].v==='STRING_LITERAL'||
+     /^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?|:[\w$#]+|[A-Z][A-Z0-9_$#]*(?:\.[A-Z][A-Z0-9_$#]*)?)$/i.test(lhs)&&boundary(word(left))&&parts.length>0;
+   const reverse=op.includes(prev)&&direct&&boundary(word(close+1));
+   const forward=op.concat(['LIKE','IN','BETWEEN']).includes(word(close+1))||
+     word(close+1)==='IS'&&(word(close+2)==='NULL'||word(close+2)==='NOT'&&word(close+3)==='NULL');
+   if(word(close)===')'&&(forward||reverse))note('OL009',i);
   }
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
   if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}

@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Add source evidence for missing SELECT/predicate expressions, LIMIT, and dynamic SQL separators and bind counts, including literal OPEN FOR and SELECT INTO.
+- Inspect complete operands for conversion hints, exclude privilege lists and separator text, and expand metadata-backed OL010 and reversed OL009 comparisons.
 - Review static DML in procedural CASE arms and recognize double-quoted target identifiers without mistaking strings for names. Preserve PL/SQL CASE conditions across statement boundaries and report unfinished CASE constructs more precisely in browser review.
 - Explain intentional full-table cleanup without suppressing the advisory; compare OL026 locations across engines, including Unicode and CRLF controls.
 - Align ordinary static DML warnings inside PL/SQL across Python and browser; require zero shared-code differences on 1,000 synthetic cases.

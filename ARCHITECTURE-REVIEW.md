@@ -10,7 +10,7 @@ The test also compares one-based line and Unicode code-point column for OL026. L
 
 The [shared error parser and catalog](web/error-diagnostics.js) are bundled into both editors. Run `node tools/test_error_diagnostics.cjs` to validate log formats, roles and source mapping. Logs stay in the local UI. Named frames require an explicitly matching qualified source. Anonymous frames and uncertain source offsets cannot be linked automatically.
 
-The [shared diagnostic evidence module](web/diagnostic-evidence.js) uses the offline tokenizer and bounded token ranges to inspect common source patterns. Run `node tools/test_diagnostic_evidence.cjs` for synthetic positive and negative controls. Ranked evidence remains heuristic when types, scopes or runtime SQL are unavailable.
+The [shared diagnostic evidence module](web/diagnostic-evidence.js) uses the offline tokenizer and bounded token ranges to inspect common source patterns. Run `node tools/test_diagnostic_evidence.cjs` for synthetic positive and negative controls. Ranked evidence remains heuristic when types, scopes or runtime SQL are unavailable. The 92 synthetic diagnostic cases include incomplete SELECT/predicates, non-Oracle LIMIT, full comparison operands, privilege-list controls, numeric text, and literal OPEN FOR / EXECUTE IMMEDIATE INTO bind counts. No SQL is executed.
 
 The browser source is split into [rule engine](web/review-engine.js),
 [additional analysis and messages](web/review-features.js) and
@@ -18,7 +18,7 @@ The browser source is split into [rule engine](web/review-engine.js),
 from its HTML. The packaged HTML remains standalone and contains no external
 script dependency. Run `python3 tools/bundle_web.py` after source edits.
 CI verifies reproducibility with `python3 tools/bundle_web.py --check` and
-checks 130 targeted SQL cases (65 queries, each also preceded by a comment)
+checks 154 targeted SQL cases (77 queries, each also preceded by a comment)
 with `python3 tools/check_web_regressions.py`.
 
 Next, divide desktop JavaScript into transport, rendering and local state

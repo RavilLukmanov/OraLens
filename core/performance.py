@@ -21,11 +21,18 @@ AGG = re.compile(rf'\s*(DISTINCT)\s+(?:COUNT|MIN|MAX|AVG|SUM)\s*\(\s*(?:\*|{COLU
 PREFIX = r'(?:^|\bAND\b|\bOR\b)\s*\(*\s*'
 END = r'(?=\s*(?:$|\)|\bAND\b|\bOR\b))'
 FUNC = re.compile(rf'{PREFIX}(TRUNC|LOWER|UPPER|TRIM|LTRIM|RTRIM|TO_NUMBER|TO_CHAR|ABS|ROUND)\s*\(\s*{COLUMN}\s*\)\s*(?:[=<>]|!=|LIKE\b|IS\s+(?:NOT\s+)?NULL\b|BETWEEN\b|IN\s*\()', FLAGS)
-NUMBER = re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*[+-]?[0-9]+(?:\.[0-9]+)?{END}', FLAGS)
+NUMERIC_LITERAL = r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?'
+FUNC_REVERSED = re.compile(
+    rf'{PREFIX}(?:{NUMERIC_LITERAL}|:[\w$#]+|\?+|(?:{IDENT}\s*\.\s*)?{IDENT})\s*(?:<>|!=|>=|<=|[=<>])\s*'
+    rf'(TRUNC|LOWER|UPPER|TRIM|TO_CHAR)\s*\(\s*{COLUMN}\s*\){END}', FLAGS)
+NUMBER = re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*{NUMERIC_LITERAL}{END}', FLAGS)
 LIKE = re.compile(rf'{PREFIX}{COLUMN}\s+(?P<like>LIKE)\s*(?P<value>\?+){END}', FLAGS)
 
-NUMERIC_LITERAL = r'[+-]?[0-9]+(?:\.[0-9]+)?'
 REVERSED = re.compile(rf'{PREFIX}{NUMERIC_LITERAL}\s*(?P<op><>|!=|>=|<=|[=<>])\s*{COLUMN}{END}', FLAGS)
+TEXT_COMPARISON = (
+    re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*(?P<literal>\?+){END}', FLAGS),
+    re.compile(rf'{PREFIX}(?P<literal>\?+)\s*(?P<op><>|!=|>=|<=|[=<>])\s*{COLUMN}{END}', FLAGS),
+)
 FIELD = rf'(?:{IDENT}\s*\.\s*)?{IDENT}'
 FIELDS = re.compile(rf'{PREFIX}({FIELD})\s*(<>|!=|>=|<=|[=<>])\s*({FIELD}){END}', FLAGS)
 TWO_TABLES = re.compile(
@@ -265,7 +272,7 @@ MESSAGES = {
     'OL028': 'An ungrouped aggregate may return a single NULL on empty or all-null input. Check how NOT IN should handle that result.',
     'OL027': 'Possible zero aggregate divisor. Check empty inputs and zero totals. Consider NULLIF only if a NULL result is appropriate.',
     'OL025': 'Disconnected FROM sources. Filters leave separate groups of tables. Check for a missing join condition or confirm that every combination is intended.',
-    'OL009': 'Function on a filtered column. Check the access plan and any matching function-based index.',
+    'OL009': 'Function on a filtered column. Compare the execution plan and any matching function-based index; a range or normalized bind may help when equivalent.',
     'OL010': 'Character and numeric values are compared. Check for nonnumeric text before implicit conversion (ORA-01722).',
     'OL011': 'Leading LIKE wildcard. Check whether a prefix search would preserve the intended matches.',
     'OL012': 'Cartesian product. Confirm that every combination of rows is intended.',
@@ -372,13 +379,16 @@ def hints(source, catalog, details=None):
             pos = disconnected(relations, clause, source.text[offset:offset + len(clause)])
             if pos is not None:
                 yield 'OL025', base + frm.end() + pos
-        for m in FUNC.finditer(clause):
+        for m in (match for pattern in (FUNC, FUNC_REVERSED) for match in pattern.finditer(clause)):
             if m['col'].upper() not in ('SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'ROWNUM', 'LEVEL', 'NULL', 'USER'):
                 yield 'OL009', offset + m.start(1)
         for m in LIKE.finditer(clause):
             value = source.text[offset+m.start('value'):offset+m.end('value')]
             if len(value) >= 3 and value.startswith(("'%", "'_")) and value.endswith("'"):
                 yield 'OL011', offset + m.start('like')
+        if joined:
+            for pos, comparison in field_conversions(tables, clause, owners, catalog):
+                yield conversion(offset + pos, comparison)
         relation = TABLE.fullmatch(relations)
         if not catalog or not relation:
             continue
@@ -399,3 +409,20 @@ def hints(source, catalog, details=None):
                 label = '.'.join((owner, table, m['col'].upper()))
                 kind = field.data_type.upper().split('(')[0].strip()
                 yield conversion(offset + m.start('op'), f'{label} ({kind}) vs numeric literal')
+
+        for m in (match for pattern in TEXT_COMPARISON for match in pattern.finditer(clause)):
+            if m['qual'] and m['qual'].upper() != alias:
+                continue
+            field = catalog.get((owner, table, m['col'].upper()))
+            kind = field.data_type.upper().split('(')[0].strip() if field else ''
+            if kind not in NUMBER_TYPES:
+                continue
+            raw = source.text[offset+m.start('literal'):offset+m.end('literal')]
+            literal = re.fullmatch(r"N?'((?:''|[^'])*)'", raw, re.I)
+            if not literal:
+                continue
+            value = literal[1].replace("''", "'").strip()
+            if not value or re.fullmatch(NUMERIC_LITERAL, value, FLAGS):
+                continue
+            label = '.'.join((owner, table, m['col'].upper()))
+            yield conversion(offset + m.start('op'), f'{label} ({kind}) vs character literal requiring conversion')

@@ -53,3 +53,5 @@ for(const [kind,name] of [['PACKAGE BODY','APP.PKG'],['FUNCTION','APP.F'],['PROC
 assert.ok(errorChecks(readErrors('ORA-01861: date mismatch')[0]).some(q=>q.includes('NLS_CALENDAR')));
 assert.match(errorExtra(readErrors('ORA-01008: not all variables bound')[0])[1],/Repeated names/);
 console.log('Error diagnostics: log formats, roles, metadata templates and source mapping passed');
+
+assert.ok(errorChecks(readErrors('ORA-01722: invalid number')[0]).some(q=>q.includes('all_tab_columns')));

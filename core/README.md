@@ -161,8 +161,8 @@ These checks apply to flat SELECT statements. Nested SELECTs, CTEs and set opera
 
 | Rule | Recognized form | What to verify |
 | --- | --- | --- |
-| OL009 | Single-argument TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS or ROUND on a direct WHERE column | Check the actual access path and any matching function-based index. Transforming the other operand is outside this rule. |
-| OL010 | Character and numeric values in a single-table WHERE or direct two-table JOIN comparison | Confirm whether the intended comparison is numeric or textual. Verify the export and data before changing types. |
+| OL009 | Single-argument TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS or ROUND on a direct WHERE column | Check the actual access path and any matching function-based index. Simple reversed comparisons for TRUNC, LOWER, UPPER, TRIM and TO_CHAR are also recognized; a function on a bind alone is not a finding. |
+| OL010 | Character and numeric values in a single-table WHERE or direct two-table JOIN / qualified WHERE comparison, including numeric columns compared with suspicious character literals | Confirm whether the intended comparison is numeric or textual. Verify the export, values and NLS settings before changing types. Ordinary numeric text and empty text on numeric columns are excluded to avoid noisy findings. |
 | OL011 | A direct LIKE predicate starting with % or _ in a simple quoted pattern | A prefix-only search changes matches. Binds, concatenations and ESCAPE clauses are skipped. |
 | OL012 | Explicit CROSS JOIN or a simple comma-separated list of tables without WHERE | Check whether every row combination is intentional. This rule does not prove a missing join predicate. |
 | OL013 | SELECT DISTINCT with one COUNT, SUM, AVG, MIN or MAX and no GROUP BY | Check the outer DISTINCT. DISTINCT inside COUNT is a different operation. |

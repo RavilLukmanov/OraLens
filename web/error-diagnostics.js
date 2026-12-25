@@ -1,10 +1,10 @@
 const errorCatalog={
- 'ORA-01722':['Текст не удалось преобразовать в число. Проверьте TO_NUMBER, сравнения текста с числами и десятичный разделитель. Если код хранится как текст, сравнивайте его с текстом.','Number conversion failed. Check TO_NUMBER, mixed comparisons and decimal settings. Compare text codes with text.',"WHERE code = '0012'"],
+ 'ORA-01722':['Текст не удалось преобразовать в число. Проверьте типы обоих операндов, TO_NUMBER, значения строк и NLS_NUMERIC_CHARACTERS. Не полагайтесь на порядок вычисления условий WHERE. Для текстового идентификатора используйте текстовый bind; для числового значения проверяйте преобразуемость до преобразования.','Number conversion failed. Check both operand types, TO_NUMBER, stored values and NLS_NUMERIC_CHARACTERS. Do not rely on WHERE predicate evaluation order. Use a text bind for text identifiers; validate conversion for numeric values.',"WHERE code = '0012'"],
  'ORA-00932':['Несовместимые типы. Сверьте операнды, ветви CASE, аргументы NVL и позиции столбцов UNION.','Incompatible types. Check operands, CASE, NVL and corresponding UNION columns.',"CASE WHEN flag=1 THEN amount ELSE CAST(NULL AS NUMBER) END"],
  'ORA-00904':['Не найден идентификатор. Проверьте псевдоним, регистр в кавычках и доступность столбца в этом блоке.','Invalid identifier. Check aliases, quoted case and column scope.','SELECT b.id FROM books b'],
  'ORA-00907':['Проверьте закрывающую скобку и синтаксис внутри скобок.','Check closing parentheses and syntax inside them.','SELECT NVL(price, 0) FROM books'],
- 'ORA-00936':['Отсутствует выражение. Ищите лишнюю запятую, пустое условие или пропущенное значение.','Missing expression. Check commas, conditions and missing values.','SELECT id, title FROM books WHERE id = :id'],
- 'ORA-00933':['Неожиданное продолжение команды. Проверьте порядок секций, диалект и разделители в динамическом SQL.','Unexpected SQL clause. Check clause order, dialect and dynamic statement separators.','SELECT id FROM books WHERE id > 0 ORDER BY id'],
+ 'ORA-00936':['Отсутствует выражение. Проверьте список SELECT, лишнюю запятую перед FROM, пустой WHERE или IN, правую часть сравнения и условие после AND/OR. Для динамического SQL сначала проверьте итоговый текст.','Missing expression. Inspect the SELECT list, trailing comma before FROM, empty WHERE or IN, comparison operand and predicate after AND/OR. For dynamic SQL, inspect the final text first.','SELECT id, title FROM books WHERE id = :id'],
+ 'ORA-00933':['Неожиданное продолжение команды. Проверьте порядок секций и синтаксис Oracle (например, LIMIT). В EXECUTE IMMEDIATE для одиночной SQL-команды не нужен разделитель ; внутри строки; для блока PL/SQL END; имеет другое значение.','Unexpected SQL clause. Check clause order and Oracle dialect (for example LIMIT). For one dynamic SQL statement, omit the separator ; inside the string; a PL/SQL block has different END; syntax.','SELECT id FROM books WHERE id > 0 ORDER BY id'],
  'ORA-00900':['Команда не распознана. Проверьте выделенный фрагмент и режим запуска SQL или PL/SQL.','Invalid statement. Check the selection and SQL or PL/SQL execution mode.','BEGIN NULL; END;'],
  'ORA-00942':['Проверьте владельца объекта, синонимы и права на таблицу или представление.','Check owner, synonyms and privileges for the table or view.','SELECT * FROM library.books'],
  'ORA-00947':['Значений меньше, чем ожидает приёмник. Сверьте списки по позициям.','Too few values. Align source and target columns.','INSERT INTO books(id,title) VALUES (:id,:title)'],
@@ -401,7 +401,7 @@ function errorChecks(error){
  if(error.code.startsWith('ORA-018'))queries.push(
   "SELECT parameter, value FROM nls_session_parameters WHERE parameter IN ('NLS_DATE_FORMAT','NLS_DATE_LANGUAGE','NLS_TIMESTAMP_FORMAT','NLS_CALENDAR')"
  );
- if(['ORA-00904','ORA-00932','ORA-06502','PLS-00382'].includes(error.code))queries.push(
+ if(['ORA-00904','ORA-00932','ORA-01722','ORA-06502','PLS-00382'].includes(error.code))queries.push(
   "SELECT column_name, data_type, data_length, data_precision, data_scale FROM all_tab_columns WHERE owner = UPPER(:owner) AND table_name = UPPER(:table_name) ORDER BY column_id"
  );
  return queries;

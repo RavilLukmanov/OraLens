@@ -1,11 +1,11 @@
 /* Conservative local source evidence. No database calls or SQL execution.
    Every result points to an existing token. Unknown types/scopes remain unknown. */
 function inspectStatement(source,tokens,inner=false){
- const t=tokens, w=i=>t[i]?.v, out=[], pairs=new Map(), stack=[], definitions=new Map(), declarations=new Set(), calls=[];
+ const t=tokens, w=i=>t[i]?.v, out=[], pairs=new Map(), reversePairs=new Map(), stack=[], definitions=new Map(), declarations=new Set(), calls=[];
  if(t.length>100000)return out;
  for(let i=0;i<t.length;i++){
   if(w(i)==='(')stack.push(i);
-  else if(w(i)===')'&&stack.length)pairs.set(stack.pop(),i);
+  else if(w(i)===')'&&stack.length){const start=stack.pop();pairs.set(start,i);reversePairs.set(i,start)}
  }
  const id=v=>/^[A-Z][A-Z0-9_$#]*$/.test(v||'');
  const number=v=>/^\d+$/.test(v||'');
@@ -46,13 +46,16 @@ function inspectStatement(source,tokens,inner=false){
  function list(i){const end=pairs.get(i);return end===undefined?null:split(i+1,end)}
  function wildcard(part){const [a,b]=part;return (b===a+1&&w(a)==='*')||(w(b-1)==='*'&&w(b-2)==='.'&&b-a>=3)}
  function family(a,b){
+  if(a>=b)return 'unknown';
   while(w(a)==='('&&pairs.get(a)===b-1){a++;b--}
   if(b===a+1){
-   if(w(a)==='STRING_LITERAL')return 'text';
+   if(w(a)==='STRING_LITERAL')return text(a)===''?'null':'text';
    if(number(w(a)))return 'number';
    if(['TRUE','FALSE'].includes(w(a)))return 'boolean';
    if(w(a)==='NULL')return 'null';
   }
+  const raw=source.slice(t[a]?.at,t[b-1]?.end);
+  if(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?[fFdD]?$/.test(raw))return 'number';
   if(b===a+2&&['+','-'].includes(w(a))&&number(w(a+1)))return 'number';
   if(b===a+2&&['DATE','TIMESTAMP'].includes(w(a))&&w(a+1)==='STRING_LITERAL')return 'date';
   if(b===a+3&&number(w(a))&&w(a+1)==='.'&&number(w(a+2)))return 'number';
@@ -62,6 +65,50 @@ function inspectStatement(source,tokens,inner=false){
    if(['TO_DATE','TO_TIMESTAMP'].includes(w(a)))return 'date';
   }
   return 'unknown';
+ }
+ const boundaries=new Set(['WHERE','ON','HAVING','WHEN','IF','ELSIF','AND','OR','THEN','ELSE','END','GROUP','ORDER','FETCH','OFFSET','RETURNING','LOOP',';',',','UNION','INTERSECT','MINUS']);
+ function operand(i,dir){
+  let j=i+dir,steps=0;
+  while(j>=0&&j<t.length&&steps++<64){
+   const v=w(j);
+   if(dir<0&&v===')'&&reversePairs.has(j)){j=reversePairs.get(j)-1;continue}
+   if(dir>0&&v==='('&&pairs.has(j)){j=pairs.get(j)+1;continue}
+   if(boundaries.has(v)||v==='('||v===')')break;
+   j+=dir;
+  }
+  if(steps>=64)return null;
+  return dir<0?[j+1,i]:[i+1,j];
+ }
+ function field(a,b){
+  return (b===a+1&&id(w(a))&&!['NULL','TRUE','FALSE','STRING_LITERAL','QUOTED_ID','SYSDATE','SYSTIMESTAMP','CURRENT_DATE','CURRENT_TIMESTAMP','ROWNUM','LEVEL','USER'].includes(w(a)))||
+   (b===a+3&&id(w(a))&&w(a+1)==='.'&&id(w(a+2))&&!['STRING_LITERAL','QUOTED_ID'].includes(w(a+2)));
+ }
+ function numberText(value){
+  return value.trim()===''||/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[Ee][+-]?\d+)?$/.test(value.trim());
+ }
+ function syntax(i){
+  const a=w(i),b=w(i+1),c=w(i+2);
+  const end=v=>v===undefined||[';',')','FROM','INTO','WHERE','GROUP','ORDER','HAVING','UNION','INTERSECT','MINUS','FETCH','OFFSET','THEN','ELSE','END'].includes(v);
+  const selectStart=i===0||[';','(','BEGIN','THEN','ELSE','LOOP','AS','UNION','INTERSECT','MINUS','ALL',')'].includes(w(i-1));
+  const privilegeList=b===','&&['INSERT','UPDATE','DELETE','REFERENCES','EXECUTE','ALTER','INDEX','SELECT'].includes(c);
+  if(a==='SELECT'&&selectStart&&!privilegeList&&(end(b)||b===','||(['ALL','DISTINCT','UNIQUE'].includes(b)&&(end(c)||c===','))))
+   note(i,'missing-expression','SELECT · нет выражения после SELECT','SELECT · missing projection','','strong');
+  if(a===','&&['FROM','INTO'].includes(b))note(i,'missing-expression','Лишняя запятая перед секцией','Trailing comma before clause','','strong');
+  if(['WHERE','ON','HAVING'].includes(a)&&(end(b)||['AND','OR','=',','].includes(b)))
+   note(i,'missing-expression','Нет условия после секции','Missing predicate after clause','','strong');
+  if(['AND','OR'].includes(a)&&(end(b)||['AND','OR'].includes(b)))note(i,'missing-expression','После AND / OR нет условия','Missing predicate after AND / OR','','strong');
+  if(['GROUP','ORDER'].includes(a)&&b==='BY'&&end(c))note(i,'missing-expression','После BY нет выражения','Missing expression after BY','','strong');
+  if(a==='SELECT'){
+   let from=false;
+   for(let j=i+1;j<t.length&&j-i<8192;j++){
+    const v=w(j);
+    if(v==='('&&pairs.has(j)){j=pairs.get(j);continue}
+    if([';',')','UNION','INTERSECT','MINUS','SELECT'].includes(v))break;
+    if(v==='FROM')from=true;
+    if(from&&v==='LIMIT'&&number(w(j+1))&&w(j-1)!=='.')
+     note(j,'unexpected-clause','LIMIT · проверьте диалект Oracle и FETCH FIRST','LIMIT · check Oracle row limiting syntax','','strong');
+   }
+  }
  }
  function typeFamily(v){
   if(['NUMBER','INTEGER','PLS_INTEGER','BINARY_INTEGER','BINARY_FLOAT','BINARY_DOUBLE','FLOAT','DECIMAL'].includes(v))return 'number';
@@ -123,9 +170,9 @@ function inspectStatement(source,tokens,inner=false){
   }
   return ['BEGIN','DECLARE','CALL'].includes(items[0]?.v)?new Set(names).size:names.length;
  }
- function dynamic(i){
+ function dynamic(i,start){
   if(inner)return;
-  let j=i+2,sql=text(j);
+  let j=start,sql=text(j);
   if(sql!==null){
    j++;
    while(w(j)==='||'&&text(j+1)!==null){sql+=text(j+1);j+=2;if(sql.length>50000)break}
@@ -137,16 +184,24 @@ function inspectStatement(source,tokens,inner=false){
    const innerTokens=tokenize(sql);
    for(const hit of inspectStatement(sql,innerTokens,true))
     note(i,hit.k,'Динамический SQL · '+hit.ru,'Dynamic SQL · '+hit.en,hit.detail,hit.level);
+   const ordinary=['SELECT','WITH','INSERT','UPDATE','DELETE','MERGE'].includes(innerTokens[0]?.v);
+   if(ordinary&&innerTokens.some(v=>v.v===';'))
+    note(i,'dynamic-syntax','SQL внутри строки содержит разделитель ; · для одной SQL-команды он не нужен','SQL string contains a statement separator ; · omit it for a single SQL command','','strong');
    if(innerTokens.some((v,k)=>v.v===','&&innerTokens[k+1]?.v==='FROM'))
     note(i,'dynamic-syntax','Запятая перед FROM внутри строки','Comma before FROM in SQL string','','strong');
    try{for(const hit of review(sql).slice(0,3))
     note(i,'dynamic-rule','Динамический SQL · '+hit.code,'Dynamic SQL · '+hit.code);
    }catch{note(i,'dynamic-syntax','Сверьте кавычки и скобки в итоговом SQL','Check quotes and parentheses in generated SQL')}
-   // Skip RETURNING/INTO and bulk variants because their bind ownership differs.
+   // Ordinary SELECT INTO targets are separate from SQL input binds.
+   if(w(j)==='INTO'&&['SELECT','WITH'].includes(innerTokens[0]?.v)){
+    const end=until(j+1,new Set(['USING',';','RETURNING','BULK']));
+    if(end>=0&&split(j+1,end)?.length&&['USING',';'].includes(w(end)))j=end;
+   }
+   // RETURNING and bulk variants have different bind ownership.
    if(w(j)===';'||w(j)==='USING'||w(j)===undefined){
     const end=w(j)==='USING'?until(j+1,new Set([';','RETURNING','INTO'])):j;
     const args=w(j)==='USING'&&end>=0&&w(end)===';'?split(j+1,end):w(j)!=='USING'?[]:null;
-    const supported=['SELECT','INSERT','UPDATE','DELETE','MERGE','BEGIN','DECLARE','CALL'].includes(innerTokens[0]?.v)&&!innerTokens.some(x=>x.v==='RETURNING');
+    const supported=['SELECT','WITH','INSERT','UPDATE','DELETE','MERGE','BEGIN','DECLARE','CALL'].includes(innerTokens[0]?.v)&&!innerTokens.some(x=>x.v==='RETURNING');
     if(args&&supported){const expected=bindCount(innerTokens);
      if(expected!==null&&expected!==args.length)note(i,'binds','Динамический SQL · число bind-параметров и USING','Dynamic SQL · bind placeholders / USING',expected+' ≠ '+args.length,'strong');
     }
@@ -199,6 +254,7 @@ function inspectStatement(source,tokens,inner=false){
  const filters=[false];
  for(let i=0;i<t.length&&out.length<100;i++){
   const a=w(i),b=w(i+1);
+  syntax(i);
   if(a==='(')filters.push(filters.at(-1));
   if(a===')'&&filters.length>1)filters.pop();
   if(['WHERE','ON','HAVING','WHEN','IF','ELSIF'].includes(a)&&w(i-1)!=='END')filters[filters.length-1]=true;
@@ -230,7 +286,7 @@ function inspectStatement(source,tokens,inner=false){
    if(parts&&['NVL','COALESCE','NVL2'].includes(a))mixed(i,'mixed',a==='NVL2'?parts.slice(1):parts);
    if(parts&&a==='TO_NUMBER'&&parts.length===1){
     const [x,y]=parts[0],value=y===x+1?text(x):null;
-    if(value!==null&&/[A-Za-z]/.test(value)&&!/^[+-]?\d+(?:[.,]\d+)?[Ee][+-]?\d+$/.test(value.trim()))note(i,'number','TO_NUMBER · текстовый литерал требует проверки','TO_NUMBER · check text literal');
+    if(value!==null&&!numberText(value))note(i,'number','TO_NUMBER · текстовый литерал требует проверки','TO_NUMBER · check text literal');
     else if(value===null&&family(x,y)==='unknown')note(i,'number','TO_NUMBER · проверьте значения и тип','TO_NUMBER · verify input values and type');
    }
    if(id(a))checkCall(i);
@@ -252,14 +308,22 @@ function inspectStatement(source,tokens,inner=false){
    }
   }
   if(filters.at(-1)&&['=','<>','!=','<','>','<=','>='].includes(a)){
-   const x=family(i-1,i),y=family(i+1,i+2);
-   if(i>0&&incompatible(x,y))note(i,'conversion','Сравнение литералов разных типов','Comparison of literals with different types',x+' / '+y);
-   else if(['=','<>','!=','<','>','<=','>='].includes(a)&&number(b)&&id(w(i-1))&&!['NULL','STRING_LITERAL','QUOTED_ID'].includes(w(i-1))&&w(i-2)!==':')
-    note(i,'conversion-unknown','Числовое сравнение · уточните тип столбца','Numeric comparison · verify column datatype');
+   if((!b||boundaries.has(b)||b===')')&&!['=','<>','!=','<','>','<=','>='].includes(w(i-1)))
+    note(i,'missing-expression','После оператора сравнения нет выражения','Missing expression after comparison operator','','strong');
+   const left=operand(i,-1),right=operand(i,1);
+   if(left&&right&&left[0]<left[1]&&right[0]<right[1]){
+    const x=family(...left),y=family(...right);
+    if(incompatible(x,y))note(i,'conversion','Сравнение выражений разных типов','Comparison of expressions with different types',x+' / '+y);
+    else if((x==='number'&&field(...right))||(y==='number'&&field(...left)))
+     note(i,'conversion-unknown','Числовое сравнение · уточните тип столбца','Numeric comparison · verify column datatype');
+   }
   }
+  if(filters.at(-1)&&a==='IN'&&b==='('&&w(i+2)===')')
+   note(i,'missing-expression','Пустой список IN','Empty IN list','','strong');
   if(a==='WHEN'&&b==='OTHERS'&&w(i+2)==='THEN'&&['NULL','RETURN'].includes(w(i+3)))
    note(i,'exception','Проверьте, не теряется ли исходная ошибка','Check whether the original exception is discarded');
-  if(a==='EXECUTE'&&b==='IMMEDIATE')dynamic(i);
+  if(a==='EXECUTE'&&b==='IMMEDIATE')dynamic(i,i+2);
+  if(a==='OPEN'&&id(b)&&w(i+2)==='FOR'&&!['SELECT','WITH'].includes(w(i+3)))dynamic(i,i+3);
  }
  return out;
 }
@@ -269,8 +333,9 @@ const diagnosticCodes={
  'args-out':['PLS-00306','PLS-00363'],mixed:['ORA-00932','ORA-01722','ORA-06502','PLS-00382'],
  conversion:['ORA-01722','ORA-00932','ORA-06502'],'conversion-unknown':['ORA-01722','ORA-00932'],number:['ORA-01722','ORA-06502'],
  date:['ORA-01830','ORA-01839','ORA-01840','ORA-01841','ORA-01843','ORA-01847','ORA-01858','ORA-01861'],
+ 'missing-expression':['ORA-00936','ORA-00933'], 'unexpected-clause':['ORA-00933','ORA-00936'],
  'date-nls':['ORA-01843','ORA-01861'],'dynamic-syntax':['ORA-00900','ORA-00907','ORA-00933','ORA-00936','PLS-00103','ORA-01756'],
- 'dynamic-unknown':['ORA-00900','ORA-00933','ORA-01006','ORA-01008'],binds:['ORA-01006','ORA-01008','ORA-01036'],
+ 'dynamic-unknown':['ORA-00900','ORA-00933','ORA-00936','ORA-01006','ORA-01008'],binds:['ORA-01006','ORA-01008','ORA-01036'],
  exception:['ORA-06510','ORA-06512','ORA-06502'],'exception-stack':[]
 };
 function rankedEvidence(source,errors,tokens){

@@ -338,5 +338,65 @@
   {
     "sql": "begin update \"Items\" set qty=0 where id=:id; end;",
     "codes": []
+  },
+  {
+    "sql": "select * from books where :v=upper(title)",
+    "codes": [
+      "OL009"
+    ]
+  },
+  {
+    "sql": "select * from books b where 'X'=lower(b.title)",
+    "codes": [
+      "OL009"
+    ]
+  },
+  {
+    "sql": "select * from books where .5=trunc(book_id)",
+    "codes": [
+      "OL009"
+    ]
+  },
+  {
+    "sql": "select * from books where 1e2=trunc(book_id)",
+    "codes": [
+      "OL009"
+    ]
+  },
+  {
+    "sql": "select * from books where 1+2=trunc(book_id)",
+    "codes": []
+  },
+  {
+    "sql": "select * from books where :v=upper(:name)",
+    "codes": []
+  },
+  {
+    "sql": "select * from books where 1=trunc(sysdate)",
+    "codes": []
+  },
+  {
+    "sql": "select * from books where 1=trunc(book_id)+1",
+    "codes": []
+  },
+  {
+    "sql": "select * from books where trim(title) is null",
+    "codes": [
+      "OL009"
+    ]
+  },
+  {
+    "sql": "select * from books where upper(title) is not null",
+    "codes": [
+      "OL009"
+    ]
+  },
+  {
+    "sql": "select * from books where title is null",
+    "codes": []
+  },
+  {
+    "sql": "select upper(title) from books",
+    "codes": []
   }
 ]
