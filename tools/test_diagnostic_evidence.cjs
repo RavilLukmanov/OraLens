@@ -109,7 +109,21 @@ const cases=[
  ["begin execute immediate 'insert into t(x) values(:a) returning id into :b' using nvl(a,b) returning into v; end;",null],
  ["begin execute immediate 'update t set x=:a returning id into :b' using 1 returning into rec.id; end;",null],
  ["begin execute immediate 'begin p(:x,:x); end;' using v; end;",null],
- ["begin execute immediate 'delete from t where a=:a; delete from t where b=:b;' using v; end;",'dynamic-syntax']
+ ["begin execute immediate 'delete from t where a=:a; delete from t where b=:b;' using v; end;",'dynamic-syntax'],
+ ['update t set x=1 returning id,x into :a','returning-width'],
+ ['delete from t returning id into :a,:b','returning-width'],
+ ['insert into t(x) values(1) returning id,x into r.id,r.x',null],
+ ['delete from t returning id,x into rec',null],
+ ['update t set x=1 returning nvl(x,0),id into a,b',null],
+ ['update t set x=1 returning id,x bulk collect into a,b;',null],
+ ['delete from t returning id,x,y bulk collect into a,b;','returning-width'],
+ ['delete from t returning id,x into a(1);',null],
+ ['begin update t set x=1 returning id into a,b; end;','returning-width'],
+ ["begin execute immediate 'update t set x=1 returning id,x into :a' returning into r.id; end;",'returning-width'],
+ ["begin execute immediate 'delete from t returning id,x into :a,:b' returning into r.id; end;",'binds-out'],
+ ["begin execute immediate 'delete from t returning id,x into :a,:b' returning into r.id,r.x; end;",null],
+ ["begin execute immediate 'begin p(:x,:x); return; end;'; end;",'binds'],
+ ["begin execute immediate 'begin p(:x,:x); return; end;' using v; end;",null]
 ];
 for(const [sql,expected] of cases){
  const hits=scan(sql);
@@ -139,3 +153,9 @@ const twoSides=scan("begin execute immediate 'update t set x=:x returning id,y i
 assert.equal(twoSides.filter(h=>h.k==='binds').length,1);
 assert.equal(twoSides.filter(h=>h.k==='binds-out').length,1);
 assert.ok(!scan("begin execute immediate 'delete from t where a=:a; delete from t where b=:b;' using v; end;").some(h=>h.k==='binds'));
+
+const widthSql='delete from t returning id,x into :a';
+const widthHit=rankedEvidence(widthSql,readErrors('ORA-00947: not enough values'),tokenize(widthSql)).findings[0];
+assert.ok(widthHit.relevant);
+assert.equal(widthHit.detail,'2 ≠ 1');
+assert.equal(widthHit.token.at,widthSql.indexOf('returning'));

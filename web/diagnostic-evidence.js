@@ -170,6 +170,30 @@ function inspectStatement(source,tokens,inner=false){
   }
   return ['BEGIN','DECLARE','CALL'].includes(items[0]?.v)?new Set(names).size:names.length;
  }
+ function outputTarget([a,b]){
+  const variable=j=>id(w(j))&&!['STRING_LITERAL','NULL','TRUE','FALSE'].includes(w(j));
+  return b===a+1&&variable(a)||b===a+3&&variable(a)&&w(a+1)==='.'&&variable(a+2)||
+   b===a+2&&w(a)===':'&&(variable(a+1)||number(w(a+1)));
+ }
+ function returningWidth(i){
+  // Count complete top-level lists only. A single record can hold multiple fields.
+  const ret=until(i+1,new Set(['RETURNING','RETURN']));
+  if(ret<0)return;
+  const into=until(ret+1,new Set(['INTO']));
+  if(into<0)return;
+  const bulk=w(into-2)==='BULK'&&w(into-1)==='COLLECT';
+  const expr=split(ret+1,bulk?into-2:into);
+  if(!expr?.length||expr.some(wildcard))return;
+  let end=until(into+1,new Set([';','LOG']));
+  if(end<0){
+   if(t.length-into>8192||t.slice(into+1).some(x=>x.v===';'))return;
+   end=t.length;
+  }
+  const targets=split(into+1,end);
+  if(!targets?.length||!targets.every(outputTarget)||expr.length===targets.length)return;
+  if(targets.length===1&&w(into+1)!==':'&&targets[0][1]===into+2)return;
+  note(ret,'returning-width','RETURNING · число выражений и получателей INTO','RETURNING · expressions / INTO targets',expr.length+' ≠ '+targets.length,'strong');
+ }
  function dynamic(i,start){
   if(inner)return;
   let j=start,sql=text(j);
@@ -207,8 +231,7 @@ function inspectStatement(source,tokens,inner=false){
      j=end;
     }
    }
-   const returning=innerTokens.findIndex(x=>['RETURNING','RETURN'].includes(x.v));
-   if(returning>=0&&!dml)return;
+   const returning=dml?innerTokens.findIndex(x=>['RETURNING','RETURN'].includes(x.v)):-1;
    let args=[];
    if(w(j)==='USING'){
     const end=until(j+1,new Set([';','RETURNING','RETURN','INTO']));
@@ -225,7 +248,7 @@ function inspectStatement(source,tokens,inner=false){
     if(w(j)!=='INTO')return;
     const end=until(j+1,new Set([';']));
     const targets=end<0?null:split(j+1,end);
-    if(!targets?.length||!targets.every(([a,b])=>b===a+1&&id(w(a))))return;
+    if(!targets?.length||!targets.every(outputTarget))return;
     const into=innerTokens.findIndex((x,k)=>k>returning&&x.v==='INTO');
     if(into<=returning+1||innerTokens.slice(returning,into).some(x=>x.v===':'))return;
     const outputs=innerTokens.slice(into+1);
@@ -284,6 +307,7 @@ function inspectStatement(source,tokens,inner=false){
  for(let i=0;i<t.length&&out.length<100;i++){
   const a=w(i),b=w(i+1);
   syntax(i);
+  if(['INSERT','UPDATE','DELETE'].includes(a)&&(i===0||[';','BEGIN','THEN','ELSE','LOOP'].includes(w(i-1)))&&b!=='SET')returningWidth(i);
   if(a==='(')filters.push(filters.at(-1));
   if(a===')'&&filters.length>1)filters.pop();
   if(['WHERE','ON','HAVING','WHEN','IF','ELSIF'].includes(a)&&w(i-1)!=='END')filters[filters.length-1]=true;
@@ -357,6 +381,7 @@ function inspectStatement(source,tokens,inner=false){
  return out;
 }
 const diagnosticCodes={
+ 'returning-width':['ORA-00947','ORA-00913','PLS-00394','PLS-00396'],
  insert:['PLS-00396','ORA-00913','ORA-00947'],into:['PLS-00394','ORA-00947','ORA-00913'],
  args:['PLS-00306','PLS-00307'], 'args-type':['PLS-00306','PLS-00382','ORA-00932','ORA-06502'],
  'args-out':['PLS-00306','PLS-00363'],mixed:['ORA-00932','ORA-01722','ORA-06502','PLS-00382'],

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Check RETURNING expression counts, direct record field targets and repeated bind names in anonymous blocks containing RETURN.
 - Separate dynamic SQL input and output bind diagnostics for BULK COLLECT and simple RETURNING lists. Check browser navigation to both the reported position and the suspected token.
 - Add source evidence for missing SELECT/predicate expressions, LIMIT, and dynamic SQL separators and bind counts, including literal OPEN FOR and SELECT INTO.
 - Inspect complete operands for conversion hints, exclude privilege lists and separator text, and expand metadata-backed OL010 and reversed OL009 comparisons.
