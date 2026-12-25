@@ -22,7 +22,7 @@ class LegacyPatterns(unittest.TestCase):
             ('OL005', 'begin if v = null then null; end if; end;',
              'begin if v is null then null; end if; end;'),
             ('OL005', 'begin if ok then null; elsif null <> v then null; end if; end;',
-             'begin if ok then update t set x=null; end if; end;'),
+             'begin if ok then update t set x=null where id=:id; end if; end;'),
             ('OL001', 'select case when a=1 or b=2 and c=3 then 1 end from t',
              'select case when (a=1 or b=2) and c=3 then 1 end from t'),
             ('OL001', 'select case when a between 1 and 2 or b and c then 1 end from t',

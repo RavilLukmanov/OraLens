@@ -1,4 +1,4 @@
-"""Review standalone DML without executing it or exposing SQL in messages."""
+"""Review ordinary static DML without executing it or exposing SQL in messages."""
 import operator
 import re
 
@@ -15,6 +15,12 @@ MESSAGES = {
 STATEMENT = re.compile(r'[^;]+')
 SCRIPT_BREAK = re.compile(r'(?m)^[ \t]*/[ \t]*\r?$')
 NAME = re.compile(r'[A-Z][A-Z0-9_$#]*')
+RESERVED = {'FROM', 'WHERE', 'SET', 'INTO', 'RETURNING', 'RETURN', 'LOG', 'ERRORS', 'END', 'LOOP', 'THEN'}
+BOUNDARIES = {'BEGIN', 'THEN', 'ELSE', 'LOOP'}
+
+
+def name(word):
+    return bool(NAME.fullmatch(word)) and word not in RESERVED
 
 
 def top_level(sql):
@@ -40,14 +46,14 @@ def target(words):
     i = 1
     if words[0] == 'DELETE' and words[1:2] == ['FROM']:
         i += 1
-    if i >= len(words) or not NAME.fullmatch(words[i]) or words[i] in ('FROM', 'WHERE', 'SET'):
+    if i >= len(words) or not name(words[i]):
         return False
     i += 1
     if words[i:i+1] == ['.']:
-        if i+1 >= len(words) or not NAME.fullmatch(words[i+1]):
+        if i+1 >= len(words) or not name(words[i+1]):
             return False
         i += 2
-    if i < len(words) and NAME.fullmatch(words[i]) and words[i] != 'SET':
+    if i < len(words) and name(words[i]):
         i += 1
     if words[0] == 'DELETE':
         return i == len(words)
@@ -102,29 +108,23 @@ def hints(source):
     masked = source.masked
     if not re.search(r'\b(?:UPDATE|DELETE)\b', masked, re.I):
         return
-    # A slash on its own line ends a procedural unit in a SQL script.
+    # Inspect ordinary DML at statement boundaries, including PL/SQL bodies.
+    # Parenthesized subqueries and quoted/dynamic SQL are handled separately.
     start = 0
     for end in [m.start() for m in SCRIPT_BREAK.finditer(masked)] + [len(masked)]:
         for stmt in STATEMENT.finditer(masked, start, end):
-            first = MASKED.search(stmt[0])
-            if not first:
-                continue
-            verb = first[0].upper()
-            if verb in ('BEGIN', 'DECLARE', 'PROCEDURE', 'FUNCTION', 'PACKAGE', 'TRIGGER') or (
-                    verb == 'CREATE' and re.search(r'\b(PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\b', stmt[0], re.I)):
-                break
-            if verb not in ('UPDATE', 'DELETE'):
-                continue
             tokens = top_level(stmt[0])
-            if not tokens:
-                continue
-            words = [word for word, _ in tokens]
-            stop = next((i for i, w in enumerate(words)
-                         if w in ('RETURNING', 'RETURN') or words[i:i+2] == ['LOG', 'ERRORS']), len(words))
-            where = words.index('WHERE') if 'WHERE' in words[:stop] else stop
-            if not target(words[:where]):
-                continue
-            limit = tokens[stop][1] if stop < len(tokens) else len(stmt[0])
-            if where == stop or always_true(stmt[0][tokens[where][1] + 5:limit]):
-                yield 'OL026', stmt.start() + tokens[0][1]
+            for i, (verb, offset) in enumerate(tokens):
+                if verb not in ('UPDATE', 'DELETE') or (i and tokens[i-1][0] not in BOUNDARIES):
+                    continue
+                remaining = tokens[i:]
+                words = [word for word, _ in remaining]
+                stop = next((j for j, w in enumerate(words)
+                             if w in ('RETURNING', 'RETURN') or words[j:j+2] == ['LOG', 'ERRORS']), len(words))
+                where = words.index('WHERE') if 'WHERE' in words[:stop] else stop
+                if not target(words[:where]):
+                    continue
+                limit = remaining[stop][1] if stop < len(remaining) else len(stmt[0])
+                if where == stop or always_true(stmt[0][remaining[where][1] + 5:limit]):
+                    yield 'OL026', stmt.start() + offset
         start = end + 1

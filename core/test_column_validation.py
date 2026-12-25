@@ -30,6 +30,14 @@ class ColumnValidation(unittest.TestCase):
         self.assertEqual(self.codes('select (select b.title from authors b) from books b'), ['OL006'])
         self.assertEqual(self.codes('select (select b.title from authors a) from books b'), [])
 
+    def test_correlated_qualifiers(self):
+        for projection, expected in [('z.title', ['OL008']), ('b.missing', ['OL006']),
+                                     ('b.title', []), ('a.name', [])]:
+            sql = f'select (select {projection} from authors a) from books b'
+            self.assertEqual(self.codes(sql), expected, sql)
+        self.assertFalse(self.codes('select (select z.title from authors a) from unknown_source b'))
+        self.assertFalse(self.codes('select (select b.title from unknown_source b) from books b'))
+
     def test_special(self):
         for sql in ['select rownum, b.rowid, level, current_date, sysdate from books b',
                     'select seq.nextval, upper(title), b.* from books b',

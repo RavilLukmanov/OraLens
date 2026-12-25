@@ -2,8 +2,8 @@
 
 Reproduce the checks from the repository root with Python 3.9+ and Node 22.
 Run `python3 -m unittest discover -s core`, `python3 -m unittest test_desktop` and `python3 tools/compare_engines.py`.
-The last command compares finding codes and multiplicities for 25 shared rules across 740 synthetic inputs.
-Five procedural deletes trigger an additional OL026 warning in the browser. The test locks those differences explicitly.
+The last command compares finding codes and multiplicities for 25 shared rules across 1,000 synthetic inputs.
+The test requires zero differences in finding codes and multiplicities for those inputs. Both engines now flag ordinary static DELETE and UPDATE at procedural statement boundaries.
 Locations, explanations, schema checks and general SQL equivalence are outside its scope.
 
 ## Offline bundles
@@ -18,7 +18,7 @@ The browser source is split into [rule engine](web/review-engine.js),
 from its HTML. The packaged HTML remains standalone and contains no external
 script dependency. Run `python3 tools/bundle_web.py` after source edits.
 CI verifies reproducibility with `python3 tools/bundle_web.py --check` and
-checks 62 targeted SQL cases (31 queries, each also preceded by a comment)
+checks 82 targeted SQL cases (41 queries, each also preceded by a comment)
 with `python3 tools/check_web_regressions.py`.
 
 Next, divide desktop JavaScript into transport, rendering and local state

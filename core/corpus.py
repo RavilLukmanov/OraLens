@@ -103,7 +103,7 @@ def procedural():
                 (14, 'declare n number; begin null; end;', 'declare n number; begin n:=1; end;'),
                 (15, 'null; exception when others then null;', 'null; exception when others then raise;'),
                 (16, 'loop commit; exit; end loop;', 'loop exit; end loop; commit;'),
-                (17, 'for i in 1..5 loop delete from t; end loop;', 'delete from t;'),
+                (17, 'for i in 1..5 loop delete from t where id=:id; end loop;', 'delete from t where id=:id;'),
                 (18, 'dbms_output.put_line(1 / (0));', 'dbms_output.put_line(1 / 10);'),
                 (19, 'declare procedure f(x number) is begin null; end; begin f(1); end;',
                  'declare procedure f(x number) is begin dbms_output.put_line(x); end; begin f(1); end;'),
@@ -225,8 +225,84 @@ def repeated_outputs():
             yield 35, base + 'x) b from items t', base + 'y) b from items t'
 
 
+def nested_queries():
+    for depth in range(1, 6):
+        def wrap(query):
+            for i in range(depth):
+                query = f'select q{i}.title from ({query}) q{i}'
+            return query
+        yield 6, wrap('select b.missing as title from books b'), wrap('select b.title from books b')
+        yield 8, wrap('select z.title from books b'), wrap('select b.title from books b where b.book_id>0')
+        yield 5, wrap('select b.title from books b where b.author_id=null'), wrap('select b.title from books b where b.author_id is null')
+        yield 24, wrap('select b.title from books b where b.book_id not in (1,null,3)'), wrap('select b.title from books b where b.book_id not in (1,2,3)')
+
+
+def cte_chains():
+    for depth in range(2, 7):
+        chain = 'with q0 as (select book_id,title from books)'
+        for i in range(1, depth):
+            chain += f', q{i} as (select book_id,title from q{i-1})'
+        last = f'q{depth-1}'
+        base = chain + f' select {{}} from {last} q'
+        yield 6, base.format('q.missing'), base.format('q.title')
+        yield 8, base.format('z.title'), base.format('q.book_id')
+        yield 7, base.format('book_id') + ' join books b on b.book_id=q.book_id', base.format('q.book_id') + ' join books b on b.book_id=q.book_id'
+        yield 5, base.format('q.title') + ' where q.book_id=null', base.format('q.title') + ' where q.book_id is null'
+
+
+def alias_scopes():
+    for a in ('a0', 'b0', 'inner_alias', 'scope_x', 'scope_y'):
+        first = f'select (select {{}} from authors {a}) from books b'
+        yield 6, first.format(a + '.title'), first.format(a + '.name')
+        yield 8, first.format(a + '_missing.name'), first.format('b.title')
+        base = f'select {{}} from books {a} join authors b on b.author_id={a}.author_id'
+        yield 7, base.format('author_id'), base.format(a + '.author_id')
+        nested = f'select x.title from (select {{}} from books {a}) x'
+        yield 8, nested.format('b.title'), nested.format(a + '.title')
+
+
+def correlated_queries():
+    for i, agg in enumerate(('count(*)', 'max(i.book_id)', 'min(i.book_id)', 'avg(i.book_id)', 'sum(i.book_id)'), 1):
+        base = f'select (select {agg} from books i where {{}}) from authors a'
+        yield 30, base.format('i.author_id=a.author_id'), base.format('i.author_id=:id')
+        base = f'select a.name from authors a where exists (select 1 from books i where i.author_id=a.author_id and i.book_id>{i} and {{}})'
+        yield 5, base.format('i.title=null'), base.format('i.title is null')
+        projection = f'select (select {{}} from books i where i.author_id=a.author_id and i.book_id={i}) from authors a'
+        yield 6, projection.format('a.title'), projection.format('a.name')
+        yield 24, base.format('i.book_id not in (1,null)'), base.format('i.book_id not in (1,2)')
+
+
+def analytic_windows():
+    for fn in ('row_number()', 'rank()', 'dense_rank()', 'lag(b.book_id)', 'sum(b.book_id)'):
+        window = f'{fn} over(partition by b.author_id order by b.book_id)'
+        base = f'select {window} metric from books b where '
+        yield 5, base+'b.title=null', base+'b.title is null'
+        yield 24, base+'b.book_id not in (1,null)', base+'b.book_id not in (1,2)'
+        yield 11, base+"b.title like '%demo'", base+"b.title like 'demo%'"
+        yield 18, f'select {window}/0 from books b', f'select {window}/2 from books b'
+
+
+def merge_statements():
+    for i in range(1, 6):
+        base = f'merge into items t using (select id, qty from inventory where batch_id={i}) s on ({{}}) when matched then update set t.qty=s.qty'
+        yield 5, base.format('t.id=s.id and s.qty=null'), base.format('t.id=s.id and s.qty is null')
+        yield 1, base.format('t.id=s.id or t.qty=2 and s.qty=3'), base.format('(t.id=s.id or t.qty=2) and s.qty=3')
+        yield 24, base.format('t.id=s.id and s.qty not in (1,null)'), base.format('t.id=s.id and s.qty not in (1,2)')
+        plain = base.format('t.id=s.id')
+        yield 18, plain+'/0', plain+'/2'
+
+
+def procedural_dml():
+    for wrap in ('begin {} end;', 'begin null; {} end;',
+                 'begin if ready then {} end if; end;',
+                 'begin if ready then null; else {} end if; end;',
+                 'create or replace procedure purge_demo is begin {} end;'):
+        for stmt in ('delete from items', 'update items set qty=0'):
+            yield 26, wrap.format(stmt+';'), wrap.format(stmt+' where id=:key;')
+
+
 def cases():
-    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, handler_status, cursor_scope, select_scope, dml_constants, repeated_outputs):
+    for group in (joins, nulls, dates, logic, subqueries, analytics, procedural, constraints, grouped_joins, disconnected, dml_scope, division, aggregate_nulls, tagged_union, scalar_review, grouped_distinct, handler_status, cursor_scope, select_scope, dml_constants, repeated_outputs, nested_queries, cte_chains, alias_scopes, correlated_queries, analytic_windows, merge_statements, procedural_dml):
         for i, (rule, hit, clean) in enumerate(group(), 1):
             key = f'{group.__name__}-{i:02}'
             yield key + '-hit', hit, [f'OL{rule:03}']

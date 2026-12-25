@@ -28,6 +28,18 @@ def lookup(scopes, index, alias):
     return None
 
 
+def qualifier_state(scopes, complete_scopes, index, alias):
+    """Distinguish a proven missing qualifier from incomplete scope evidence."""
+    while index is not None:
+        local, parent = scopes[index]
+        if not complete_scopes[index]:
+            return 'unknown'
+        if alias in local:
+            return 'bound'
+        index = parent
+    return 'missing'
+
+
 def bindings(block, start, tables):
     result = {}
     i = start
@@ -160,9 +172,11 @@ def column_sources(source, catalog, outputs=None):
         if tree is None:
             continue
         scopes = []
+        complete_scopes = []
         for node in tree.groups:
             parent = node.scope_parent
             scopes.append(({}, parent))
+            complete_scopes.append(False)
             if node.select is None:
                 continue
             scope = bindings(node.tokens, node.select.from_index, tables)
@@ -172,6 +186,7 @@ def column_sources(source, catalog, outputs=None):
             # trace_sources publishes a map only after resolving every output.
             # Missing or ambiguous bindings must still suppress validation.
             complete = bool(scope) and all(scope.values()) and not node.select.implicit_join
+            complete_scopes[-1] = complete
             for offset, alias, col, _ in node.select.columns:
                 if col in SPECIAL or not col.isascii():
                     continue
@@ -181,9 +196,13 @@ def column_sources(source, catalog, outputs=None):
                 if complete:
                     if len(hits) > 1:
                         issue = 'OL007'
-                    elif not hits and alias and alias not in scope and parent is None:
-                        issue = 'OL008'
-                    elif not hits and (alias in scope or (not alias and parent is None)):
+                    elif not hits and alias:
+                        state = qualifier_state(scopes, complete_scopes, len(scopes)-1, alias)
+                        if state == 'missing':
+                            issue = 'OL008'
+                        elif state == 'bound':
+                            issue = 'OL006'
+                    elif not hits and parent is None:
                         issue = 'OL006'
                 line, column = source.location(statement.start() + offset)
                 yield dict(issue=issue, line=line, column=column, reference=f'{alias}.{col}' if alias else col,

@@ -17,7 +17,8 @@ class RoutineReview(unittest.TestCase):
         for stmt in ['insert into t select id from s', 'update t set x=1',
                      'delete from t', 'merge into t using s on (t.id=s.id) '
                      'when matched then update set t.x=s.x']:
-            self.assertEqual(self.codes('begin loop '+stmt+'; end loop; end;'), ['OL017'])
+            self.assertEqual(self.codes('begin loop '+stmt+'; end loop; end;'),
+                             ['OL026', 'OL017'] if stmt.startswith(('update', 'delete')) else ['OL017'])
 
     def test_loop_lookup(self):
         self.assertEqual(self.codes('begin loop select x into y from t; end loop; end;'),
@@ -28,16 +29,16 @@ class RoutineReview(unittest.TestCase):
     def test_cursor_header_and_nested_sql(self):
         self.assertFalse(analyze('begin for r in (select * from t) loop null; end loop; end;'))
         self.assertEqual(self.codes('begin while ok loop if x then update t set x=(select max(y) from s); '
-                                    'end if; end loop; end;'), ['OL017'])
+                                    'end if; end loop; end;'), ['OL026', 'OL017'])
 
     def test_nested_blocks_and_routines(self):
         sql = '''begin loop declare procedure p is begin delete from t; end;
                  begin p; delete from s; end; end loop; end;'''
-        self.assertEqual(self.codes(sql), ['OL017'])
+        self.assertEqual(self.codes(sql), ['OL026', 'OL026', 'OL017'])
 
     def test_outside_and_dynamic(self):
         sql = "begin loop execute immediate 'delete from t'; end loop; delete from s; end;"
-        self.assertEqual(self.codes(sql), ['OL026'])
+        self.assertEqual(self.codes(sql), ['OL026', 'OL026'])
 
     def test_literal_zero(self):
         for denominator in ['0', '00.00', '(-0)', '+0.0', '( 0 )', '/* ok */0']:

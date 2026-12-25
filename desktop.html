@@ -683,10 +683,16 @@ function alwaysTrue(words){
  }
  return prove(words);
 }
-function unfilteredDml(t,start){
+function scriptSeparator(s, token){
+ if(token?.v!=='/')return false;
+ const a=s.lastIndexOf('\n',token.at-1)+1;
+ const b=s.indexOf('\n',token.end);
+ return /^[ \t]*\/[ \t]*\r?$/.test(s.slice(a,b<0?s.length:b));
+}
+function unfilteredDml(t,start,s){
  const words=[],positions=[];
  let depth=0,end=start+1;
- for(let j=start;j<t.length&&t[j].v!==';';j++){
+ for(let j=start;j<t.length&&t[j].v!==';'&&!scriptSeparator(s,t[j]);j++){
   const w=t[j].v;
   if(w==='('){
    if(!depth){words.push('()');positions.push(j)}
@@ -788,8 +794,8 @@ function review(s){
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
   if(w==='/'&&prev&&prev!==';'&&zeroDivisor(t,i))note('OL018',i);
   if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
-  if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE')){
-   if(unfilteredDml(t,i))note('OL026',i);
+  if(stack.length===1&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE'||prev==='LOOP'||scriptSeparator(s,t[i-1]))){
+   if(unfilteredDml(t,i,s))note('OL026',i);
   }
  }
  if(stack.length!==1)throw Error('Unclosed parenthesis.');

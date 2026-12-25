@@ -20,13 +20,26 @@ class ScopeTests(unittest.TestCase):
             self.assertEqual(self.hits(sql), [(1, 1)], sql)
         for sql in ('update t set x=1 where exists(select 1 from u)',
                     'delete from t where current of c', 'select * from t for update',
-                    'begin null; delete from t; end;', 'delete from', 'update t set x=',
+                    'begin null; delete from t where id=:id; end;', 'delete from', 'update t set x=',
                     'merge into t using s on (s.id=t.id) when matched then update set t.x=1',
                     "select 'delete from t' from dual", 'delete from (select * from t where x=1)'):
             self.assertFalse(self.hits(sql), sql)
 
     def test_script(self):
-        self.assertEqual(self.hits('begin null; delete t; end;\n/\n  delete t;'), [(3, 3)])
+        self.assertEqual(self.hits('begin null; delete t; end;\n/\n  delete t;'), [(1, 13), (3, 3)])
+
+    def test_procedural_boundaries(self):
+        for sql in ('begin delete from t; end;',
+                    'begin if ok then update t set x=1; end if; end;',
+                    'begin if ok then null; else delete t; end if; end;',
+                    'begin loop delete t; exit; end loop; end;',
+                    'begin null; delete t where 1=1; end;'):
+            self.assertEqual(len(self.hits(sql)), 1, sql)
+        for sql in ('begin select id into x from t for update; end;',
+                    'begin merge into t using s on (s.id=t.id) when matched then update set t.x=1; end;',
+                    "begin x:=q'[delete t;]'; end;",
+                    'begin if ok then update t set x=1 where id=:id; end if; end;'):
+            self.assertFalse(self.hits(sql), sql)
 
     def test_constant_truth(self):
         for clause in ('1=1', '(-2) < 0', '1<>2', '1!=2', '3>=3', '2<=3',

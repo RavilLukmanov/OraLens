@@ -9,13 +9,6 @@ sys.path.insert(0, str(ROOT / 'core'))
 from corpus import cases
 from oralens import analyze, BASIC_RULES
 
-# Browser also flags unfiltered deletes inside procedural blocks.
-EXPECTED = {
-    f'procedural-{i:02}-clean': ([], ['OL026'])
-    for i in (4, 14, 24, 34, 44)
-}
-
-
 def main():
     rows = list(cases())
     web = json.loads(subprocess.check_output(
@@ -24,7 +17,7 @@ def main():
     rules = set(web['rules'])
     if len(rules) != 25 or not rules.issubset(BASIC_RULES):
         raise SystemExit('Unexpected browser rule set')
-    if len(rows) != 740 or len({key for key, _, _ in rows}) != len(rows) or len(web['results']) != len(rows):
+    if len(rows) != 1000 or len({key for key, _, _ in rows}) != len(rows) or len(web['results']) != len(rows):
         raise SystemExit('Unexpected corpus size or duplicate key')
     differences = {}
     for (key, sql, _), js in zip(rows, web['results']):
@@ -32,11 +25,10 @@ def main():
         if py != sorted(js):
             differences[key] = (py, sorted(js))
     print(f'{len(rows)} inputs, {len(rules)} shared codes, {len(differences)} differences')
-    if differences != EXPECTED:
-        for key in sorted(set(differences) | set(EXPECTED)):
-            if differences.get(key) != EXPECTED.get(key):
-                print(key, 'expected', EXPECTED.get(key), 'observed', differences.get(key))
-        raise SystemExit('Review new or resolved differences')
+    if differences:
+        for key, observed in sorted(differences.items()):
+            print(key, observed)
+        raise SystemExit('Shared engines disagree')
 
 
 if __name__ == '__main__':

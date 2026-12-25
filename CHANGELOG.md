@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Align ordinary static DML warnings inside PL/SQL across Python and browser; require zero shared-code differences on 1,000 synthetic cases.
+- Cover nested queries, CTE chains, scoped aliases, correlated projections, analytic windows and MERGE with positive and negative controls. Validate correlated projection qualifiers when the relevant scopes are complete.
 - Rank shared source evidence by error-code relevance, reported line and explicit structural observations.
 - Diagnose literal dynamic SQL and USING counts, local call signatures, INSERT/SELECT and VALUES counts, mixed expressions, date formats and exception handling.
 - Offer ALL_ERRORS and NLS dictionary checks and suppress source evidence when named frames do not match the editor.

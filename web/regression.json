@@ -151,5 +151,59 @@
   {
     "sql": "select 1 from t where x <= date '2024-01-01' + 1",
     "codes": []
+  },
+  {
+    "sql": "begin delete from items; end;",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin if ok then update items set qty=0 where id=:key; end if; end;",
+    "codes": []
+  },
+  {
+    "sql": "begin if ok then null; else delete from items where 1=1; end if; end;",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin loop delete from items; end loop; end;",
+    "codes": [
+      "OL017",
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin loop delete from items where id=:key; end loop; end;",
+    "codes": [
+      "OL017"
+    ]
+  },
+  {
+    "sql": "begin select id into x from items for update; end;",
+    "codes": []
+  },
+  {
+    "sql": "merge into items t using inventory s on (t.id=s.id) when matched then update set t.qty=s.qty delete where t.qty=0",
+    "codes": []
+  },
+  {
+    "sql": "begin x:=q'[delete from items;]'; end;",
+    "codes": []
+  },
+  {
+    "sql": "begin null; delete from items; end;\n/\nupdate items set qty=0;",
+    "codes": [
+      "OL026",
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from items\n/\nupdate items set qty=0 where id=:key;",
+    "codes": [
+      "OL026"
+    ]
   }
 ]

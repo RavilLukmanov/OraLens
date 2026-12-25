@@ -102,7 +102,7 @@ Run `python3 -m unittest discover -s core -p test_logic_tree.py` for precedence,
 
 ## DML scope
 
-[OL026](core/dml.py) uses the masked token stream and parenthesis depth to locate the outer WHERE. Standalone statements use semicolon boundaries. Procedural units are skipped until a script separator. Fixed messages omit target names and values.
+[OL026](core/dml.py) uses the masked token stream and parenthesis depth to locate the outer WHERE. Statement boundaries include semicolons, script separators and simple procedural BEGIN, THEN, ELSE and LOOP boundaries. MERGE actions are not treated as standalone UPDATE or DELETE. Fixed messages omit target names and values.
 
 For constant filters the rule uses an iterative pass over the boolean tree. Leaves can prove truth through bounded integer comparisons. All other leaves remain unproved. Negation never turns an unproved expression into proof. Unsupported clause boundaries abort the proof to avoid trusting a partial filter.
 
