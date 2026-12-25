@@ -685,6 +685,10 @@ class AdvisorTests(unittest.TestCase):
         self.assertFalse(self.codes('delete from t where id=:id;'))
         self.assertFalse(self.codes('delete from t where created>:a and created<:b;'))
         self.assertFalse(self.codes('select * from books for update;'))
+        self.assertEqual(self.codes('delete from "Books";'), ['OL026'])
+        self.assertEqual(self.codes('delete from "Books" where created<:d;'), ['RANGE'])
+        self.assertFalse(self.codes('delete from "Books" where id=:key;'))
+        self.assertFalse(self.codes("delete from 'invalid';"))
 
     def test_priorities_limits_and_privacy(self):
         report = self.report('delete from private_table where x>:n;' * 201 + 'delete from private_table;')

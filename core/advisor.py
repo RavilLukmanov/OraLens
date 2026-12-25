@@ -51,10 +51,10 @@ def repeated_calls(words, local):
                 seen[key] = j
 
 
-def change_hint(masked):
-    if next(dml.hints(SimpleNamespace(masked=masked)), None):
+def change_hint(masked, raw):
+    if next(dml.hints(SimpleNamespace(masked=masked, text=raw)), None):
         return 'OL026', dml.MESSAGES['OL026']
-    tokens = dml.top_level(masked)
+    tokens = dml.top_level(masked, raw)
     words = [w for w, _ in tokens]
     if 'WHERE' not in words:
         return
@@ -119,7 +119,7 @@ def advise(source, findings):
             sql = words[i:]
             masked = source.masked[pos:chunk.end()]
             if word in ('DELETE', 'UPDATE'):
-                hint = change_hint(masked)
+                hint = change_hint(masked, source.text[pos:chunk.end()])
                 if hint:
                     add(hint[0], pos, hint[1])
             if word in ('SELECT', 'WITH') and 'FROM' in sql:

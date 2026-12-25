@@ -10,7 +10,7 @@ else:
     from oracle_lexer import MASKED
 
 MESSAGES = {
-    'OL026': 'Unrestricted data change. Every target row may be affected. Verify the intended scope before running this statement.',
+    'OL026': 'Unrestricted data change. Every target row may be affected. Verify the intended scope before running this statement. Full-table cleanup can be intentional; a table name or subsequent refill does not prove that it is safe.',
 }
 STATEMENT = re.compile(r'[^;]+')
 SCRIPT_BREAK = re.compile(r'(?m)^[ \t]*/[ \t]*\r?$')
@@ -23,11 +23,13 @@ def name(word):
     return bool(NAME.fullmatch(word)) and word not in RESERVED
 
 
-def top_level(sql):
+def top_level(sql, raw=None):
     depth = 0
     tokens = []
     for token in MASKED.finditer(sql):
         word = token[0].upper()
+        if raw is not None and word.startswith('?') and re.fullmatch(r'"(?:""|[^"])+"', raw[token.start():token.end()]):
+            word = 'QUOTED_ID'
         if word == '(':
             if not depth:
                 tokens.append(('()', token.start()))
@@ -42,7 +44,7 @@ def top_level(sql):
 
 
 def target(words):
-    """Recognize ordinary unquoted targets with optional schema and alias."""
+    """Recognize ordinary targets with optional schema, quoted names and alias."""
     i = 1
     if words[0] == 'DELETE' and words[1:2] == ['FROM']:
         i += 1
@@ -113,7 +115,7 @@ def hints(source):
     start = 0
     for end in [m.start() for m in SCRIPT_BREAK.finditer(masked)] + [len(masked)]:
         for stmt in STATEMENT.finditer(masked, start, end):
-            tokens = top_level(stmt[0])
+            tokens = top_level(stmt[0], source.text[stmt.start():stmt.end()])
             for i, (verb, offset) in enumerate(tokens):
                 if verb not in ('UPDATE', 'DELETE') or (i and tokens[i-1][0] not in BOUNDARIES):
                     continue

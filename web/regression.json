@@ -205,5 +205,138 @@
     "codes": [
       "OL026"
     ]
+  },
+  {
+    "sql": "begin case when ok then delete from t; else null; end case; end;",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin case k when 1 then update t set x=1; when 2 then delete t; else null; end case; end;",
+    "codes": [
+      "OL026",
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin loop case when ok then delete from t; else null; end case; exit; end loop; end;",
+    "codes": [
+      "OL017",
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin case when ok then delete from t where id=:key; else null; end case; end;",
+    "codes": []
+  },
+  {
+    "sql": "begin case when ok then begin delete t; end; when y=null then null; else null; end case; end;",
+    "codes": [
+      "OL026",
+      "OL005"
+    ]
+  },
+  {
+    "sql": "begin case when ok then null; when x=1 or y=2 and z=3 then null; end case; end;",
+    "codes": [
+      "OL001"
+    ]
+  },
+  {
+    "sql": "begin case when ok then case when x=null then null; end case; else null; end case; end;",
+    "codes": [
+      "OL005"
+    ]
+  },
+  {
+    "sql": "begin case when ok then null; else if x=null then null; end if; end case; end;",
+    "codes": [
+      "OL005"
+    ]
+  },
+  {
+    "sql": "delete from \"Books\"",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "update \"Demo\".\"Books\" \"B\" set \"B\".\"Title\"=:title",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from 'invalid'",
+    "codes": []
+  },
+  {
+    "sql": "delete from \"\"",
+    "codes": []
+  },
+  {
+    "sql": "delete from \"A\"\"B\"",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from \"WHERE\" where id=:p",
+    "codes": []
+  },
+  {
+    "sql": "update demo.\"Books\" \"B\" set \"B\".\"Title\"=:title where \"B\".\"ID\"=:key",
+    "codes": []
+  },
+  {
+    "sql": "update t set x=case when id=1 then 2 else 3 end",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "update t set x=(case when y=1 then 2 else 3 end) where id=1",
+    "codes": []
+  },
+  {
+    "sql": "/* 😀 synthetic */ delete from t;\r\n  update t set x=1;",
+    "codes": [
+      "OL026",
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from t\n/* multi\nline */\n/\nupdate t set x=1;",
+    "codes": [
+      "OL026",
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin null; end;\n/* multiline\ncomment */\n/\ndelete from t;",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from \"WITH\" where (1=1 or id=:p)",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "delete from \"TMP\" where 1=1 and id=:p",
+    "codes": []
+  },
+  {
+    "sql": "begin delete from staging_items; insert into staging_items select * from inventory; end;",
+    "codes": [
+      "OL026"
+    ]
+  },
+  {
+    "sql": "begin update \"Items\" set qty=0 where id=:id; end;",
+    "codes": []
   }
 ]

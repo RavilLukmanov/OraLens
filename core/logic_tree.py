@@ -115,18 +115,28 @@ def conditions(masked):
     for token in MASKED.finditer(masked):
         word, pos = token[0].upper(), token.start()
         if word == ';':
-            if not frames and clause:
+            if clause and (not frames or mode == 'CASE_STMT'):
                 root = expression(items)
                 if root:
                     yield Condition(clause, root)
-            frames.clear()
-            mode = clause = None
+            # Semicolons end SQL expressions, not enclosing procedural CASE arms.
+            while frames and mode != 'CASE_STMT':
+                mode, _, _, _ = frames.pop()
+            if mode != 'CASE_STMT':
+                frames.clear()
+                mode = None
+            clause = None
             items = []
         elif word == '(' or (word == 'CASE' and previous != 'END'):
+            procedural = (word == 'CASE' and mode in (None, 'CASE_STMT')
+                          and previous in ('BEGIN', ';', 'LOOP', 'THEN', 'ELSE'))
             frames.append((mode, clause, items, pos))
-            mode = 'CASE' if word == 'CASE' else 'GROUP'
+            mode = 'CASE_STMT' if procedural else 'CASE' if word == 'CASE' else 'GROUP'
             clause, items = None, []
-        elif (word == ')' and mode in ('GROUP', 'QUERY')) or (word == 'END' and mode == 'CASE'):
+        elif ((word == ')' and mode in ('GROUP', 'QUERY')) or
+              (word == 'END' and (mode == 'CASE' or (mode == 'CASE_STMT' and
+               (following := MASKED.search(masked, token.end())) is not None and
+               following[0].upper() == 'CASE')))):
             root = expression(items) if clause or mode == 'GROUP' else None
             if root and clause:
                 yield Condition(clause, root)
@@ -142,7 +152,7 @@ def conditions(masked):
             if word == 'SELECT' and mode == 'GROUP':
                 mode = 'QUERY'
             clause = word if word in START and not (word == 'IF' and previous == 'END') else None
-            if word == 'WHEN' and mode == 'CASE':
+            if word == 'WHEN' and mode in ('CASE', 'CASE_STMT'):
                 clause = word
             items = []
         elif clause or mode == 'GROUP':

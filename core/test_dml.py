@@ -41,6 +41,22 @@ class ScopeTests(unittest.TestCase):
                     'begin if ok then update t set x=1 where id=:id; end if; end;'):
             self.assertFalse(self.hits(sql), sql)
 
+    def test_quoted_names(self):
+        for sql in ('delete from "Books"', 'delete from "Demo"."Books" "B"',
+                    'update "Books" set "Title"=:title', 'delete from "A""B"',
+                    'delete from "WHERE"', 'update demo."Books" "B" set "B"."Title"=:title'):
+            self.assertEqual(self.hits(sql), [(1, 1)], sql)
+        for sql in ("delete from 'invalid'", 'delete from ""',
+                    'delete from "WHERE" where id=:key',
+                    'update "Books" set "Title"=:title where "ID"=:key'):
+            self.assertFalse(self.hits(sql), sql)
+
+    def test_case_and_locations(self):
+        sql = 'begin case when ok then delete t; else update t set x=1; end case; end;'
+        self.assertEqual(self.hits(sql), [(1, sql.index('delete')+1), (1, sql.index('update')+1)])
+        sql = "/* 😀 */ delete from t;\r\n  update t set x=1;"
+        self.assertEqual(self.hits(sql), [(1, sql.index('delete')+1), (2, 3)])
+
     def test_constant_truth(self):
         for clause in ('1=1', '(-2) < 0', '1<>2', '1!=2', '3>=3', '2<=3',
                        '1=1 or id=:p', '(id=1 or 1=1) and 2 > 1',

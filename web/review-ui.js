@@ -144,7 +144,7 @@ function formatSQL(s){
 function errorText(e){
  if(!ru)return e.message;
  if(e.message.startsWith('Limit'))return 'Лимит — 500 000 символов.';
- return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
+ return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unclosed procedural CASE. Expected END CASE.':'Не закрыт оператор CASE. Ожидается END CASE.','Unclosed CASE expression. Expected END.':'Не закрыто выражение CASE. Ожидается END.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
 }
 const severity=code=>['OL004','OL005','OL015','OL018','OL022','OL024','OL026'].includes(code)?'warning':'review';
 const level=k=>k==='warning'?tr('Warning','Предупреждение'):tr('Review','Проверить');

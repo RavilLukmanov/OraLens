@@ -54,6 +54,17 @@ class LogicTree(unittest.TestCase):
         self.assertEqual([x.clause for x in trees(sql)], ['IF', 'ELSIF'])
         self.assertEqual([x.code for x in analyze(sql)], ['OL001', 'OL005'])
 
+    def test_procedural_case_multiple_arms(self):
+        for sql in (
+            'begin case when ok then null; when x=null then null; end case; end;',
+            'begin case when ok then begin null; end; when x=null then null; end case; end;',
+            'begin case when ok then case when x=null then null; end case; else null; end case; end;',
+            'begin case when ok then null; else if x=null then null; end if; end case; end;',
+        ):
+            self.assertEqual([x.code for x in analyze(sql)], ['OL005'], sql)
+        sql = 'begin case when ok then null; when x=1 or y=2 and z=3 then null; end case; end;'
+        self.assertEqual([x.code for x in analyze(sql)], ['OL001'])
+
     def test_direct_null_only(self):
         for expr in ('x is not null', 'x=null+1', 'nvl(null,1)=x', 'x=(null)||y', 'x=:null'):
             self.assertFalse(analyze('select x from t where ' + expr))

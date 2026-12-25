@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Review static DML in procedural CASE arms and recognize double-quoted target identifiers without mistaking strings for names. Preserve PL/SQL CASE conditions across statement boundaries and report unfinished CASE constructs more precisely in browser review.
+- Explain intentional full-table cleanup without suppressing the advisory; compare OL026 locations across engines, including Unicode and CRLF controls.
 - Align ordinary static DML warnings inside PL/SQL across Python and browser; require zero shared-code differences on 1,000 synthetic cases.
 - Cover nested queries, CTE chains, scoped aliases, correlated projections, analytic windows and MERGE with positive and negative controls. Validate correlated projection qualifiers when the relevant scopes are complete.
 - Rank shared source evidence by error-code relevance, reported line and explicit structural observations.
