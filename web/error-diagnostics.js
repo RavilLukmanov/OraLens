@@ -125,6 +125,7 @@ Object.assign(errorCatalog,{
   "Здесь нельзя ссылаться на столбец. Проверьте кавычки в VALUES.",
   "Column not allowed here. Inspect VALUES and literal quoting."
  ],
+ "ORA-06511":["Повторное открытие курсора. Проверьте путь от предыдущего OPEN до CLOSE, включая обработку исключений.","Cursor already open. Trace the preceding OPEN and CLOSE, including exception paths."],
  "ORA-01001": [
   "Недопустимый курсор. Проверьте порядок OPEN, FETCH и CLOSE.",
   "Invalid cursor. Verify OPEN, FETCH and CLOSE order."

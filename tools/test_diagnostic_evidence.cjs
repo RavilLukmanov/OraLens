@@ -142,7 +142,29 @@ const cases=[
  ['declare cursor c is select id from t; begin fetch other_cursor into a,b; end;', null],
  ['declare cursor c is select id from t; begin null; end; begin fetch c into a,b; end;', null],
  ['declare cursor c is select id from t; begin fetch c into a(1),b; end;', null],
- ['select id from t fetch first 10 rows only',null]
+ ['select id from t fetch first 10 rows only',null],
+ ...[
+  ['open c;', 'cursor-args'],
+  ['open c(1);',null],
+  ['open c(1,2);',null],
+  ['open c(1,2,3);','cursor-args'],
+  ['open c(b=>2,a=>1);',null],
+  ['open c(b=>2);','cursor-args'],
+  ['open c(a=>1,2);','cursor-args'],
+  ['open c(1,a=>2);','cursor-args'],
+  ['open c(a=>1,z=>2);','cursor-args'],
+  ['open c(nvl(x,1));',null],
+  ['open c(1); open c(2);','cursor-reopen'],
+  ['open c(1); close c; open c(2);',null],
+  ['open c(1); close c; fetch c into x;','cursor-closed'],
+  ['open c(1); close c; close c;','cursor-closed'],
+  ['open c(1); if ok then close c; end if; open c(2);',null],
+  ['open c(1); cleanup; open c(2);',null],
+  ['open c(1); fetch c into x; close c;',null],
+  ['open other(1,2,3);',null]
+ ].map(([body,k])=>['declare cursor c(a number,b number default 0) is select id from t; begin '+body+' end;',k]),
+ ['declare cursor c is select id from t; begin open c(1); end;', 'cursor-args'],
+ ['declare cursor c(a number := 1) is select id from t; begin open c; end;',null]
 ];
 for(const [sql,expected] of cases){
  const hits=scan(sql);
@@ -184,3 +206,10 @@ const fetchHit=rankedEvidence(fetchSql,readErrors('PLS-00394: wrong number of va
 assert.ok(fetchHit.relevant);
 assert.equal(fetchHit.detail,'1 ≠ 2');
 assert.equal(fetchHit.token.at,fetchSql.indexOf('fetch'));
+
+for(const [body,code,key] of [['open c; open c;','ORA-06511','cursor-reopen'],['close c; fetch c into x;','ORA-01001','cursor-closed']]){
+ const src='declare cursor c is select id from t; begin '+body+' end;';
+ const hit=rankedEvidence(src,readErrors(code+': cursor'),tokenize(src)).findings[0];
+ assert.equal(hit.k,key);
+ assert.ok(hit.relevant);
+}

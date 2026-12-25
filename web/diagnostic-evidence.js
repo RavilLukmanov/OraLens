@@ -312,9 +312,69 @@ function inspectStatement(source,tokens,inner=false){
   if(w(k)!=='CURSOR'||!id(w(k+1)))continue;
   const name=w(k+1);
   let j=k+2;
+  const params=w(j)==='('?list(j):[];
   if(w(j)==='('&&pairs.has(j))j=pairs.get(j)+1;
   const src=w(j)==='IS'&&w(j+1)==='SELECT'?selectParts(j+2):null;
-  cursors.set(name,!cursors.has(name)&&src&&w(src.j)==='FROM'?{at:k,width:src.parts.length}:null);
+  cursors.set(name,!cursors.has(name)&&src&&w(src.j)==='FROM'?{at:k,width:src.parts.length,params}:null);
+ }
+ function cursorArguments(i,cur){
+  const formal=cur.params;
+  if(!formal||formal.some(([a,b])=>b-a<2||!id(w(a))))return;
+  const args=w(i+2)==='('?list(i+2):[];
+  const end=w(i+2)==='('?pairs.get(i+2)+1:i+2;
+  if(!args||w(end)!==';')return;
+  const names=new Map(formal.map(([a],k)=>[w(a),k]));
+  if(names.size!==formal.length)return;
+  const used=new Set();
+  let named=false,reason='';
+  for(const [a,b] of args){
+   const label=w(a+1)==='=>';
+   if(label&&a+2>=b)return;
+   if(!label&&named){reason='order';break}
+   named=named||label;
+   const k=label?names.get(w(a)):used.size;
+   if(k===undefined){reason='name';break}
+   if(k>=formal.length){reason='extra';break}
+   if(used.has(k)){reason='duplicate';break}
+   used.add(k);
+  }
+  if(!reason&&formal.some(([a,b],k)=>!used.has(k)&&!t.slice(a,b).some(x=>['DEFAULT',':='].includes(x.v))))reason='missing';
+  const labels={
+   order:['Позиционный аргумент после именованного','Positional argument after named argument'],
+   name:['Неизвестное имя параметра','Unknown parameter name'],
+   extra:['Лишний аргумент','Extra argument'],
+   duplicate:['Параметр передан дважды','Duplicate argument'],
+   missing:['Пропущен обязательный параметр','Required argument missing']
+  };
+  if(reason)note(i,'cursor-args','OPEN · '+labels[reason][0],'OPEN · '+labels[reason][1]);
+ }
+ // Track only straight-line statements. Discard assumptions across control flow.
+ const states=new Map();
+ let linear=false;
+ function cursorStep(i){
+  if(units!==1)return;
+  const a=w(i);
+  if(a==='BEGIN'){linear=true;return}
+  if(['IF','ELSIF','ELSE','LOOP','FOR','WHILE','CASE','EXCEPTION','GOTO','RETURN','RAISE','END'].includes(a)){
+   linear=false;states.clear();return;
+  }
+  if(!['BEGIN',';','THEN','ELSE','LOOP'].includes(w(i-1)))return;
+  const name=w(i+1),cur=cursors.get(name);
+  if(!cur||cur.at>=i||!['OPEN','CLOSE','FETCH'].includes(a)){
+   if(a!=='NULL')states.clear();
+   return;
+  }
+  if(a==='OPEN'&&w(i+2)!=='FOR')cursorArguments(i,cur);
+  if(!linear)return;
+  const prior=states.get(name);
+  if(a==='OPEN'){
+   if(w(i+2)==='FOR'){states.delete(name);return}
+   if(prior==='open')note(i,'cursor-reopen','OPEN · курсор уже открыт, проверьте CLOSE','OPEN · cursor already open, check CLOSE');
+   states.set(name,'open');
+  }else{
+   if(prior==='closed')note(i,'cursor-closed',a+' · курсор закрыт, проверьте OPEN',a+' · cursor is closed, check OPEN');
+   if(a==='CLOSE')states.set(name,'closed');
+  }
  }
  function fetchWidth(i){
   const cur=cursors.get(w(i+1));
@@ -334,6 +394,7 @@ function inspectStatement(source,tokens,inner=false){
  for(let i=0;i<t.length&&out.length<100;i++){
   const a=w(i),b=w(i+1);
   syntax(i);
+  cursorStep(i);
   if(a==='FETCH')fetchWidth(i);
   if(['INSERT','UPDATE','DELETE'].includes(a)&&(i===0||[';','BEGIN','THEN','ELSE','LOOP'].includes(w(i-1)))&&b!=='SET')returningWidth(i);
   if(a==='(')filters.push(filters.at(-1));
@@ -413,7 +474,7 @@ function inspectStatement(source,tokens,inner=false){
  return out;
 }
 const diagnosticCodes={
- 'fetch-width':['PLS-00394'],
+ 'fetch-width':['PLS-00394'],'cursor-args':['PLS-00306'],'cursor-reopen':['ORA-06511'],'cursor-closed':['ORA-01001'],
  'returning-width':['ORA-00947','ORA-00913','PLS-00394','PLS-00396'],
  insert:['PLS-00396','ORA-00913','ORA-00947'],into:['PLS-00394','ORA-00947','ORA-00913'],
  args:['PLS-00306','PLS-00307'], 'args-type':['PLS-00306','PLS-00382','ORA-00932','ORA-06502'],

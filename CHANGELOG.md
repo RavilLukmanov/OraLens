@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+- Added explicit cursor argument checks and source hints for repeated OPEN (ORA-06511) and use after CLOSE (ORA-01001). Added 20 synthetic cases.
 - Compare simple cursor projections against FETCH INTO targets for PLS-00394. Check SELECT and FETCH BULK COLLECT lists with conservative handling of record collections and wildcards.
 - Check RETURNING expression counts, direct record field targets and repeated bind names in anonymous blocks containing RETURN.
 - Separate dynamic SQL input and output bind diagnostics for BULK COLLECT and simple RETURNING lists. Check browser navigation to both the reported position and the suspected token.
