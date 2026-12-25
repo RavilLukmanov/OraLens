@@ -240,14 +240,16 @@ with sync_playwright() as pw:
     page.click("#diagnose")
     assert page.locator("#diagnosis article").count() == 2
     assert "2:2" in page.locator("#diagnosis strong").last.inner_text()
-    page.locator("#diagnosis button").first.click()
+    page.locator("#diagnosis button").filter(has_text="Trailing comma before clause").click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == ","
+    page.locator("#diagnosis article button").filter(has_text="Reported line").first.click()
     assert sql.evaluate("q=>q.selectionStart") == 12
     assert page.locator("#shade .fault").count() == 1
     sql.fill("select to_number(code) from books")
     page.set_input_files("#logFile", sample("errors.txt", b"ORA-01722: invalid number"))
     page.wait_for_selector("#diagnosis article")
     assert "VALIDATE_CONVERSION(CODE AS NUMBER)" in page.inner_text("#diagnosis")
-    page.locator("#diagnosis button").first.click()
+    page.locator("#diagnosis article button").filter(has_text="Possible TO_NUMBER").first.click()
     assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "to_number"
     page.fill("#logText", "PLS-396: строка 1, столбец 3")
     page.click("#diagnose")

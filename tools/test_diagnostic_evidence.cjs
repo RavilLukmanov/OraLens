@@ -64,6 +64,7 @@ const cases=[
  ["begin raise_application_error(-20001,'demo',true); end;",null],
  ["begin raise_application_error(-20001,'demo',false); end;",'exception-stack']
 ,
+ ["begin execute immediate 'with function f return number is begin return 1; end; select f() from dual' into v; end;",null],
  ['select from books','missing-expression'],
  ['select distinct from books','missing-expression'],
  ['grant select, insert, update on books to demo_user',null],
@@ -97,7 +98,18 @@ const cases=[
  ["begin open c for 'select id from books where id=:p'; end;",'binds'],
  ["begin open c for 'select id from books where id=:p' using 1; end;",null],
  ["begin open c for v_sql using 1; end;",'dynamic-unknown'],
- ["begin open c for select id from books; end;",null]
+ ["begin open c for select id from books; end;",null],
+ ["begin execute immediate 'select id from t where x=:x' bulk collect into ids using 1; end;",null],
+ ["begin execute immediate 'select id from t where x=:x' bulk collect into ids; end;",'binds'],
+ ["begin execute immediate 'select id from t where x=:x and y=:y' bulk collect into ids using nvl(a,b); end;",'binds'],
+ ["begin execute immediate 'update t set x=:a returning id into :b' using 1 returning into v; end;",null],
+ ["begin execute immediate 'update t set x=:a returning id into :b' returning into v; end;",'binds'],
+ ["begin execute immediate 'delete from t where id=:a returning id,x into :b,:c' using 1 returning into v; end;",'binds-out'],
+ ["begin execute immediate 'delete from t where id=:a returning id,x into :b,:c' using 1 returning bulk collect into ids,xs; end;",null],
+ ["begin execute immediate 'insert into t(x) values(:a) returning id into :b' using nvl(a,b) returning into v; end;",null],
+ ["begin execute immediate 'update t set x=:a returning id into :b' using 1 returning into rec.id; end;",null],
+ ["begin execute immediate 'begin p(:x,:x); end;' using v; end;",null],
+ ["begin execute immediate 'delete from t where a=:a; delete from t where b=:b;' using v; end;",'dynamic-syntax']
 ];
 for(const [sql,expected] of cases){
  const hits=scan(sql);
@@ -122,3 +134,8 @@ const sql="create or replace procedure app.q is\nbegin\n  p(1);\nend;";
 assert.equal(rankedEvidence(sql,readErrors('ORA-06502: failure\nORA-06512: at "APP.P", line 3'),tokenize(sql)).unverified,true);
 assert.equal(rankedEvidence(sql,readErrors('ORA-06502: failure\nORA-06512: at "APP.Q", line 3'),tokenize(sql)).unverified,false);
 console.log('Diagnostic evidence: '+cases.length+' synthetic source cases and ranking controls passed');
+
+const twoSides=scan("begin execute immediate 'update t set x=:x returning id,y into :a,:b' returning into v; end;");
+assert.equal(twoSides.filter(h=>h.k==='binds').length,1);
+assert.equal(twoSides.filter(h=>h.k==='binds-out').length,1);
+assert.ok(!scan("begin execute immediate 'delete from t where a=:a; delete from t where b=:b;' using v; end;").some(h=>h.k==='binds'));

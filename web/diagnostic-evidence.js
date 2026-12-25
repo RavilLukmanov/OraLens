@@ -185,6 +185,7 @@ function inspectStatement(source,tokens,inner=false){
    for(const hit of inspectStatement(sql,innerTokens,true))
     note(i,hit.k,'Динамический SQL · '+hit.ru,'Dynamic SQL · '+hit.en,hit.detail,hit.level);
    const ordinary=['SELECT','WITH','INSERT','UPDATE','DELETE','MERGE'].includes(innerTokens[0]?.v);
+   if(innerTokens[0]?.v==='WITH'&&innerTokens.some(v=>['FUNCTION','PROCEDURE'].includes(v.v)))return;
    if(ordinary&&innerTokens.some(v=>v.v===';'))
     note(i,'dynamic-syntax','SQL внутри строки содержит разделитель ; · для одной SQL-команды он не нужен','SQL string contains a statement separator ; · omit it for a single SQL command','','strong');
    if(innerTokens.some((v,k)=>v.v===','&&innerTokens[k+1]?.v==='FROM'))
@@ -192,20 +193,48 @@ function inspectStatement(source,tokens,inner=false){
    try{for(const hit of review(sql).slice(0,3))
     note(i,'dynamic-rule','Динамический SQL · '+hit.code,'Dynamic SQL · '+hit.code);
    }catch{note(i,'dynamic-syntax','Сверьте кавычки и скобки в итоговом SQL','Check quotes and parentheses in generated SQL')}
-   // Ordinary SELECT INTO targets are separate from SQL input binds.
-   if(w(j)==='INTO'&&['SELECT','WITH'].includes(innerTokens[0]?.v)){
-    const end=until(j+1,new Set(['USING',';','RETURNING','BULK']));
-    if(end>=0&&split(j+1,end)?.length&&['USING',';'].includes(w(end)))j=end;
-   }
-   // RETURNING and bulk variants have different bind ownership.
-   if(w(j)===';'||w(j)==='USING'||w(j)===undefined){
-    const end=w(j)==='USING'?until(j+1,new Set([';','RETURNING','INTO'])):j;
-    const args=w(j)==='USING'&&end>=0&&w(end)===';'?split(j+1,end):w(j)!=='USING'?[]:null;
-    const supported=['SELECT','WITH','INSERT','UPDATE','DELETE','MERGE','BEGIN','DECLARE','CALL'].includes(innerTokens[0]?.v)&&!innerTokens.some(x=>x.v==='RETURNING');
-    if(args&&supported){const expected=bindCount(innerTokens);
-     if(expected!==null&&expected!==args.length)note(i,'binds','Динамический SQL · число bind-параметров и USING','Dynamic SQL · bind placeholders / USING',expected+' ≠ '+args.length,'strong');
+   const kind=innerTokens[0]?.v;
+   const query=['SELECT','WITH'].includes(kind);
+   const dml=['UPDATE','DELETE','INSERT'].includes(kind);
+   if(!ordinary&&!['BEGIN','DECLARE','CALL'].includes(kind))return;
+   if(ordinary&&innerTokens.some(x=>x.v===';'))return;
+   // INTO and BULK COLLECT INTO describe result targets, independent of USING.
+   if(query&&w(i)==='EXECUTE'){
+    if(w(j)==='BULK'&&w(j+1)==='COLLECT'&&w(j+2)==='INTO')j+=2;
+    if(w(j)==='INTO'){
+     const end=until(j+1,new Set(['USING',';','RETURNING','BULK']));
+     if(end<0||!split(j+1,end)?.length)return;
+     j=end;
     }
    }
+   const returning=innerTokens.findIndex(x=>['RETURNING','RETURN'].includes(x.v));
+   if(returning>=0&&!dml)return;
+   let args=[];
+   if(w(j)==='USING'){
+    const end=until(j+1,new Set([';','RETURNING','RETURN','INTO']));
+    if(end<0)return;
+    args=split(j+1,end);
+    if(!args?.length)return;
+    j=end;
+   }
+   if(returning>=0){
+    // Accept only a direct list of output placeholders and simple target variables.
+    if(!['RETURNING','RETURN'].includes(w(j)))return;
+    j++;
+    if(w(j)==='BULK'&&w(j+1)==='COLLECT')j+=2;
+    if(w(j)!=='INTO')return;
+    const end=until(j+1,new Set([';']));
+    const targets=end<0?null:split(j+1,end);
+    if(!targets?.length||!targets.every(([a,b])=>b===a+1&&id(w(a))))return;
+    const into=innerTokens.findIndex((x,k)=>k>returning&&x.v==='INTO');
+    if(into<=returning+1||innerTokens.slice(returning,into).some(x=>x.v===':'))return;
+    const outputs=innerTokens.slice(into+1);
+    const count=bindCount(outputs);
+    if(!count||outputs.length!==3*count-1||!outputs.every((x,k)=>k%3===0?x.v===':':k%3===2?x.v===',':true))return;
+    if(count!==targets.length)note(i,'binds-out','Динамический SQL · выходные параметры RETURNING / INTO','Dynamic SQL · RETURNING placeholders / INTO targets',count+' ≠ '+targets.length,'strong');
+   }else if(![';',undefined].includes(w(j)))return;
+   const expected=bindCount(returning<0?innerTokens:innerTokens.slice(0,returning));
+   if(expected!==null&&expected!==args.length)note(i,'binds','Динамический SQL · число bind-параметров и USING','Dynamic SQL · bind placeholders / USING',expected+' ≠ '+args.length,'strong');
   }catch{note(i,'dynamic-syntax','Сверьте кавычки и скобки в итоговом SQL','Check quotes and parentheses in generated SQL')}
  }
  // Parse declared signatures with named/default parameters. Only local unqualified calls are compared.
@@ -335,7 +364,7 @@ const diagnosticCodes={
  date:['ORA-01830','ORA-01839','ORA-01840','ORA-01841','ORA-01843','ORA-01847','ORA-01858','ORA-01861'],
  'missing-expression':['ORA-00936','ORA-00933'], 'unexpected-clause':['ORA-00933','ORA-00936'],
  'date-nls':['ORA-01843','ORA-01861'],'dynamic-syntax':['ORA-00900','ORA-00907','ORA-00933','ORA-00936','PLS-00103','ORA-01756'],
- 'dynamic-unknown':['ORA-00900','ORA-00933','ORA-00936','ORA-01006','ORA-01008'],binds:['ORA-01006','ORA-01008','ORA-01036'],
+ 'dynamic-unknown':['ORA-00900','ORA-00933','ORA-00936','ORA-01006','ORA-01008'],'binds-out':['ORA-01006','ORA-01008','ORA-01036','ORA-00947'],binds:['ORA-01006','ORA-01008','ORA-01036'],
  exception:['ORA-06510','ORA-06512','ORA-06502'],'exception-stack':[]
 };
 function rankedEvidence(source,errors,tokens){
