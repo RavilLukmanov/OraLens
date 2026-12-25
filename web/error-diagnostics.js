@@ -50,7 +50,7 @@ Object.assign(errorCatalog,{
 'ORA-12899':['Значение длиннее столбца. Сравните LENGTH и LENGTHB.','Value too long. Compare LENGTH and LENGTHB.'],
 'PLS-00302':['Компонент не объявлен. Проверьте спецификацию пакета.','Component not declared. Inspect the package specification.'],
 'PLS-00307':['Подходят несколько перегрузок. Уточните типы аргументов.','Ambiguous overload. Check argument types.'],
-'PLS-00394':['Число переменных FETCH не совпадает с проекцией курсора.','Match FETCH targets to cursor columns.']
+'PLS-00394':['Сопоставьте по порядку столбцы SELECT курсора и получатели FETCH INTO. Для BULK COLLECT проверьте коллекции. Одна запись RECORD может принимать несколько полей. LIMIT задаёт число строк в порции.','Match cursor SELECT columns to FETCH INTO targets in order. Check collections for BULK COLLECT. One record can hold multiple fields. LIMIT controls the batch row count.']
 });
 Object.assign(errorCatalog,{
  "ORA-00018": [

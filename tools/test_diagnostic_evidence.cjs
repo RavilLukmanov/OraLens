@@ -123,7 +123,26 @@ const cases=[
  ["begin execute immediate 'delete from t returning id,x into :a,:b' returning into r.id; end;",'binds-out'],
  ["begin execute immediate 'delete from t returning id,x into :a,:b' returning into r.id,r.x; end;",null],
  ["begin execute immediate 'begin p(:x,:x); return; end;'; end;",'binds'],
- ["begin execute immediate 'begin p(:x,:x); return; end;' using v; end;",null]
+ ["begin execute immediate 'begin p(:x,:x); return; end;' using v; end;",null],
+ ['select a,b,c bulk collect into xs,ys from t;', 'into'],
+ ['select a,b bulk collect into records from t;', null],
+ ['select * bulk collect into xs,ys from t;', null],
+ ['select t.* bulk collect into xs,ys from t;', null],
+ ['select nvl(a,b),c bulk collect into xs,ys from t;', null],
+ ['select a,b into x(1) from t;', null],
+ ['declare cursor c is select id from t; begin fetch c into a,b; end;', 'fetch-width'],
+ ['declare cursor c is select id,x from t; begin fetch c into a,b; end;', null],
+ ['declare cursor c is select id,x from t; begin fetch c into rec; end;', null],
+ ['declare cursor c is select * from t; begin fetch c into a,b; end;', null],
+ ['declare cursor c is select id,x,y from t; begin fetch c bulk collect into a,b limit 10; end;', 'fetch-width'],
+ ['declare cursor c is select id,x from t; begin fetch c bulk collect into a,b limit n; end;', null],
+ ['declare cursor c is select id,x from t; begin fetch c bulk collect into rows_tab limit n; end;', null],
+ ['declare cursor c(p number) is select nvl(id,p) from t; begin fetch c into a,b; end;', 'fetch-width'],
+ ['declare cursor c is select id,x from t; begin fetch c into r.a; end;', 'fetch-width'],
+ ['declare cursor c is select id from t; begin fetch other_cursor into a,b; end;', null],
+ ['declare cursor c is select id from t; begin null; end; begin fetch c into a,b; end;', null],
+ ['declare cursor c is select id from t; begin fetch c into a(1),b; end;', null],
+ ['select id from t fetch first 10 rows only',null]
 ];
 for(const [sql,expected] of cases){
  const hits=scan(sql);
@@ -159,3 +178,9 @@ const widthHit=rankedEvidence(widthSql,readErrors('ORA-00947: not enough values'
 assert.ok(widthHit.relevant);
 assert.equal(widthHit.detail,'2 ≠ 1');
 assert.equal(widthHit.token.at,widthSql.indexOf('returning'));
+
+const fetchSql='declare cursor c is select id from t; begin fetch c into x,y; end;';
+const fetchHit=rankedEvidence(fetchSql,readErrors('PLS-00394: wrong number of values'),tokenize(fetchSql)).findings[0];
+assert.ok(fetchHit.relevant);
+assert.equal(fetchHit.detail,'1 ≠ 2');
+assert.equal(fetchHit.token.at,fetchSql.indexOf('fetch'));

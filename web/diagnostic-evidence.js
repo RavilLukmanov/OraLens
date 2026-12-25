@@ -158,8 +158,9 @@ function inspectStatement(source,tokens,inner=false){
   const start=['DISTINCT','ALL','UNIQUE'].includes(w(a))?a+1:a;
   const j=until(start,new Set(['FROM','INTO',';','UNION','INTERSECT','MINUS']));
   if(j<0||!['FROM','INTO'].includes(w(j)))return null;
-  const parts=split(start,j);
-  return parts&&!parts.some(wildcard)?{parts,j}:null;
+  const bulk=w(j)==='INTO'&&w(j-2)==='BULK'&&w(j-1)==='COLLECT';
+  const parts=split(start,bulk?j-2:j);
+  return parts?.length&&!parts.some(wildcard)?{parts,j,bulk}:null;
  }
  function bindCount(items){
   const names=[];
@@ -303,10 +304,37 @@ function inspectStatement(source,tokens,inner=false){
   else if(matches.every(x=>x.outLiteral))note(i,'args-out','OUT-параметр требует переменной','OUT parameter requires an assignable variable','','strong');
   else if(matches.every(x=>x.typeMismatch))note(i,'args-type','Типы аргументов отличаются от объявлений','Call argument types differ from local declarations');
  }
+ // Only bind FETCH to unambiguous declarations in a single simple unit.
+ const cursors=new Map();
+ let units=0;
+ for(let k=0;k<t.length;k++){
+  if(w(k)==='BEGIN'&&++units>1){cursors.clear();break}
+  if(w(k)!=='CURSOR'||!id(w(k+1)))continue;
+  const name=w(k+1);
+  let j=k+2;
+  if(w(j)==='('&&pairs.has(j))j=pairs.get(j)+1;
+  const src=w(j)==='IS'&&w(j+1)==='SELECT'?selectParts(j+2):null;
+  cursors.set(name,!cursors.has(name)&&src&&w(src.j)==='FROM'?{at:k,width:src.parts.length}:null);
+ }
+ function fetchWidth(i){
+  const cur=cursors.get(w(i+1));
+  if(!cur||cur.at>=i||units!==1)return;
+  let j=i+2;
+  const bulk=w(j)==='BULK'&&w(j+1)==='COLLECT';
+  if(bulk)j+=2;
+  if(w(j)!=='INTO')return;
+  const end=until(j+1,new Set(bulk?['LIMIT',';']:[';']));
+  if(end<0)return;
+  const dst=split(j+1,end);
+  if(!dst?.length||!dst.every(outputTarget)||dst.length===cur.width)return;
+  if(dst.length===1&&dst[0][1]===j+2)return;
+  note(i,'fetch-width','FETCH · столбцы курсора / получатели INTO','FETCH · cursor columns / INTO targets',cur.width+' ≠ '+dst.length,'strong');
+ }
  const filters=[false];
  for(let i=0;i<t.length&&out.length<100;i++){
   const a=w(i),b=w(i+1);
   syntax(i);
+  if(a==='FETCH')fetchWidth(i);
   if(['INSERT','UPDATE','DELETE'].includes(a)&&(i===0||[';','BEGIN','THEN','ELSE','LOOP'].includes(w(i-1)))&&b!=='SET')returningWidth(i);
   if(a==='(')filters.push(filters.at(-1));
   if(a===')'&&filters.length>1)filters.pop();
@@ -327,10 +355,14 @@ function inspectStatement(source,tokens,inner=false){
   }
   if(a==='SELECT'){
    const src=selectParts(i+1);
-   if(src&&w(src.j)==='INTO'&&w(src.j-1)!=='COLLECT'){
+   if(src&&w(src.j)==='INTO'){
     const end=until(src.j+1,new Set(['FROM']));
     const dst=end>=0?split(src.j+1,end):null;
-    if(dst&&dst.length!==src.parts.length)note(i,'into','SELECT / INTO'+(dst.length===1?' · возможна запись RECORD':''),'SELECT / INTO'+(dst.length===1?' · a record target may be valid':''),src.parts.length+' ≠ '+dst.length,dst.length===1?'candidate':'strong');
+    if(dst?.length&&dst.every(outputTarget)&&dst.length!==src.parts.length){
+     const record=dst.length===1&&dst[0][1]===src.j+2;
+     const label=src.bulk?'SELECT / BULK COLLECT INTO':'SELECT / INTO';
+     if(!(record&&src.bulk))note(i,'into',label+(record?' · возможна запись RECORD':''),label+(record?' · a record target may be valid':''),src.parts.length+' ≠ '+dst.length,record?'candidate':'strong');
+    }
    }
   }
   if(b==='('&&pairs.has(i+1)){
@@ -381,6 +413,7 @@ function inspectStatement(source,tokens,inner=false){
  return out;
 }
 const diagnosticCodes={
+ 'fetch-width':['PLS-00394'],
  'returning-width':['ORA-00947','ORA-00913','PLS-00394','PLS-00396'],
  insert:['PLS-00396','ORA-00913','ORA-00947'],into:['PLS-00394','ORA-00947','ORA-00913'],
  args:['PLS-00306','PLS-00307'], 'args-type':['PLS-00306','PLS-00382','ORA-00932','ORA-06502'],
