@@ -4,6 +4,8 @@ Review Oracle SQL and PL/SQL locally without connecting to a database. Choose Or
 
 ## What changed since 1.2.0
 
+- In single-query browser review, OL009, OL011 and OL012 outside simple SELECT statements appear as additional hints, separate from shared rule counts and exports. Mixed logs and Visual Basic blocks can now receive input-specific guidance.
+
 - Desktop and Online can rank source hints against an Oracle error stack. Confirm the object and reported line before editing.
 - Review literal assignments, cursor use, dynamic SQL, SELECT INTO and UNION positions. Desktop can use an imported catalog for selected conversion hints.
 - Reproduce the [benchmark](benchmarks/README.md) or [four diagnostic examples](docs/diagnostic-demo.md). The 25 shared rules now compare source positions in CI.

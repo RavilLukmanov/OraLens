@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- In single-query browser review, OL009, OL011 and OL012 outside simple SELECT statements appear as additional hints, separate from shared rule counts and exports. Mixed logs and Visual Basic blocks can now receive input-specific guidance.
+
 - Aligned browser source positions for ten shared checks. CI now compares rule codes, multiplicities and source positions for all 25 shared checks. Added a public benchmark exporter and four diagnostic examples with controls.
 
 - Extended PL/SQL diagnostics to nested blocks, routine-local declarations, simple string transfers, %TYPE and named %ROWTYPE fields. Added SELECT INTO hints for reported ORA-01403 and ORA-01422.

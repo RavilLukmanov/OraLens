@@ -6,6 +6,8 @@ The last command compares finding codes and multiplicities for 25 shared rules a
 The test requires zero differences in finding codes and multiplicities for those inputs. Both engines now flag ordinary static DELETE and UPDATE at procedural statement boundaries.
 The test also compares one-based line and Unicode code-point column for all 25 shared rules. Explanations, schema checks and general SQL equivalence are outside its scope.
 
+For OL009, OL011 and OL012 the shared totals apply to simple SELECT statements. In the single-query browser view, token matches outside that scope are still visible under Additional browser hints. Batch summaries and JSON exclude those additional matches. This distinction keeps the parity measurement explicit. Unparseable inputs do not count as clean results.
+
 ## Offline bundles
 
 The [shared error parser and catalog](web/error-diagnostics.js) are bundled into both editors. Run `node tools/test_error_diagnostics.cjs` to validate log formats, roles and source mapping. Logs stay in the local UI. Named frames require an explicitly matching qualified source. Anonymous frames and uncertain source offsets cannot be linked automatically.

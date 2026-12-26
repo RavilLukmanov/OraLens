@@ -38,6 +38,12 @@ with sync_playwright() as pw:
     assert notes.count()==2 and "OL026" in notes.first.inner_text()
     notes.last.click()
     assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)")=="="
+    sql.fill("begin select upper(x) into v from t where upper(x)='A'; end;")
+    page.click("#run")
+    assert notes.count()==0 and "Additional browser hints" in page.inner_text("#profile")
+    page.locator("#profile details").last.locator("summary").click()
+    page.locator("#profile button").last.click()
+    assert sql.evaluate("q=>q.selectionStart===q.value.lastIndexOf('upper')")
     sql.fill("select 'oops")
     assert notes.count()==0
     page.click("#run")

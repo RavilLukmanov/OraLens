@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pLZVAhadIPLhdLwgTJ/rMFrNB1O3EOJPusRKELbMuT8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vss7MaLAJXpr7IHsIF/I50OwlntVwrlU+zkMPEnecAQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -412,11 +412,39 @@ function literalNull(t,index,direction){
  if(direction===-1&&t[index]?.v===')'&&/^[A-Z][A-Z0-9_$#]*$/.test(t[j]?.v||'')&&!['WHERE','AND','OR','IF','ELSIF','WHEN','ON','HAVING','NOT'].includes(t[j].v))return false;
  return !['+','-','*','/','||','.'].includes(t[j]?.v);
 }
-function review(s){
+// Python performance.hints limits these three rules to simple SELECTs.
+// Keep broader token matches visible as separate browser suggestions.
+function review(s,supplemental=null){
  if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
  let loops=0,dynamic=false,aggregate=-1;
  const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
- function note(code,i){findings.push({code,at:t[i].at,end:t[i].end})}
+ const flat=new Uint8Array(t.length);
+ let start=0,complex=false;
+ for(let j=0;j<=t.length;j++){
+  const v=word(j);
+  if(j===t.length||v===';'){
+   if(word(start)==='SELECT'&&!complex)flat.fill(1,start,j);
+   start=j+1; complex=false;
+  }else if(j>start&&['SELECT','UNION','MINUS','INTERSECT','CONNECT','MODEL','MATCH_RECOGNIZE'].includes(v))complex=true;
+ }
+ function note(code,i){
+  const hit={code,at:t[i].at,end:t[i].end};
+  if(!flat[i]&&['OL009','OL011','OL012'].includes(code)){
+   if(supplemental)supplemental.push(hit);
+  }else findings.push(hit);
+ }
+ function inputError(message,i){
+  const err=Error(message);
+  const line=t[i]?s.slice(0,t[i].at).split('\n').length:null;
+  if(/plan hash value|predicate information|explain plan/i.test(s)&&(/^[ \t]*\d+[.:]\d+[.:]/m.test(s)||/^\s*end select\b/im.test(s)))err.kind='trace';
+  else if(/^\s*end select\b/im.test(s)&&/^\s*end (function|sub)\b/im.test(s))err.kind='vb';
+  if(line)err.sourceLine=line;
+  throw err;
+ }
+ if(t.some((x,i)=>x.v==='END'&&word(i+1)==='SELECT')&&
+    t.some((x,i)=>x.v==='END'&&['SUB','FUNCTION'].includes(word(i+1)))&&
+    /^\s*end select\b/im.test(s)&&/^\s*end (function|sub)\b/im.test(s))
+  inputError('Extract SQL from Visual Basic before review.',0);
  for(let i=0;i<t.length;i++){
   const w=word(i),next=word(i+1),prev=word(i-1),frame=stack[stack.length-1];
   const statementLevel=stack.every((f,k)=>k===0||f.caseStmt);
@@ -433,7 +461,7 @@ function review(s){
   }
   if(w==='CASE'&&prev!=='END'){
    const caseStmt=statementLevel&&['BEGIN',';','LOOP','THEN','ELSE'].includes(prev);
-   stack.push({caseExpr:true,caseStmt});
+   stack.push({caseExpr:true,caseStmt,at:i});
   }
   if(frame.caseExpr&&['WHEN','THEN','ELSE'].includes(w)){
    frame.filter=w==='WHEN';frame.logic=null;frame.reported=false;frame.between=false;
@@ -461,7 +489,7 @@ function review(s){
    if(word(close)===')'&&(forward||reverse))note('OL009',i);
   }
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
-  if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
+  if(w===')'){if(stack.length===1)inputError('Unexpected closing parenthesis.',i);stack.pop();continue}
   if(w===';'){
    while(stack.at(-1)?.caseExpr&&!stack.at(-1)?.caseStmt)stack.pop();
    if(stack.some((f,k)=>k>0&&!f.caseStmt))throw Error('Check parentheses before the semicolon.');
@@ -491,7 +519,7 @@ function review(s){
  }
  if(stack.some((f,k)=>k>0&&!f.caseExpr))throw Error('Unclosed parenthesis.');
  if(stack.at(-1)?.caseStmt)throw Error('Unclosed procedural CASE. Expected END CASE.');
- if(stack.at(-1)?.caseExpr)throw Error('Unclosed CASE expression. Expected END.');
+ if(stack.at(-1)?.caseExpr)inputError('Unclosed CASE expression. Expected END.',stack.at(-1).at);
  extra(t,note,s);return findings.sort((a,b)=>a.at-b.at);
 }
 const errorCatalog={
@@ -2737,6 +2765,9 @@ function formatSQL(s){
  return out+s.slice(pos);
 }
 function errorText(e){
+ if(e.kind==='vb')return tr('Visual Basic block detected. Extract the SQL text before review.','Обнаружен блок Visual Basic. Для проверки выделите только текст SQL.');
+ if(e.kind==='trace')return tr('Execution log detected. Separate the query from the plan and timestamps.','Обнаружен журнал выполнения. Отделите запрос от плана и отметок времени.');
+ if(e.sourceLine)return tr('Line ','Строка ')+e.sourceLine+' · '+errorText({message:e.message});
  if(!ru)return e.message;
  if(e.message.startsWith('Limit'))return 'Лимит — 500 000 символов.';
  return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unclosed procedural CASE. Expected END CASE.':'Не закрыт оператор CASE. Ожидается END CASE.','Unclosed CASE expression. Expected END.':'Не закрыто выражение CASE. Ожидается END.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
@@ -2880,7 +2911,7 @@ function reset(){fault=-1;el("diagnosis").replaceChildren();el('diff').replaceCh
 function analyze(){
  reset();const s=sql.value;if(!s.trim())return;ran=true;
  try{
-  const notes=review(s),lines=[0],columns=new Uint32Array(s.length+1);
+  const supplemental=[],notes=review(s,supplemental),lines=[0],columns=new Uint32Array(s.length+1);
   for(let j=0;j<s.length;j++){if(s[j]==='\n')lines.push(j+1);else columns[j+1]=columns[j]+(s.codePointAt(j)>65535?0:1)}
   let row=0;
   const p=profile(s,notes,true),panel=el('profile');
@@ -2890,12 +2921,28 @@ function analyze(){
   details.append(head,tr('P1 first, P3 last. Static hints only. Compare actual rows and buffer reads in Oracle before changing SQL.','Сначала P1, затем P2 и P3. Статические подсказки. Перед изменениями сравните фактические строки и чтения буферов в Oracle.'));
   for(const tip of p.tips){const line=document.createElement('p');line.textContent='P'+tip.priority+' · '+tip.key+' · '+certainty(tip.key)+' · '+tr(tip.en,tip.ru);details.append(line)}
   panel.append(details);
+  if(supplemental.length){
+   const more=document.createElement('details'),label=document.createElement('summary');
+   label.textContent=tr('Additional browser hints','Дополнительные подсказки браузера')+' · '+supplemental.length;
+   more.append(label,tr('Outside flat SELECT scope. Excluded from rule totals and exports.','Вне простых SELECT. Не включены в счётчик правил и экспорт.'));
+   let index=0;
+   for(const hit of supplemental.slice(0,100)){
+    while(lines[index+1]<=hit.at)index++;
+    const link=document.createElement('button');
+    link.textContent=hit.code+' · '+info(hit.code)[0]+tr(' · Line ',' · Строка ')+(index+1);
+    link.onclick=()=>{sql.focus();sql.setSelectionRange(hit.at,hit.end)};
+    more.append(link);
+   }
+   if(supplemental.length>100)more.append(tr('Showing the first 100.','Показаны первые 100.'));
+   panel.append(more);
+  }
   report={profile:p,checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
    while(lines[row+1]<=at)row++;
    return {code,severity:severity(code),confidence:confidence(code),line:row+1,column:columns[at]+1,message:info(code)[1]};
   })};
   stats(el('stats'),report.summary);el('export').disabled=false;
   state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
+  if(supplemental.length)state.textContent+=tr(' Additional browser hints: ',' Дополнительные подсказки браузера: ')+supplemental.length;
   const visible=notes.map((n,i)=>({...n,i})).filter(matches);
   dashboard(visible,p);
   if(notes.length!==visible.length)state.textContent+=tr(' Visible: ',' По фильтру: ')+visible.length;

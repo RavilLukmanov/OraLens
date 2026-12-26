@@ -142,6 +142,9 @@ function formatSQL(s){
  return out+s.slice(pos);
 }
 function errorText(e){
+ if(e.kind==='vb')return tr('Visual Basic block detected. Extract the SQL text before review.','Обнаружен блок Visual Basic. Для проверки выделите только текст SQL.');
+ if(e.kind==='trace')return tr('Execution log detected. Separate the query from the plan and timestamps.','Обнаружен журнал выполнения. Отделите запрос от плана и отметок времени.');
+ if(e.sourceLine)return tr('Line ','Строка ')+e.sourceLine+' · '+errorText({message:e.message});
  if(!ru)return e.message;
  if(e.message.startsWith('Limit'))return 'Лимит — 500 000 символов.';
  return {'Unclosed quoted text.':'Не закрыты кавычки.','Unclosed alternative string.':'Не закрыт литерал с альтернативными кавычками.','Unclosed block comment.':'Не закрыт комментарий.','Unclosed parenthesis.':'Не закрыта скобка.','Unclosed procedural CASE. Expected END CASE.':'Не закрыт оператор CASE. Ожидается END CASE.','Unclosed CASE expression. Expected END.':'Не закрыто выражение CASE. Ожидается END.','Unexpected closing parenthesis.':'Лишняя закрывающая скобка.'}[e.message]||'Проверьте скобки и разделители запросов.';
@@ -285,7 +288,7 @@ function reset(){fault=-1;el("diagnosis").replaceChildren();el('diff').replaceCh
 function analyze(){
  reset();const s=sql.value;if(!s.trim())return;ran=true;
  try{
-  const notes=review(s),lines=[0],columns=new Uint32Array(s.length+1);
+  const supplemental=[],notes=review(s,supplemental),lines=[0],columns=new Uint32Array(s.length+1);
   for(let j=0;j<s.length;j++){if(s[j]==='\n')lines.push(j+1);else columns[j+1]=columns[j]+(s.codePointAt(j)>65535?0:1)}
   let row=0;
   const p=profile(s,notes,true),panel=el('profile');
@@ -295,12 +298,28 @@ function analyze(){
   details.append(head,tr('P1 first, P3 last. Static hints only. Compare actual rows and buffer reads in Oracle before changing SQL.','Сначала P1, затем P2 и P3. Статические подсказки. Перед изменениями сравните фактические строки и чтения буферов в Oracle.'));
   for(const tip of p.tips){const line=document.createElement('p');line.textContent='P'+tip.priority+' · '+tip.key+' · '+certainty(tip.key)+' · '+tr(tip.en,tip.ru);details.append(line)}
   panel.append(details);
+  if(supplemental.length){
+   const more=document.createElement('details'),label=document.createElement('summary');
+   label.textContent=tr('Additional browser hints','Дополнительные подсказки браузера')+' · '+supplemental.length;
+   more.append(label,tr('Outside flat SELECT scope. Excluded from rule totals and exports.','Вне простых SELECT. Не включены в счётчик правил и экспорт.'));
+   let index=0;
+   for(const hit of supplemental.slice(0,100)){
+    while(lines[index+1]<=hit.at)index++;
+    const link=document.createElement('button');
+    link.textContent=hit.code+' · '+info(hit.code)[0]+tr(' · Line ',' · Строка ')+(index+1);
+    link.onclick=()=>{sql.focus();sql.setSelectionRange(hit.at,hit.end)};
+    more.append(link);
+   }
+   if(supplemental.length>100)more.append(tr('Showing the first 100.','Показаны первые 100.'));
+   panel.append(more);
+  }
   report={profile:p,checks:25,summary:tally(notes),findings:notes.map(({code,at})=>{
    while(lines[row+1]<=at)row++;
    return {code,severity:severity(code),confidence:confidence(code),line:row+1,column:columns[at]+1,message:info(code)[1]};
   })};
   stats(el('stats'),report.summary);el('export').disabled=false;
   state.textContent=notes.length?tr(notes.length+' found · Click to navigate.','Найдено '+notes.length+' · Нажмите для перехода.'):tr('No matches in 25 checks. SQL validity was not checked.','Совпадений по 25 правилам нет. Синтаксис не проверялся.');
+  if(supplemental.length)state.textContent+=tr(' Additional browser hints: ',' Дополнительные подсказки браузера: ')+supplemental.length;
   const visible=notes.map((n,i)=>({...n,i})).filter(matches);
   dashboard(visible,p);
   if(notes.length!==visible.length)state.textContent+=tr(' Visible: ',' По фильтру: ')+visible.length;

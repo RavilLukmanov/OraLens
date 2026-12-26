@@ -468,3 +468,19 @@ const pkg="create or replace package body app.demo as\nprocedure p is v varchar2
 const pkgHit=rankedEvidence(pkg,readErrors('ORA-06502: value error\nORA-06512: at "APP.DEMO", line 3'),tokenize(pkg)).findings[0];
 assert.ok(pkgHit.nearby&&pkgHit.relevant);
 assert.equal(pkgHit.token.at,pkg.lastIndexOf('v:='));
+
+const checkScope=vm.runInNewContext(code+'\n;review');
+for(const [sql,rule] of [
+ ["begin select x into v from t where upper(x)='A'; end;",'OL009'],
+ ["select * from (select x from t where x like '%x')",'OL011'],
+ ["with x as (select * from a cross join b) select * from x",'OL012']
+]){
+ const hints=[];
+ assert.ok(!checkScope(sql,hints).some(h=>h.code===rule));
+ assert.equal(hints.length,1);
+ assert.equal(hints[0].code,rule);
+}
+assert.throws(()=>checkScope('Function Demo()\nSelect Case n\nEnd Select\nEnd Function'),e=>e.kind==='vb');
+assert.throws(()=>checkScope('12:01:00 Plan hash value: 42\n)'),e=>e.kind==='trace');
+assert.throws(()=>checkScope('select 1\n) from dual'),e=>e.sourceLine===2);
+console.log('Supplemental checks and non-SQL input diagnostics passed');

@@ -4,6 +4,8 @@
 
 # OraLens
 
+**Find the likely source of an Oracle error offline.** Paste SQL or PL/SQL and the Oracle error stack. Jump to the suspected expression and check the suggested next step. Desktop can use a local schema export. No database connection or cloud service is required.
+
 OraLens is an independent project and is not affiliated with Oracle Corporation.
 
 ![PyPI downloads per month](https://img.shields.io/pypi/dm/oralens) ![GitHub stars](https://img.shields.io/github/stars/RavilLukmanov/OraLens) ![PyPI version](https://img.shields.io/pypi/v/oralens)

@@ -323,11 +323,39 @@ function literalNull(t,index,direction){
  if(direction===-1&&t[index]?.v===')'&&/^[A-Z][A-Z0-9_$#]*$/.test(t[j]?.v||'')&&!['WHERE','AND','OR','IF','ELSIF','WHEN','ON','HAVING','NOT'].includes(t[j].v))return false;
  return !['+','-','*','/','||','.'].includes(t[j]?.v);
 }
-function review(s){
+// Python performance.hints limits these three rules to simple SELECTs.
+// Keep broader token matches visible as separate browser suggestions.
+function review(s,supplemental=null){
  if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
  let loops=0,dynamic=false,aggregate=-1;
  const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
- function note(code,i){findings.push({code,at:t[i].at,end:t[i].end})}
+ const flat=new Uint8Array(t.length);
+ let start=0,complex=false;
+ for(let j=0;j<=t.length;j++){
+  const v=word(j);
+  if(j===t.length||v===';'){
+   if(word(start)==='SELECT'&&!complex)flat.fill(1,start,j);
+   start=j+1; complex=false;
+  }else if(j>start&&['SELECT','UNION','MINUS','INTERSECT','CONNECT','MODEL','MATCH_RECOGNIZE'].includes(v))complex=true;
+ }
+ function note(code,i){
+  const hit={code,at:t[i].at,end:t[i].end};
+  if(!flat[i]&&['OL009','OL011','OL012'].includes(code)){
+   if(supplemental)supplemental.push(hit);
+  }else findings.push(hit);
+ }
+ function inputError(message,i){
+  const err=Error(message);
+  const line=t[i]?s.slice(0,t[i].at).split('\n').length:null;
+  if(/plan hash value|predicate information|explain plan/i.test(s)&&(/^[ \t]*\d+[.:]\d+[.:]/m.test(s)||/^\s*end select\b/im.test(s)))err.kind='trace';
+  else if(/^\s*end select\b/im.test(s)&&/^\s*end (function|sub)\b/im.test(s))err.kind='vb';
+  if(line)err.sourceLine=line;
+  throw err;
+ }
+ if(t.some((x,i)=>x.v==='END'&&word(i+1)==='SELECT')&&
+    t.some((x,i)=>x.v==='END'&&['SUB','FUNCTION'].includes(word(i+1)))&&
+    /^\s*end select\b/im.test(s)&&/^\s*end (function|sub)\b/im.test(s))
+  inputError('Extract SQL from Visual Basic before review.',0);
  for(let i=0;i<t.length;i++){
   const w=word(i),next=word(i+1),prev=word(i-1),frame=stack[stack.length-1];
   const statementLevel=stack.every((f,k)=>k===0||f.caseStmt);
@@ -344,7 +372,7 @@ function review(s){
   }
   if(w==='CASE'&&prev!=='END'){
    const caseStmt=statementLevel&&['BEGIN',';','LOOP','THEN','ELSE'].includes(prev);
-   stack.push({caseExpr:true,caseStmt});
+   stack.push({caseExpr:true,caseStmt,at:i});
   }
   if(frame.caseExpr&&['WHEN','THEN','ELSE'].includes(w)){
    frame.filter=w==='WHEN';frame.logic=null;frame.reported=false;frame.between=false;
@@ -372,7 +400,7 @@ function review(s){
    if(word(close)===')'&&(forward||reverse))note('OL009',i);
   }
   if(w==='('){stack.push({filter:frame.filter,list:prev==='IN'&&word(i-2)==='NOT'});continue}
-  if(w===')'){if(stack.length===1)throw Error('Unexpected closing parenthesis.');stack.pop();continue}
+  if(w===')'){if(stack.length===1)inputError('Unexpected closing parenthesis.',i);stack.pop();continue}
   if(w===';'){
    while(stack.at(-1)?.caseExpr&&!stack.at(-1)?.caseStmt)stack.pop();
    if(stack.some((f,k)=>k>0&&!f.caseStmt))throw Error('Check parentheses before the semicolon.');
@@ -402,6 +430,6 @@ function review(s){
  }
  if(stack.some((f,k)=>k>0&&!f.caseExpr))throw Error('Unclosed parenthesis.');
  if(stack.at(-1)?.caseStmt)throw Error('Unclosed procedural CASE. Expected END CASE.');
- if(stack.at(-1)?.caseExpr)throw Error('Unclosed CASE expression. Expected END.');
+ if(stack.at(-1)?.caseExpr)inputError('Unclosed CASE expression. Expected END.',stack.at(-1).at);
  extra(t,note,s);return findings.sort((a,b)=>a.at-b.at);
 }

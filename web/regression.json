@@ -398,5 +398,8 @@
   {
     "sql": "select upper(title) from books",
     "codes": []
-  }
+  },
+  {"sql":"begin select x into v from t where upper(x)='A'; end;", "codes":[]},
+  {"sql":"select * from (select x from t where x like '%x')", "codes":[]},
+  {"sql":"with x as (select * from a cross join b) select * from x", "codes":[]}
 ]
