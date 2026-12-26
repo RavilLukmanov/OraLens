@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Desktop uses imported column types for numeric comparisons and TO_NUMBER in simple single-table queries. Select a hint to highlight the column. These are candidates only. OraLens cannot inspect stored values.
+- Extended Desktop conversion hints to flat joins, one direct-projection CTE and conditional expressions. DECODE checks search and return types separately. Added 30 catalog scenarios.
+
+- Desktop uses imported column types for numeric comparisons and TO_NUMBER in supported SELECT queries. Select a hint to highlight the column. These are candidates only. OraLens cannot inspect stored values.
 
 - Added local dynamic SQL hints for empty or misplaced clauses, literal NULL, bind modes, SELECT target counts and missing or unexpected RETURNING clauses. Added 26 synthetic cases.
 

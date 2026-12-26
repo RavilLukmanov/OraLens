@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bG44kuzNffvF2jHyizseOxAlCWEx4zamJ8kDktk73Og='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sNudtbJCu/hsIZ3KOHkkz1y6CxW9hNyqNIINDu2TOjw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -970,7 +970,7 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    const v=w(j);
    if(dir<0&&v===')'&&reversePairs.has(j)){j=reversePairs.get(j)-1;continue}
    if(dir>0&&v==='('&&pairs.has(j)){j=pairs.get(j)+1;continue}
-   if(boundaries.has(v)||v==='('||v===')')break;
+   if(boundaries.has(v)||v==='('||v===')'||(lookup&&['JOIN','INNER','LEFT','RIGHT','FULL','CROSS'].includes(v)))break;
    j+=dir;
   }
   if(steps>=64)return null;
@@ -980,30 +980,86 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
   return (b===a+1&&id(w(a))&&!['NULL','TRUE','FALSE','STRING_LITERAL','QUOTED_ID','SYSDATE','SYSTIMESTAMP','CURRENT_DATE','CURRENT_TIMESTAMP','ROWNUM','LEVEL','USER'].includes(w(a)))||
    (b===a+3&&id(w(a))&&w(a+1)==='.'&&id(w(a+2))&&!['STRING_LITERAL','QUOTED_ID'].includes(w(a+2)));
  }
- // Bind metadata only for an unambiguous single-table SELECT.
+ // Resolve a flat SELECT, optionally preceded by one direct-projection CTE.
  function resolveColumns(){
-  if(!rows?.length||w(0)!=='SELECT'||t.some(({v},i)=>
-   (i>0&&v==='SELECT')||(v===';'&&i<t.length-1)||['QUOTED_ID','JOIN','WITH','INTO','@','UNION','MINUS','INTERSECT'].includes(v)))return null;
-  let j=until(1,new Set(['FROM']));
-  if(j<0)return null;
-  j++;
-  const owner=w(j+1)==='.'?w(j):null;
-  if(owner)j+=2;
-  const table=w(j++);
-  if(!id(table))return null;
-  const stops=new Set([undefined,';','WHERE','GROUP','ORDER','HAVING','FETCH','OFFSET','FOR']);
-  const alias=stops.has(w(j))?table:w(j++);
-  if(!id(alias)||!stops.has(w(j)))return null;
-  const cols=new Map();
-  let seen;
-  for(const [schema,name,col,raw] of rows){
-   if(name!==table||(owner&&owner!==schema))continue;
-   if((seen!==undefined&&schema!==seen)||cols.has(col))return null;
-   seen=schema;
-   const type=String(raw).split('(')[0].trim().toUpperCase();
-   cols.set(col,{type,kind:typeFamily(type),col});
+  if(!rows?.length||!['WITH','SELECT'].includes(w(0)))return null;
+  const cte=w(0)==='WITH',close=cte?pairs.get(3):-1;
+  if(cte&&(!id(w(1))||w(2)!=='AS'||w(3)!=='('||w(4)!=='SELECT'||w(close+1)!=='SELECT'))return null;
+  const start=close+1;
+  if(t.some(({v},i)=>(v==='SELECT'&&i!==start&&!(cte&&i===4))||
+    (v===';'&&i<t.length-1)||['QUOTED_ID','INTO','@','UNION','MINUS','INTERSECT','PIVOT','UNPIVOT','MODEL','MATCH_RECOGNIZE'].includes(v)))return null;
+  const tables=new Map();
+  for(const [owner,name,col,raw] of rows){
+   if(!tables.has(name))tables.set(name,new Map());
+   const owners=tables.get(name);
+   if(!owners.has(owner))owners.set(owner,new Map());
+   const cols=owners.get(owner),type=String(raw).split('(')[0].trim().toUpperCase();
+   cols.set(col,cols.has(col)?null:{type,kind:typeFamily(type),col});
   }
-  return (a,b)=>field(a,b)&&(b===a+1||w(a)===alias)?cols.get(w(b-1)):null;
+  const joins=new Set(['JOIN','LEFT','RIGHT','FULL','INNER','CROSS']);
+  const stops=new Set([undefined,';',')','WHERE','GROUP','ORDER','HAVING','FETCH','OFFSET','FOR','CONNECT','START']);
+  const separators=new Set([...joins,...stops,',','ON','USING']);
+  let projected=null;
+  function scope(select,end){
+   const from=until(select+1,new Set(['FROM']));
+   if(from<0||from>=end)return null;
+   let j=from+1;
+   const sources=new Map();
+   while(j<end){
+    const owner=w(j+1)==='.'?w(j):null;
+    if(owner)j+=2;
+    const table=w(j++),alias=separators.has(w(j))?table:w(j++);
+    if(!id(table)||!id(alias)||sources.has(alias)||sources.size>=32)return null;
+    const owners=tables.get(table);
+    const cols=cte&&!owner&&table===w(1)?projected:
+     owner?owners?.get(owner):owners?.size===1?owners.values().next().value:null;
+    if(!cols)return null;
+    sources.set(alias,cols);
+    if(w(j)==='ON'){
+     const condition=j+1;
+     j=until(condition,separators);
+     if(j<0){
+      if(end-condition>=8192)return null;
+      break;
+     }
+     if(j===condition)return null;
+    }else if(w(j)==='USING'&&pairs.has(j+1))j=pairs.get(j+1)+1;
+    if(j>=end||stops.has(w(j)))break;
+    if(w(j)===','){j++;continue}
+    if(!joins.has(w(j)))return null;
+    if(w(j)!=='JOIN')j++;
+    if(w(j)==='OUTER')j++;
+    if(w(j++)!=='JOIN')return null;
+   }
+   function find(a,b){
+    if(!field(a,b))return null;
+    const name=w(b-1);
+    if(b===a+3)return sources.get(w(a))?.get(name);
+    let match;
+    for(const cols of sources.values())if(cols.has(name)){
+     if(match!==undefined)return null;
+     match=cols.get(name);
+    }
+    return match;
+   }
+   return {find,from};
+  }
+  if(cte){
+   const innerScope=scope(4,close);
+   if(!innerScope)return null;
+   const parts=split(5,innerScope.from);
+   if(!parts?.length)return null;
+   projected=new Map();
+   for(const [a,b] of parts){
+    const stop=w(a+1)==='.'?a+3:a+1;
+    if(stop>b||!(stop===b||stop+1===b||(stop+2===b&&w(stop)==='AS')))return null;
+    const col=innerScope.find(a,stop),name=w(b-1);
+    if(!col||!id(name)||projected.has(name))return null;
+    projected.set(name,{...col,col:name});
+   }
+  }
+  const outer=scope(start,t.length);
+  return outer?(a,b)=>a>start?outer.find(a,b):null:null;
  }
  const lookup=resolveColumns();
  function columnHint(range,col,ru,en){
@@ -1049,6 +1105,20 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
  const incompatible=(a,b)=>a!==b&&!['unknown','null'].includes(a)&&!['unknown','null'].includes(b);
  // A type difference may be accepted through implicit conversion; never call it a proven database error.
  function mixed(i,k,parts){
+  if(lookup){
+   const values=parts.map(range=>{
+    const col=lookup(...range);
+    return {range,col,kind:col?.kind||family(...range)};
+   });
+   const kinds=new Set(values.map(x=>x.kind));
+   const target=values.find(x=>x.col&&x.kind==='text')||values.find(x=>x.col&&x.kind==='number');
+   if(target&&kinds.has('number')&&kinds.has('text')){
+    const label=w(i)==='DECODE'?(k==='search'?'DECODE search':'DECODE result'):w(i);
+    columnHint(target.range,target.col,label+' · проверьте смешение текста и числа',label+' · check text and number types, align explicitly');
+    return;
+   }
+  }
+  if(k==='search'||k==='result')return;
   const types=[...new Set(parts.map(([a,b])=>family(a,b)).filter(v=>!['null','unknown'].includes(v)))];
   if(types.length>1)note(i,k,'Разные типы выражений · проверьте преобразование','Mixed expression types · verify conversion',types.join(' / '));
  }
@@ -1391,6 +1461,14 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    const parts=list(i+1);
    if(parts&&['TO_DATE','TO_TIMESTAMP'].includes(a))dateCheck(i,parts);
    if(parts&&['NVL','COALESCE','NVL2'].includes(a))mixed(i,'mixed',a==='NVL2'?parts.slice(1):parts);
+   if(lookup&&a==='DECODE'&&parts?.length>=3){
+    const search=[parts[0]],result=[];
+    for(let n=1;n<parts.length;n+=2){
+     if(n+1===parts.length)result.push(parts[n]);
+     else{search.push(parts[n]);result.push(parts[n+1])}
+    }
+    mixed(i,'search',search);mixed(i,'result',result);
+   }
    if(parts&&a==='TO_NUMBER'&&parts.length===1){
     const [x,y]=parts[0],value=y===x+1?text(x):null;
     const col=lookup?.(x,y);
