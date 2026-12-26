@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Extended PL/SQL diagnostics to nested blocks, routine-local declarations, simple string transfers, %TYPE and named %ROWTYPE fields. Added SELECT INTO hints for reported ORA-01403 and ORA-01422.
+
 - Added PL/SQL literal assignment checks for string length, numeric precision, integer bounds and NOT NULL. SELECT INTO checks local record fields. A single matching local signature can identify the mismatched argument.
 
 - Added branch and column hints for UNION and UNION ALL (ORA-01789, ORA-01790). Desktop can follow named projections through chained CTEs, inline views and JOIN sources. Added 19 catalog and 16 set-query scenarios.

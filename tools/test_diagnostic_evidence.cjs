@@ -424,3 +424,47 @@ assert.match(argHit.detail,/N · text → number/);
 console.log('PL/SQL assignments: '+plsqlCases.length+' passed plus stack and argument controls');
 
 assert.match(scan("declare type rt is record(a number,b varchar2(2)); r rt; begin select 1,'abc' into r from dual; end;").find(h=>h.k==='assign-length').detail,/^B · /);
+
+const scopes=[
+ ["declare v varchar2(2); begin begin v:='abc'; end; end;",1],
+ ["declare v varchar2(2); begin declare v varchar2(5); begin v:='abc'; end; v:='xyz'; end;",1],
+ ["declare v varchar2(1); begin declare v t.code%type; begin v:='abc'; end; end;",0],
+ ["begin declare v number(2); begin v:=100; end; end;",1],
+ ["declare v varchar2(1); begin if 1=1 then null; end if; v:='ab'; end;",1],
+ ["declare v varchar2(1); begin loop exit; end loop; v:='ab'; end;",1],
+ ["declare procedure p is v varchar2(2); begin v:='abc'; end; begin null; end;",1],
+ ["create or replace package body app.demo as procedure p is v varchar2(2); begin v:='abc'; end; procedure q is v varchar2(4); begin v:='abc'; end; end;",1],
+ ["declare a varchar2(2); b a%type; begin b:='abc'; end;",1],
+ ["declare a number(2); b a%type; begin b:=123; end;",1],
+ ["declare a number not null := 1; b a%type; begin b:=null; end;",0],
+ ["declare a varchar2(10):='abc'; b varchar2(2); begin b:=a; end;",1],
+ ["declare a varchar2(10); b varchar2(3); begin a:='ab'; b:=a||'cd'; end;",1],
+ ["declare a varchar2(10); b varchar2(3); begin a:='ab'; b:=a||'c'; end;",0],
+ ["declare a varchar2(10); b varchar2(2); begin a:='abc'; a:=f(); b:=a; end;",0],
+ ["declare a varchar2(10); b varchar2(2); begin a:='abc'; p(a); b:=a; end;",0],
+ ["declare a varchar2(10); b varchar2(2); begin a:='abc'; if ok then a:='z'; end if; b:=a; end;",0],
+ ["declare a varchar2(10); b varchar2(2); begin a:='abc'; a:='a'; b:=a; end;",0],
+ ["declare a items.code%type; begin a:='123456789012345678901'; end;",1,metadata],
+ ["declare a demo.items.qty%type; begin a:=1234567890; end;",1,ambiguous],
+ ["declare a items.code%type; begin a:='123456789012345678901'; end;",0,ambiguous],
+ ["declare a items%rowtype; begin a.qty:='bad'; end;",1,metadata],
+ ["declare a demo.items%rowtype; begin a.qty:=1234567890; end;",1,metadata],
+ ["declare a items%rowtype; begin a.qty:='bad'; end;",0],
+ ["declare a items%rowtype; begin a.missing:='bad'; end;",0,metadata]
+];
+for(const [sql,n,rows] of scopes){
+ const hits=rankedEvidence(sql,readErrors('ORA-06502: value error'),tokenize(sql),rows).findings.filter(h=>h.k.startsWith('assign-'));
+ assert.equal(hits.length,n,sql);
+}
+for(const code of ['ORA-01403','ORA-01422']){
+ for(const [sql,n] of [['begin select id into x from t; end;',1],['begin select id bulk collect into xs from t; end;',0],['select id from t',0],['begin select count(*) into x from t; end;',0],['begin select count(*) into x from t group by id; end;',1]]){
+  const hits=rankedEvidence(sql,readErrors(code+': error'),tokenize(sql)).findings.filter(h=>h.k==='exact-fetch'&&h.relevant);
+  assert.equal(hits.length,n,sql);
+ }
+}
+console.log('Scope and assignment cases: '+scopes.length+' plus 10 exact-fetch controls passed');
+
+const pkg="create or replace package body app.demo as\nprocedure p is v varchar2(1); begin v:='ab'; end;\nprocedure q is v varchar2(1); begin v:='cd'; end;\nend;";
+const pkgHit=rankedEvidence(pkg,readErrors('ORA-06502: value error\nORA-06512: at "APP.DEMO", line 3'),tokenize(pkg)).findings[0];
+assert.ok(pkgHit.nearby&&pkgHit.relevant);
+assert.equal(pkgHit.token.at,pkg.lastIndexOf('v:='));

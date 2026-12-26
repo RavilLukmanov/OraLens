@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QJO9/coqA/nJ7tS2vbkyxJ0boniMTU2ws7SVU5LA8rw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UW8eWkrwPYa9dUqX0PVFJ/7JsfmuYNBstwLhisnnyuk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -897,7 +897,7 @@ function errorChecks(error){
 }
 /* Conservative local source evidence. No database calls or SQL execution.
    Every result points to an existing token. Unknown types/scopes remain unknown. */
-function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
+function inspectStatement(source,tokens,inner=false,projection=null,rows=null,cause=null){
  const t=tokens, w=i=>t[i]?.v, out=[], pairs=new Map(), reversePairs=new Map(), stack=[], definitions=new Map(), declarations=new Set(), calls=[];
  if(t.length>100000)return out;
  for(let i=0;i<t.length;i++){
@@ -1508,8 +1508,63 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
   if(dst.length===1&&dst[0][1]===j+2)return;
   note(i,'fetch-width','FETCH · столбцы курсора / получатели INTO','FETCH · cursor columns / INTO targets',cur.width+' ≠ '+dst.length,'strong');
  }
- // One declaration scope only. Never infer a byte count from a client encoding.
- const locals=new Map(),records=new Map();
+ let locals=new Map(),records=new Map(),rowFields=new Map();
+ const frames=[];
+ let pending=-1,routine=false,cases=0;
+ // Resolve catalog anchors by name only. Catalog row order is not field order.
+ let catalogIndex;
+ function anchor(j,end){
+  const names=[w(j++)];
+  while(w(j)==='.'&&names.length<3){names.push(w(j+1));j+=2}
+  if(w(j)!=='%'||!['TYPE','ROWTYPE'].includes(w(j+1)))return;
+  const row=w(j+1)==='ROWTYPE';
+  j+=2;
+  if(j>end||(j!==end&&!['DEFAULT',':='].includes(w(j))))return;
+  const column=row?null:names.pop();
+  if(!names.length){
+   const spec=locals.get(column);
+   if(spec)return {...spec,required:false,j};
+   return;
+  }
+  if(!rows?.length||names.length>2)return;
+  if(!catalogIndex){
+   catalogIndex=new Map();
+   for(const [owner,table,col,raw] of rows){
+    if(!catalogIndex.has(table))catalogIndex.set(table,new Map());
+    const owners=catalogIndex.get(table);
+    if(!owners.has(owner))owners.set(owner,new Map());
+    const cols=owners.get(owner);
+    const m=/^(NUMBER|VARCHAR2|NVARCHAR2|CHAR|NCHAR)(?:\((\d+)(?:,\s*(-?\d+)| (?:CHAR|BYTE))?\))?$/i.exec(String(raw).trim());
+    const type=m?.[1].toUpperCase(),scale=Number(m?.[3]||0);
+    cols.set(col,!m||cols.has(col)||scale< -84||scale>127?null:
+     {type,kind:typeFamily(type),size:Number(m[2])||undefined,scale});
+   }
+  }
+  const owners=catalogIndex.get(names.at(-1));
+  const cols=names.length===2?owners?.get(names[0]):owners?.size===1?owners.values().next().value:null;
+  if(row)return cols?{cols,j}:null;
+  const spec=cols?.get(column);
+  if(spec)return {...spec,j};
+ }
+ // Track lengths only across consecutive simple assignments, never infer data values.
+ const lengths=new Map();
+ function textLength(a,b){
+  if(a>=b||b-a>255||(b-a)%2===0)return;
+  let n=0;
+  for(let k=a;k<b;k+=2){
+   if(k+1<b&&w(k+1)!=='||')return;
+   const val=text(k),len=val===null?lengths.get(w(k)):Array.from(val).length;
+   if(len===undefined||n+len>500000)return;
+   n+=len;
+  }
+  return n;
+ }
+ function remember(name,spec,a,b){
+  const n=spec?.type==='VARCHAR2'||spec?.type==='NVARCHAR2'?textLength(a,b):undefined;
+  if(n===undefined||!n||n>spec.size)lengths.delete(name);
+  else lengths.set(name,n);
+ }
+
  function scalar(j,end){
   const type=w(j++),kind=typeFamily(type);
   if(!['VARCHAR2','NVARCHAR2','CHAR','NCHAR','NUMBER','PLS_INTEGER','BINARY_INTEGER'].includes(type))return;
@@ -1545,13 +1600,8 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    note(at,'assign-null','NOT NULL · укажите непустое значение','NOT NULL · supply a non-null value',spec.type,'strong');return;
   }
   if(spec.kind==='text'&&spec.size){
-   let count=0;
-   for(let j=a;j<b;j+=2){
-    const value=text(j);
-    if(value===null||(j+1<b&&w(j+1)!=='||'))return;
-    count+=Array.from(value).length;
-   }
-   if((b-a)%2&&count>spec.size)
+   const count=textLength(a,b);
+   if(count>spec.size)
     note(at,'assign-length','Строка длиннее буфера · проверьте размер переменной','String exceeds buffer · check declared length',spec.type+' · '+count+' > '+spec.size,'strong');
   }
   if(spec.kind!=='number')return;
@@ -1571,16 +1621,7 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
   }else if(rounded>(raw.startsWith('-')?2147483648n:2147483647n))
    note(at,'assign-integer','Выход за диапазон · проверьте необходимость NUMBER','Integer overflow · consider NUMBER',spec.type,'strong');
  }
- function readLocals(){
-  if(units!==1||inner)return;
-  const begin=t.findIndex(x=>x.v==='BEGIN');
-  let start=1;
-  if(w(0)!=='DECLARE'){
-   const routine=t.findIndex(x=>['FUNCTION','PROCEDURE'].includes(x.v));
-   if(routine<0||routine>5)return;
-   start=until(routine+1,new Set(['IS','AS']))+1;
-   if(!start)return;
-  }
+ function readLocals(start,begin){
   const types=new Map();
   while(start<begin){
    const end=until(start,new Set([';']));
@@ -1592,29 +1633,59 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    }else if(id(name)){
     const j=start+(w(start+1)==='CONSTANT'?2:1);
     if(types.has(w(j))&&j+1===end)records.set(name,types.get(w(j)));
-    const spec=scalar(j,end);
+    const spec=scalar(j,end)||anchor(j,end);
+    locals.delete(name);rowFields.delete(name);lengths.delete(name);
+    if(!types.has(w(j)))records.delete(name);
+    if(spec?.cols){rowFields.set(name,spec.cols);start=end+1;continue}
     if(spec){
      locals.set(name,spec);
-     if(spec.j<end)checkValue(start,spec,spec.j+1,end);
+     if(spec.j<end){
+      checkValue(start,spec,spec.j+1,end);
+      remember(name,spec,spec.j+1,end);
+     }
     }
    }
    start=end+1;
   }
  }
- readLocals();
+ function localStep(i,a,b){
+  if(inner||!units)return;
+  if(a==='DECLARE'){pending=i+1;routine=false}
+  if(['PROCEDURE','FUNCTION'].includes(a)&&id(b)){
+   const marker=until(i+2,new Set(['IS','AS']));
+   if(marker>=0){pending=marker+1;routine=true}
+  }
+  if(a==='CASE'&&w(i-1)!=='END')cases++;
+  if(a==='END'&&cases){cases--;return}
+  if(a==='BEGIN'){
+   lengths.clear();
+   frames.push({locals,records,rowFields});
+   const inherit=!routine&&frames.length<=16;
+   locals=new Map(inherit?locals:[]);records=new Map(inherit?records:[]);rowFields=new Map(inherit?rowFields:[]);
+   if(pending>=0&&pending<=i&&i-pending<=8192)readLocals(pending,i);
+   pending=-1;routine=false;
+  }else if(a==='END'&&!['LOOP','IF','CASE'].includes(b)&&frames.length){
+   ({locals,records,rowFields}=frames.pop());lengths.clear();
+  }else if(['IF','ELSIF','ELSE','LOOP','FOR','WHILE','EXCEPTION','GOTO','RETURN','RAISE','CASE','END'].includes(a)||
+    (['BEGIN',';','THEN','ELSE','LOOP'].includes(w(i-1))&&b!==':='))lengths.clear();
+ }
  function targetSpec(a,b){
   if(b===a+1)return locals.get(w(a));
-  if(b===a+3&&w(a+1)==='.')return records.get(w(a))?.find(f=>f.name===w(a+2))?.spec;
+  if(b===a+3&&w(a+1)==='.')return rowFields.get(w(a))?.get(w(a+2))||records.get(w(a))?.find(f=>f.name===w(a+2))?.spec;
  }
  const filters=[false];
  for(let i=0;i<t.length&&out.length<100;i++){
   const a=w(i),b=w(i+1);
   syntax(i);
-  if(a===':='&&(locals.size||records.size)){
+  localStep(i,a,b);
+  if(a===':='&&frames.length&&(locals.size||records.size||rowFields.size)){
    const start=w(i-2)==='.'?i-3:i-1;
    if(['BEGIN',';','THEN','ELSE','LOOP'].includes(w(start-1))){
     const spec=targetSpec(start,i);
-    if(spec)checkValue(start,spec,i+1,until(i+1,new Set([';'])));
+    const end=until(i+1,new Set([';']));
+    if(spec)checkValue(start,spec,i+1,end);
+    if(start===i-1)remember(w(start),spec,i+1,end);
+    if(!spec||t.slice(i+1,end<0?i+1:end).some(x=>x.v==='('))lengths.clear();
    }
   }
   cursorStep(i);
@@ -1643,6 +1714,16 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    if(src&&w(src.j)==='INTO'){
     const end=until(src.j+1,new Set(['FROM']));
     const dst=end>=0?split(src.j+1,end):null;
+    if(!src.bulk&&dst?.length&&['ORA-01403','ORA-01422'].includes(cause)){
+     const stop=until(end,new Set(['GROUP','HAVING','UNION','OFFSET',';']));
+     const aggregate=stop>=0&&w(stop)===';'&&src.parts.every(([a,b])=>
+      ['COUNT','SUM','AVG','MIN','MAX'].includes(w(a))&&pairs.get(a+1)===b-1);
+     if(!aggregate){
+     const empty=cause==='ORA-01403';
+     note(i,'exact-fetch',empty?'SELECT INTO · проверьте фильтр и обработку NO_DATA_FOUND':'SELECT INTO · проверьте уникальность ключа и JOIN',
+      empty?'SELECT INTO · check filters and NO_DATA_FOUND handling':'SELECT INTO · check key uniqueness and join multiplicity');
+     }
+    }
     const rec=!src.bulk&&dst?.length===1&&dst[0][1]===src.j+2?records.get(w(src.j+1)):null;
     if(!src.bulk&&dst?.length){
      const record=rec;
@@ -1730,6 +1811,7 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
  return out;
 }
 const diagnosticCodes={
+ 'exact-fetch':['ORA-01403','ORA-01422'],
  'assign-length':['ORA-06502'],'assign-precision':['ORA-06502'],'assign-integer':['ORA-06502','ORA-01426'],
  'assign-number':['ORA-06502','ORA-01722'],'assign-null':['ORA-06502'],'record-width':['ORA-00947','ORA-00913','PLS-00394'],
  'union-width':['ORA-01789'],'union-type':['ORA-01790','ORA-00932'],
@@ -1752,7 +1834,7 @@ function rankedEvidence(source,errors,tokens,rows=null){
  const identified=errors.filter(e=>e.object&&e.line),matched=identified.some(e=>!errorLocation(e,source).reason);
  if(identified.length&&!matched)return {findings:[],unverified:true};
  const locations=errors.map(e=>errorLocation(e,source)).filter(x=>!x.reason);
- const hits=inspectStatement(source,tokens,false,null,rows).map(hit=>{
+ const hits=inspectStatement(source,tokens,false,null,rows,primary?.code).map(hit=>{
   const relevant=!!primary&&(diagnosticCodes[hit.k]||[]).includes(primary.code)||
     !!primary&&/^ORA-20\d{3}$/.test(primary.code)&&hit.k==='exception-stack';
   const nearby=locations.some(x=>source.lastIndexOf('\n',x.at-1)<hit.token.at&&hit.token.at<=x.end);
