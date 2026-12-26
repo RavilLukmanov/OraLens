@@ -253,6 +253,25 @@ const metadata=[['DEMO','ITEMS','CODE','VARCHAR2(20)','Y'],['DEMO','ITEMS','QTY'
 const ambiguous=[...metadata,['OTHER','ITEMS','CODE','NUMBER','N']];
 const joined=[...metadata,['DEMO','TAGS','CODE','NUMBER','N'],['DEMO','TAGS','LABEL','VARCHAR2','Y']];
 const schemaCases=[
+ ['with x as (select code from items), y as (select code tag from x) select * from y where tag=1','tag'],
+ ['with x(a,b) as (select code,qty from items) select * from x where a=b','a'],
+ ['with x(a) as (select code,qty from items) select * from x where a=1',null],
+ ['with x(a,a) as (select code,qty from items) select * from x where a=1',null],
+ ['with items as (select code from items) select * from items where code=1',null],
+ ['with x as (select cast(qty as varchar2(20)) as label from items) select * from x where label=1','label'],
+ ['with x as (select to_number(code) n from items) select * from x where n=1',null],
+ ['with x as (select custom(code) tag from items) select * from x where tag=1',null],
+ ['select * from (select code from items) d where d.code=1','d.code'],
+ ['select * from (select distinct code from items) d where d.code=1','d.code'],
+ ['select * from (select upper(code) label from items) d where d.label=1','d.label'],
+ ['select * from (select d.code from (select code from items) d) x where x.code=1','x.code'],
+ ['select * from items i join (select code from tags) t on i.code=t.code','i.code',joined],
+ ['select * from items i join (select code from tags) t on i.qty=t.code',null,joined],
+ ['select * from items i join (select code from tags) t on i.qty=t.code where code=7',null,joined],
+ ['select * from (select * from items) d where d.code=1',null],
+ ['select * from (select code from items i where i.code=1) i where i.code=2','i.code'],
+ ['select qty from items where qty=1 union all select code from items where code=2','code'],
+ ['select * from (select code from items union all select qty from items) d where d.code=1',null],
  ['select * from items i left outer join tags t on i.code=t.code','i.code',joined],
  ['select * from items i inner join tags t on t.code=i.code where i.qty=1','i.code',joined],
  ['select * from items i join tags t on i.qty=t.code join items k on k.code=t.code','k.code',joined],
@@ -268,7 +287,7 @@ const schemaCases=[
  ['with x as (select code label from items) select * from x join tags t on x.label=t.code','x.label',joined],
  ['with x as (select qty from items where code=1) select * from x where qty=1',null],
  ['with x as (select * from items) select * from x where code=1',null],
- ['with x as (select upper(code) code from items) select * from x where code=1',null],
+ ['with x as (select upper(code) code from items) select * from x where code=1','code'],
  ['with x as (select code,qty code from items) select * from x where code=1',null],
  ['select nvl(qty,code) from items','code'],
  ["select nvl(qty,'bad') from items",'qty'],
@@ -313,8 +332,41 @@ for(const [sql,span,rows=metadata,expected,present=true] of schemaCases){
   const hits=rankedEvidence(sql,readErrors(code+': conversion'),tokenize(sql),rows).findings;
   const hit=hits.find(h=>h.k==='schema-number');
   assert.equal(hit?sql.slice(hit.token.at,hit.token.end):null,span,sql);
+  if(sql.includes('i.code=2'))assert.equal(hit.token.at,sql.lastIndexOf('i.code'));
   if(hit)assert.ok(hit.relevant&&hit.level==='candidate'&&hit.detail.includes(' · '));
   if(expected)assert.equal(hits.some(h=>h.k===expected),present,sql);
  }
 }
 console.log('Schema conversion cases: '+schemaCases.length+' passed for both error codes');
+
+const unions=[
+ ["select 1 from dual union all select 'abc' from dual",'union-type',"'abc'"],
+ ["select 1 from dual union select 2,3 from dual",'union-width','select'],
+ ["select 1,2 from dual union all select 1,'x' from dual",'union-type',"'x'"],
+ ["select null from dual union all select 2 from dual union all select 'x' from dual",'union-type',"'x'"],
+ ["select 1 from dual union all select null from dual",null],
+ ["select 1 from dual union all select 2 from dual",null],
+ ["select 1 from dual union all select cast(2 as varchar2(5)) from dual",'union-type','cast'],
+ ["select 1 from dual union all select date '2026-01-01' from dual",'union-type','date'],
+ ['select qty from items union all select code from items','union-type','code',metadata],
+ ['select qty from items union all select code from items',null],
+ ['select * from items union all select code from items',null,metadata],
+ ['select i.* from items i union all select code from items',null,metadata],
+ ['select qty from items union all select mystery(code) from items',null,metadata],
+ ['select qty from items union all select count(*) from items',null,metadata],
+ ['with x as (select code from items) select qty from items union all select code from x','union-type','code',metadata],
+ ['select qty from items union all select qty from items union all select code from items','union-type','code',metadata]
+];
+for(const [sql,key,span,rows] of unions){
+ const code=key==='union-width'?'ORA-01789':'ORA-01790';
+ const hits=rankedEvidence(sql,readErrors(code+': union'),tokenize(sql),rows).findings.filter(h=>h.k.startsWith('union-'));
+ assert.equal(hits.length,key?1:0,sql);
+ if(key){
+  const [hit]=hits;
+  assert.ok(hit.relevant&&hit.k===key,sql);
+  assert.equal(sql.slice(hit.token.at,hit.token.end),span,sql);
+  assert.ok(hit.token.at>sql.lastIndexOf('union'),sql);
+  if(sql.startsWith('select 1,2'))assert.ok(hit.en.includes('branch 2, column 2')&&hit.ru.includes('ветвь 2, столбец 2'));
+ }
+}
+console.log('Union cases: '+unions.length+' passed');

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sNudtbJCu/hsIZ3KOHkkz1y6CxW9hNyqNIINDu2TOjw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZCJqWtH3mB+KDRSXEvblMQ7X1xYP0M85RH9Wl6MoHGg='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -980,16 +980,12 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
   return (b===a+1&&id(w(a))&&!['NULL','TRUE','FALSE','STRING_LITERAL','QUOTED_ID','SYSDATE','SYSTIMESTAMP','CURRENT_DATE','CURRENT_TIMESTAMP','ROWNUM','LEVEL','USER'].includes(w(a)))||
    (b===a+3&&id(w(a))&&w(a+1)==='.'&&id(w(a+2))&&!['STRING_LITERAL','QUOTED_ID'].includes(w(a+2)));
  }
- // Resolve a flat SELECT, optionally preceded by one direct-projection CTE.
  function resolveColumns(){
-  if(!rows?.length||!['WITH','SELECT'].includes(w(0)))return null;
-  const cte=w(0)==='WITH',close=cte?pairs.get(3):-1;
-  if(cte&&(!id(w(1))||w(2)!=='AS'||w(3)!=='('||w(4)!=='SELECT'||w(close+1)!=='SELECT'))return null;
-  const start=close+1;
-  if(t.some(({v},i)=>(v==='SELECT'&&i!==start&&!(cte&&i===4))||
-    (v===';'&&i<t.length-1)||['QUOTED_ID','INTO','@','UNION','MINUS','INTERSECT','PIVOT','UNPIVOT','MODEL','MATCH_RECOGNIZE'].includes(v)))return null;
+  if(!['WITH','SELECT'].includes(w(0))||(!rows?.length&&!t.some(x=>x.v==='UNION')))return null;
+  if(t.some(({v},i)=>(v===';'&&i<t.length-1)||['QUOTED_ID','INTO','@','MINUS','INTERSECT','PIVOT','UNPIVOT','MODEL','MATCH_RECOGNIZE'].includes(v)))return null;
+  const parsed=new Set(),ctes=new Map(),derived=[];
   const tables=new Map();
-  for(const [owner,name,col,raw] of rows){
+  for(const [owner,name,col,raw] of rows||[]){
    if(!tables.has(name))tables.set(name,new Map());
    const owners=tables.get(name);
    if(!owners.has(owner))owners.set(owner,new Map());
@@ -997,22 +993,33 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    cols.set(col,cols.has(col)?null:{type,kind:typeFamily(type),col});
   }
   const joins=new Set(['JOIN','LEFT','RIGHT','FULL','INNER','CROSS']);
-  const stops=new Set([undefined,';',')','WHERE','GROUP','ORDER','HAVING','FETCH','OFFSET','FOR','CONNECT','START']);
+  const stops=new Set([undefined,';',')','UNION','WHERE','GROUP','ORDER','HAVING','FETCH','OFFSET','FOR','CONNECT','START']);
   const separators=new Set([...joins,...stops,',','ON','USING']);
-  let projected=null;
-  function scope(select,end){
+  function scope(select,end,depth){
+   parsed.add(select);
    const from=until(select+1,new Set(['FROM']));
    if(from<0||from>=end)return null;
    let j=from+1;
    const sources=new Map();
    while(j<end){
-    const owner=w(j+1)==='.'?w(j):null;
-    if(owner)j+=2;
-    const table=w(j++),alias=separators.has(w(j))?table:w(j++);
-    if(!id(table)||!id(alias)||sources.has(alias)||sources.size>=32)return null;
-    const owners=tables.get(table);
-    const cols=cte&&!owner&&table===w(1)?projected:
-     owner?owners?.get(owner):owners?.size===1?owners.values().next().value:null;
+    let alias,cols;
+    if(w(j)==='('&&pairs.has(j)){
+     const close=pairs.get(j);
+     if(close>=end||derived.length>=32)return null;
+     derived.push([j,close]);
+     cols=projectionOf(j+1,close,depth+1);
+     j=close+1;alias=w(j++);
+    }else{
+     const owner=w(j+1)==='.'?w(j):null;
+     if(owner)j+=2;
+     const table=w(j++);
+     if(!id(table))return null;
+     alias=separators.has(w(j))?table:w(j++);
+     const owners=tables.get(table);
+     cols=!owner&&ctes.has(table)?ctes.get(table):
+      owner?owners?.get(owner):owners?.size===1?owners.values().next().value:null;
+    }
+    if(!id(alias)||sources.has(alias)||sources.size>=32)return null;
     if(!cols)return null;
     sources.set(alias,cols);
     if(w(j)==='ON'){
@@ -1044,22 +1051,100 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
    }
    return {find,from};
   }
-  if(cte){
-   const innerScope=scope(4,close);
-   if(!innerScope)return null;
-   const parts=split(5,innerScope.from);
-   if(!parts?.length)return null;
-   projected=new Map();
-   for(const [a,b] of parts){
-    const stop=w(a+1)==='.'?a+3:a+1;
-    if(stop>b||!(stop===b||stop+1===b||(stop+2===b&&w(stop)==='AS')))return null;
-    const col=innerScope.find(a,stop),name=w(b-1);
-    if(!col||!id(name)||projected.has(name))return null;
-    projected.set(name,{...col,col:name});
+  // Preserve only visible output names. Do not infer arithmetic or user function types.
+  function expression(a,b,block){
+   let end=b,name;
+   if(w(b-2)==='AS'){end=b-2;name=w(b-1)}
+   else if(b>a+1&&id(w(b-1))&&w(b-2)!=='.'&&w(b-1)!=='STRING_LITERAL'){
+    end=b-1;name=w(b-1);
+   }
+   const col=block?.find(a,end);
+   if(col)return {...col,col:name||w(end-1)};
+   let kind=family(a,end);
+   if(w(a)==='CAST'&&pairs.get(a+1)===end-1){
+    const as=until(a+2,new Set(['AS']));
+    if(as>a+2&&as<end-2)kind=typeFamily(w(as+1));
+   }
+   return {kind,col:name,type:({text:'VARCHAR2',number:'NUMBER',date:'DATE'})[kind]};
+  }
+  function projectionOf(select,end,depth,names){
+   if(depth>8||w(select)!=='SELECT'||t.slice(select,end).some(x=>x.v==='UNION'))return null;
+   const block=scope(select,end,depth);
+   if(!block)return null;
+   const parts=columns(select,block.from);
+   if(!parts||(names&&parts.length!==names.length))return null;
+   const result=new Map();
+   for(const [k,[a,b]] of parts.entries()){
+    const col=expression(a,b,block),name=names?.[k]||col.col;
+    if(!col.type||!id(name)||result.has(name))return null;
+    result.set(name,{...col,col:name});
+   }
+   return result;
+  }
+  function columns(select,from){
+   const parts=split(select+(['DISTINCT','UNIQUE','ALL'].includes(w(select+1))?2:1),from);
+   return parts?.length&&!parts.some(wildcard)?parts:null;
+  }
+  let start=0;
+  if(w(0)==='WITH'){
+   start++;
+   while(true){
+    const name=w(start++);
+    if(!id(name)||ctes.has(name)||ctes.size>=32)return null;
+    let names;
+    if(w(start)==='('){
+     const fields=list(start);
+     if(!fields?.length||fields.some(([a,b])=>b!==a+1||!id(w(a))))return null;
+     names=fields.map(([a])=>w(a));start=pairs.get(start)+1;
+    }
+    if(w(start++)!=='AS'||!pairs.has(start))return null;
+    const end=pairs.get(start);
+    ctes.set(name,null);
+    const cols=projectionOf(start+1,end,1,names);
+    if(!cols)return null;
+    ctes.set(name,cols);
+    start=end+1;
+    if(w(start)!==',')break;
+    start++;
    }
   }
-  const outer=scope(start,t.length);
-  return outer?(a,b)=>a>start?outer.find(a,b):null:null;
+  const branches=[];
+  while(start<t.length){
+   if(w(start)!=='SELECT'||branches.length>=32)return null;
+   let end=start+1;
+   for(;end<t.length&&w(end)!=='UNION';end++){
+    if(w(end)==='('&&pairs.has(end))end=pairs.get(end);
+   }
+   const block=scope(start,end,0);
+   const from=block?.from??until(start+1,new Set(['FROM']));
+   const parts=from>start&&from<end?columns(start,from):null;
+   branches.push({start,end,block,parts});
+   start=end+(w(end+1)==='ALL'?2:1);
+  }
+  // Reject unparsed subqueries instead of applying an outer alias to their tokens.
+  if(t.some(({v},i)=>v==='SELECT'&&!parsed.has(i)))return null;
+  if(branches.length>1&&branches.every(x=>x.parts)){
+   const width=branches[0].parts.length,known=[];
+   for(const [idx,{start,parts,block}] of branches.entries()){
+    if(parts.length!==width){
+     note(start,'union-width','UNION · ветвь '+(idx+1)+' · выровняйте число столбцов','UNION · branch '+(idx+1)+' · align column counts',parts.length+' ≠ '+width,'strong');
+     continue;
+    }
+    for(const [k,[a,b]] of parts.entries()){
+     const {kind}=expression(a,b,block);
+     if(!['number','text','date'].includes(kind))continue;
+     if(!known[k])known[k]=kind;
+     else if(known[k]!==kind)
+      note(a,'union-type','UNION · ветвь '+(idx+1)+', столбец '+(k+1)+' · проверьте тип перед CAST',
+       'UNION · branch '+(idx+1)+', column '+(k+1)+' · check types before CAST',known[k]+' / '+kind);
+    }
+   }
+  }
+  if(!rows?.length||!branches.some(x=>x.block))return null;
+  return (a,b)=>{
+   if(derived.some(([lo,hi])=>lo<=a&&a<hi))return null;
+   return branches.find(x=>a>x.start&&b<=x.end)?.block?.find(a,b);
+  };
  }
  const lookup=resolveColumns();
  function columnHint(range,col,ru,en){
@@ -1525,6 +1610,7 @@ function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
  return out;
 }
 const diagnosticCodes={
+ 'union-width':['ORA-01789'],'union-type':['ORA-01790','ORA-00932'],
  'fetch-width':['PLS-00394'],'cursor-args':['PLS-00306'],'cursor-reopen':['ORA-06511'],'cursor-closed':['ORA-01001'],
  'returning-width':['ORA-00947','ORA-00913','PLS-00394','PLS-00396'],
  insert:['PLS-00396','ORA-00913','ORA-00947'],into:['PLS-00394','ORA-00947','ORA-00913'],

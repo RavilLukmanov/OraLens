@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added branch and column hints for UNION and UNION ALL (ORA-01789, ORA-01790). Desktop can follow named projections through chained CTEs, inline views and JOIN sources. Added 19 catalog and 16 set-query scenarios.
+
 - Extended Desktop conversion hints to flat joins, one direct-projection CTE and conditional expressions. DECODE checks search and return types separately. Added 30 catalog scenarios.
 
 - Desktop uses imported column types for numeric comparisons and TO_NUMBER in supported SELECT queries. Select a hint to highlight the column. These are candidates only. OraLens cannot inspect stored values.
