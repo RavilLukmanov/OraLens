@@ -1,15 +1,14 @@
-# OraLens 1.2.0
+# OraLens 1.3.0
 
-Review Oracle SQL and PL/SQL locally without connecting to a database. Choose OraLens-1.2.0-Windows-x64.zip or OraLens-1.2.0-macOS-arm64.zip. Compare the downloaded ZIP with SHA256SUMS.txt before extracting.
+Review Oracle SQL and PL/SQL locally without connecting to a database. Choose OraLens-1.3.0-Windows-x64.zip or OraLens-1.3.0-macOS-arm64.zip. Compare the downloaded ZIP with SHA256SUMS.txt before extracting.
 
-## What changed since 1.1.0
+## What changed since 1.2.0
 
-- Paste a PL/SQL Developer message to preview the reported source and compare illustrative fixes for 30 Oracle errors. Verify the object and line before editing.
-- [VS Code preview](https://github.com/RavilLukmanov/OraLens/tree/v1.2.0/vscode) runs the installed CLI in an isolated Python process. Install the unsigned oralens-1.2.0.vsix with Extensions: Install from VSIX and configure the Python interpreter.
-- The [CLI](https://pypi.org/project/oralens/) now identifies both sides of OL010 comparisons when the catalog resolves them.
-- [Online review](https://ravillukmanov.github.io/OraLens/review.html) now includes 25 SQL checks, 100 English and Russian Oracle error explanations, source navigation, plan review and local Excel export.
-- Try the [Russian landing page](https://ravillukmanov.github.io/OraLens/ru.html), [25-second demo](https://ravillukmanov.github.io/OraLens/demo.mp4) and [synthetic SQL lab](https://ravillukmanov.github.io/OraLens/examples.sql).
-- Desktop retains the 35-rule analyzer. The browser features are available separately. No PyPI installation is required.
+- Desktop and Online can rank source hints against an Oracle error stack. Confirm the object and reported line before editing.
+- Review literal assignments, cursor use, dynamic SQL, SELECT INTO and UNION positions. Desktop can use an imported catalog for selected conversion hints.
+- Reproduce the [benchmark](benchmarks/README.md) or [four diagnostic examples](docs/diagnostic-demo.md). The 25 shared rules now compare source positions in CI.
+- The [VS Code preview](https://github.com/RavilLukmanov/OraLens/tree/v1.3.0/vscode) uses a separately installed CLI in an isolated Python environment. Install oralens-1.3.0.vsix from the release assets. The extension is unsigned.
+- The Python analyzer has 35 rules. The interactive source hints are separate from CLI findings. The browser does not import schemas.
 
 ## Local Oracle SQL review
 

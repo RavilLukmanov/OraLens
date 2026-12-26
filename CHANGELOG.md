@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - Aligned browser source positions for ten shared checks. CI now compares rule codes, multiplicities and source positions for all 25 shared checks. Added a public benchmark exporter and four diagnostic examples with controls.
 

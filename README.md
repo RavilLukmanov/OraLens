@@ -1,6 +1,6 @@
 ![OraLens — Local review for Oracle SQL](assets/banner.svg)
 
-![v1.2.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
+![v1.3.0 · Python 3.9+ · Apache 2.0 · Offline](assets/badges.svg)
 
 # OraLens
 
@@ -34,7 +34,7 @@ Online offers 25 pattern checks and 100 error explanations. Try [three before/af
 
 Review Oracle SQL and PL/SQL locally before running it. Trace dependencies, compare pasted execution plans and investigate risky predicates without connecting to Oracle.
 
-**OraLens 1.2.0** includes 35 SQL and PL/SQL checks. Thirty run without a schema. Choose **Releases** for Windows x64 or Apple silicon. Use the Python source for other systems.
+**OraLens 1.3.0** includes 35 SQL and PL/SQL checks. Thirty run without a schema. Choose **Releases** for Windows x64 or Apple silicon. Use the Python source for other systems.
 
 [First-run guide](DESKTOP.md) · [Release notes](RELEASE.md) · [Five-minute walkthrough](CANDIDATE.md)
 
@@ -98,7 +98,7 @@ For a second exercise, open [plsql_loop.sql](core/plsql_loop.sql). Check the unu
 
 Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization.
 
-## Run OraLens 1.2.0
+## Run OraLens 1.3.0
 
 Open **Releases** on the repository page. Download the Windows x64 or macOS Apple silicon ZIP and extract the whole folder. Launch `OraLens.exe` on Windows or `OraLens` on macOS. Leave the console open while reviewing SQL. Press Ctrl+C to stop.
 

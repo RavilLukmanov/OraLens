@@ -16,4 +16,4 @@ The extension sends the current text to a local Python child over stdin. It neve
 No schema is loaded. At most 500 warnings are displayed per document (1 MB, 15 seconds).
 To build from source, run `npx @vscode/vsce package --no-dependencies` in vscode/ with a copy of the repository LICENSE.
 
-[Download the preview VSIX](https://github.com/RavilLukmanov/OraLens/releases/tag/v1.2.0). Use **Extensions: Install from VSIX** in VS Code. This preview is unsigned and has no Marketplace listing.
+[Download the preview VSIX](https://github.com/RavilLukmanov/OraLens/releases/tag/v1.3.0). Use **Extensions: Install from VSIX** in VS Code. This preview is unsigned and has no Marketplace listing.
