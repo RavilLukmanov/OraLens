@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added PL/SQL literal assignment checks for string length, numeric precision, integer bounds and NOT NULL. SELECT INTO checks local record fields. A single matching local signature can identify the mismatched argument.
+
 - Added branch and column hints for UNION and UNION ALL (ORA-01789, ORA-01790). Desktop can follow named projections through chained CTEs, inline views and JOIN sources. Added 19 catalog and 16 set-query scenarios.
 
 - Extended Desktop conversion hints to flat joins, one direct-projection CTE and conditional expressions. DECODE checks search and return types separately. Added 30 catalog scenarios.

@@ -370,3 +370,57 @@ for(const [sql,key,span,rows] of unions){
  }
 }
 console.log('Union cases: '+unions.length+' passed');
+
+const plsqlCases=[
+ ["v varchar2(2);","v := 'abc';",'assign-length'],
+ ["v varchar2(2 char);","v := 'я😀';",null],
+ ["v varchar2(2 byte);","v := 'яя';",null],
+ ["v varchar2(2);","v := 'a'||'bc';",'assign-length'],
+ ["v varchar2(3);","v := 'a''b';",null],
+ ["v nvarchar2(2) default 'abc';","null;",'assign-length'],
+ ["v constant char(2) := 'abc';","null;",'assign-length'],
+ ["v varchar2(3);","v := f('abcd');",null],
+ ["v varchar2(2);","v := 'a'||x;",null],
+ ["v number(4,2);","v := 99.994;",null],
+ ["v number(4,2);","v := -99.995;",'assign-precision'],
+ ["v number(2,-1);","v := 994;",null],
+ ["v number(2,-1);","v := 995;",'assign-precision'],
+ ["v number(2,3);","v := .0995;",'assign-precision'],
+ ["v number(2,3);","v := .0994;",null],
+ ["v number(20);","v := 99999999999999999999;",null],
+ ["v number(20);","v := 100000000000000000000;",'assign-precision'],
+ ["v number;","v := 123456;",null],
+ ["v number;","v := 'bad';",'assign-number'],
+ ["v number;","v := '1E3';",null],
+ ["v number;","v := '1,2';",null],
+ ["v pls_integer;","v := 2147483648;",'assign-integer'],
+ ["v pls_integer;","v := -2147483648;",null],
+ ["v binary_integer;","v := -2147483649;",'assign-integer'],
+ ["v number not null := 1;","v := null;",'assign-null'],
+ ["v varchar2(1) not null := 'x';","v := '';",'assign-null'],
+ ["v varchar2(1);","v := null;",null],
+ ["v varchar2(2);","select 'abc' into v from dual;",'assign-length'],
+ ["v number(2); x varchar2(2);","select 1,'abc' into v,x from dual;",'assign-length'],
+ ["type rt is record(a number,b varchar2(2)); r rt;","select 1,'xy' into r from dual;",null],
+ ["type rt is record(a number,b varchar2(2)); r rt;","select 1,'xyz' into r from dual;",'assign-length'],
+ ["type rt is record(a number,b varchar2(2)); r rt;","select 1 into r from dual;",'record-width'],
+ ["type rt is record(a number,b varchar2(2)); r rt;","r.b := 'xyz';",'assign-length'],
+ ["type rt is record(a number,b varchar2(2)); r rt;","select * into r from t;",null],
+ ["v varchar2(1);","declare v varchar2(5); begin v := 'abc'; end;",null]
+];
+for(const [decl,body,key] of plsqlCases){
+ const sql='declare '+decl+' begin '+body+' end;';
+ assert.deepEqual(Array.from(scan(sql),h=>h.k),key?[key]:[],sql);
+}
+const localSql="create or replace procedure app.demo is v varchar2(1); begin\nv := 'ab';\nv := 'abc';\nend;";
+const localHit=rankedEvidence(localSql,readErrors('ORA-06502: value error\nORA-06512: at "APP.DEMO", line 3'),tokenize(localSql)).findings[0];
+assert.ok(localHit.nearby&&localHit.relevant);
+assert.ok(!rankedEvidence(localSql,readErrors('ORA-06512: at line 3'),tokenize(localSql)).findings.some(h=>h.nearby));
+assert.equal(localHit.token.at,localSql.lastIndexOf('v :='));
+const callSql="declare procedure p(n number) is begin null; end; begin p(n=>'abc'); end;";
+const argHit=scan(callSql).find(h=>h.k==='args-type');
+assert.equal(argHit.token.at,callSql.indexOf("'abc'"));
+assert.match(argHit.detail,/N · text → number/);
+console.log('PL/SQL assignments: '+plsqlCases.length+' passed plus stack and argument controls');
+
+assert.match(scan("declare type rt is record(a number,b varchar2(2)); r rt; begin select 1,'abc' into r from dual; end;").find(h=>h.k==='assign-length').detail,/^B · /);
