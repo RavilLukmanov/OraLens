@@ -36,6 +36,8 @@ Object.assign(errorCatalog,{
 'ORA-00934':['Агрегат в недопустимой позиции. Проверьте HAVING.','Aggregate not allowed here. Check HAVING.'],
 'ORA-00937':['Агрегат смешан с отдельными полями. Проверьте группировку.','Check grouping of aggregate and nonaggregate expressions.'],
 'ORA-00979':['Выражение не входит в группировку. Сравните SELECT и GROUP BY.','Compare projected expressions with GROUP BY.'],
+'ORA-01006':['Проверьте, есть ли в SQL место для каждого переданного значения USING.','Check that each USING value has a matching placeholder.'],
+'ORA-06537':['Проверьте OUT или IN OUT на месте входного параметра.','Check for OUT or IN OUT at an input bind position.'],
 'ORA-01008':['Не все параметры связаны. Проверьте USING и заполнение переменных.','Missing bind values. Check USING and client bindings.'],
 'ORA-01031':['Недостаточно прав. Проверьте пользователя и прямые разрешения.','Insufficient privileges. Check identity and direct grants.'],
 'ORA-01400':['В обязательный столбец передан NULL. Проверьте источник.','NULL in a mandatory column. Inspect the source.'],

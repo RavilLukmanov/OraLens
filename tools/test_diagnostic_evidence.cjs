@@ -164,7 +164,35 @@ const cases=[
   ['open other(1,2,3);',null]
  ].map(([body,k])=>['declare cursor c(a number,b number default 0) is select id from t; begin '+body+' end;',k]),
  ['declare cursor c is select id from t; begin open c(1); end;', 'cursor-args'],
- ['declare cursor c(a number := 1) is select id from t; begin open c; end;',null]
+ ['declare cursor c(a number := 1) is select id from t; begin open c; end;',null],
+ ...[
+  ["'select a from t' into x,y",'dynamic-width'],
+  ["'select nvl(a,b),c,d from t' bulk collect into xs,ys",'dynamic-width'],
+  ["'select a,b from t' into rec",null],
+  ["'select a,b from t' bulk collect into records",null],
+  ["'select t.* from t' into x,y",null],
+  ["'select distinct nvl(a,b),c from t' into x,y",null],
+  ["'select a from t where id=:1' using v into x",'dynamic-order'],
+  ["'select a from t where id=:1' using v bulk collect into xs",'dynamic-order'],
+  ["'select a from t' into",'dynamic-empty'],
+  ["'select a from t where id=:1' into using v",'dynamic-empty'],
+  ["'update t set x=:x' using",'dynamic-empty'],
+  ["'update t set x=:x' using null",'dynamic-null'],
+  ["'update t set x=:x' using in null",'dynamic-null'],
+  ["'update t set x=:x' using in v",null],
+  ["'update t set x=:x' using nvl(v,null)",null],
+  ["'update t set x=:x' using out v",'dynamic-mode'],
+  ["'select a from t where id=:1' into x using in out v",'dynamic-mode'],
+  ["'begin p(:v); end;' using out v",null],
+  ["'begin p(:v); end;' using in out v",null],
+  ["'delete from t' returning into r",'dynamic-return'],
+  ["'update t set x=:x' using v returning bulk collect into ids",'dynamic-return'],
+  ["'delete from t returning id into :r'", 'dynamic-return'],
+  ["'update t set x=:x returning id into :r' using v",'dynamic-return'],
+  ["'update t set x=:x returning id into :r' using v returning into r",null]
+ ].map(([body,k])=>['begin execute immediate '+body+'; end;',k]),
+ ["begin open c for 'select a from t where id=:1' using null; end;",'dynamic-null'],
+ ["begin open c for 'select a from t where id=:1' using v; end;",null]
 ];
 for(const [sql,expected] of cases){
  const hits=scan(sql);
@@ -210,6 +238,13 @@ assert.equal(fetchHit.token.at,fetchSql.indexOf('fetch'));
 for(const [body,code,key] of [['open c; open c;','ORA-06511','cursor-reopen'],['close c; fetch c into x;','ORA-01001','cursor-closed']]){
  const src='declare cursor c is select id from t; begin '+body+' end;';
  const hit=rankedEvidence(src,readErrors(code+': cursor'),tokenize(src)).findings[0];
+ assert.equal(hit.k,key);
+ assert.ok(hit.relevant);
+}
+
+for(const [key,code] of [['dynamic-width','ORA-01007'],['dynamic-mode','ORA-06537'],['dynamic-order','PLS-00103'],['dynamic-return','ORA-01008']]){
+ const src=cases.find(([,k])=>k===key)[0];
+ const hit=rankedEvidence(src,readErrors(code+': dynamic SQL'),tokenize(src)).findings[0];
  assert.equal(hit.k,key);
  assert.ok(hit.relevant);
 }

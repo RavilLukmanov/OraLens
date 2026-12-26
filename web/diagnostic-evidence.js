@@ -1,6 +1,6 @@
 /* Conservative local source evidence. No database calls or SQL execution.
    Every result points to an existing token. Unknown types/scopes remain unknown. */
-function inspectStatement(source,tokens,inner=false){
+function inspectStatement(source,tokens,inner=false,projection=null){
  const t=tokens, w=i=>t[i]?.v, out=[], pairs=new Map(), reversePairs=new Map(), stack=[], definitions=new Map(), declarations=new Set(), calls=[];
  if(t.length>100000)return out;
  for(let i=0;i<t.length;i++){
@@ -207,7 +207,8 @@ function inspectStatement(source,tokens,inner=false){
   }
   try{
    const innerTokens=tokenize(sql);
-   for(const hit of inspectStatement(sql,innerTokens,true))
+   const shape={};
+   for(const hit of inspectStatement(sql,innerTokens,true,shape))
     note(i,hit.k,'Динамический SQL · '+hit.ru,'Dynamic SQL · '+hit.en,hit.detail,hit.level);
    const ordinary=['SELECT','WITH','INSERT','UPDATE','DELETE','MERGE'].includes(innerTokens[0]?.v);
    if(innerTokens[0]?.v==='WITH'&&innerTokens.some(v=>['FUNCTION','PROCEDURE'].includes(v.v)))return;
@@ -228,21 +229,51 @@ function inspectStatement(source,tokens,inner=false){
     if(w(j)==='BULK'&&w(j+1)==='COLLECT'&&w(j+2)==='INTO')j+=2;
     if(w(j)==='INTO'){
      const end=until(j+1,new Set(['USING',';','RETURNING','BULK']));
-     if(end<0||!split(j+1,end)?.length)return;
+     const targets=end<0?null:split(j+1,end);
+     if(!targets?.length){
+      if(end===j+1)note(j,'dynamic-empty','INTO · укажите получателя','INTO · specify a target');
+      return;
+     }
+     // A single identifier may denote a record or a collection of records.
+     if(shape.width&&targets.every(outputTarget)&&targets.length!==shape.width&&
+        !(targets.length===1&&targets[0][1]===j+2&&w(j+1)!==':'))
+      note(j,'dynamic-width','Сверьте столбцы SELECT и получателей INTO','Compare SELECT columns with INTO targets',shape.width+' ≠ '+targets.length,'strong');
      j=end;
     }
    }
    const returning=dml?innerTokens.findIndex(x=>['RETURNING','RETURN'].includes(x.v)):-1;
    let args=[];
    if(w(j)==='USING'){
-    const end=until(j+1,new Set([';','RETURNING','RETURN','INTO']));
+    const end=until(j+1,new Set([';','RETURNING','RETURN','INTO','BULK']));
     if(end<0)return;
     args=split(j+1,end);
-    if(!args?.length)return;
+    if(!args?.length){
+     if(end===j+1)note(j,'dynamic-empty','USING · укажите значение','USING · specify a value');
+     return;
+    }
+    for(const [a,b] of args){
+     const first=w(a)==='IN'?a+1:a;
+     const output=w(first)==='OUT';
+     const value=output?first+1:first;
+     if(ordinary&&output)note(first,'dynamic-mode','USING · для SQL используйте IN, результат передайте через INTO или RETURNING INTO','USING · use IN for SQL and INTO or RETURNING INTO for results');
+     if(value+1===b&&w(value)==='NULL')note(value,'dynamic-null','USING NULL · передайте неинициализированную переменную','USING NULL · bind an uninitialized variable');
+    }
+    if(query&&w(i)==='EXECUTE'&&(w(end)==='INTO'||(w(end)==='BULK'&&w(end+1)==='COLLECT'&&w(end+2)==='INTO'))){
+     note(end,'dynamic-order','Перенесите INTO перед USING','Move INTO before USING');return;
+    }
     j=end;
+   }
+   if(dml&&returning<0&&w(j)==='RETURNING'&&
+      (w(j+1)==='INTO'||(w(j+1)==='BULK'&&w(j+2)==='COLLECT'&&w(j+3)==='INTO'))){
+    note(j,'dynamic-return','В строке DML отсутствует RETURNING INTO','The DML string has no RETURNING INTO clause');return;
    }
    if(returning>=0){
     // Accept only a direct list of output placeholders and simple target variables.
+    if(w(j)===';'){
+     const into=innerTokens.findIndex((x,k)=>k>returning&&x.v==='INTO');
+     if(into>returning&&innerTokens[into+1]?.v===':')note(i,'dynamic-return','Добавьте RETURNING INTO после строки SQL и USING','Add RETURNING INTO after the SQL string and any USING clause');
+     return;
+    }
     if(!['RETURNING','RETURN'].includes(w(j)))return;
     j++;
     if(w(j)==='BULK'&&w(j+1)==='COLLECT')j+=2;
@@ -416,6 +447,7 @@ function inspectStatement(source,tokens,inner=false){
   }
   if(a==='SELECT'){
    const src=selectParts(i+1);
+   if(projection&&i===0&&src&&w(src.j)==='FROM')projection.width=src.parts.length;
    if(src&&w(src.j)==='INTO'){
     const end=until(src.j+1,new Set(['FROM']));
     const dst=end>=0?split(src.j+1,end):null;
@@ -483,6 +515,8 @@ const diagnosticCodes={
  date:['ORA-01830','ORA-01839','ORA-01840','ORA-01841','ORA-01843','ORA-01847','ORA-01858','ORA-01861'],
  'missing-expression':['ORA-00936','ORA-00933'], 'unexpected-clause':['ORA-00933','ORA-00936'],
  'date-nls':['ORA-01843','ORA-01861'],'dynamic-syntax':['ORA-00900','ORA-00907','ORA-00933','ORA-00936','PLS-00103','ORA-01756'],
+ 'dynamic-width':['ORA-00947','ORA-00913','ORA-01007'],'dynamic-order':['PLS-00103'],'dynamic-empty':['PLS-00103'],
+ 'dynamic-mode':['ORA-06537','PLS-00457'],'dynamic-null':['PLS-00457'],'dynamic-return':['ORA-01008','ORA-01036'],
  'dynamic-unknown':['ORA-00900','ORA-00933','ORA-00936','ORA-01006','ORA-01008'],'binds-out':['ORA-01006','ORA-01008','ORA-01036','ORA-00947'],binds:['ORA-01006','ORA-01008','ORA-01036'],
  exception:['ORA-06510','ORA-06512','ORA-06502'],'exception-stack':[]
 };
