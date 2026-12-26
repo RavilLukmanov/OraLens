@@ -11,6 +11,10 @@ from oralens import analyze
 
 
 class WebRegressions(unittest.TestCase):
+    def test_public_demo(self):
+        subprocess.run(['node', 'tools/demo_diagnostics.cjs'], cwd=ROOT, timeout=30,
+                       check=True, stdout=subprocess.PIPE)
+
     def test_incomplete_case_diagnostic(self):
         for sql, message in (
             ('begin case when ok then null;', 'Unclosed procedural CASE. Expected END CASE.'),
@@ -32,14 +36,14 @@ class WebRegressions(unittest.TestCase):
             ['node', 'tools/compare_engines.cjs'], cwd=ROOT, timeout=60,
             input=json.dumps([sql for sql, _ in cases]), text=True))
         self.assertEqual(len(web['results']), len(cases))
-        self.assertEqual(len(web['dmlLocations']), len(cases))
-        for (sql, codes), actual, locations in zip(cases, web['results'], web['dmlLocations']):
+        self.assertEqual(len(web['locations']), len(cases))
+        for (sql, codes), actual, locations in zip(cases, web['results'], web['locations']):
             with self.subTest(sql=sql):
                 self.assertEqual(sorted(actual), sorted(codes))
                 findings = analyze(sql)
                 self.assertEqual(sorted(f.code for f in findings if f.code in web['rules']),
                                  sorted(codes))
-                self.assertEqual(sorted([f.line, f.column] for f in findings if f.code == 'OL026'),
+                self.assertEqual(sorted([f.code, f.line, f.column] for f in findings if f.code in web['rules']),
                                  sorted(locations))
 
 

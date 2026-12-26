@@ -28,6 +28,8 @@ Paste a query into Online and open **Explain Oracle errors**. Enter `ORA-01722` 
 
 Online offers 25 pattern checks and 100 error explanations. Try [three before/after pairs](docs/examples.sql) or [compare editions](https://ravillukmanov.github.io/OraLens/compare.html). [Roadmap](ROADMAP.md) · [First contributions](CONTRIBUTING.md)
 
+[Reproduce the 1,000-query benchmark](benchmarks/README.md) · [Walk through four Oracle errors](docs/diagnostic-demo.md)
+
 ## Desktop and CLI
 
 Review Oracle SQL and PL/SQL locally before running it. Trace dependencies, compare pasted execution plans and investigate risky predicates without connecting to Oracle.

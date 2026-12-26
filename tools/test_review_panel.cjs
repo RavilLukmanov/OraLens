@@ -165,7 +165,7 @@ async function run(sql){
  console.log('Complexity breakdown passed')
  const dynamicExample=fs.readFileSync('core/dynamic_review.sql','utf8')
  await run(dynamicExample)
- assert.match($('#summary').textContent,/Dynamic SQL · 2 of 3 reviewed/)
+ assert.match($('#summary').textContent,/Dynamic SQL · 2 of 3 paths reviewed/)
  $('#items button').click()
  assert.equal($('#sql').selectionStart,dynamicExample.indexOf('= NULL'))
  const skip=[...w.document.querySelectorAll('#summary button')].find(b=>b.textContent.includes('Unresolved')&&b.textContent.includes('OPEN FOR'))

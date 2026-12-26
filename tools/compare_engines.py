@@ -17,22 +17,22 @@ def main():
     rules = set(web['rules'])
     if len(rules) != 25 or not rules.issubset(BASIC_RULES):
         raise SystemExit('Unexpected browser rule set')
-    if len(rows) != 1000 or len({key for key, _, _ in rows}) != len(rows) or len(web['results']) != len(rows) or len(web['dmlLocations']) != len(rows):
+    if len(rows) != 1000 or len({key for key, _, _ in rows}) != len(rows) or len(web['results']) != len(rows) or len(web['locations']) != len(rows):
         raise SystemExit('Unexpected corpus size or duplicate key')
     differences = {}
     location_differences = []
-    for (key, sql, _), js, js_locations in zip(rows, web['results'], web['dmlLocations']):
+    for (key, sql, _), js, js_locations in zip(rows, web['results'], web['locations']):
         findings = analyze(sql)
         py = sorted(item.code for item in findings if item.code in rules)
-        if sorted([item.line, item.column] for item in findings if item.code == 'OL026') != sorted(js_locations):
+        if sorted([item.code, item.line, item.column] for item in findings if item.code in rules) != sorted(js_locations):
             location_differences.append(key)
         if py != sorted(js):
             differences[key] = (py, sorted(js))
     print(f'{len(rows)} inputs, {len(rules)} shared codes, {len(differences)} differences')
-    print(f'OL026 locations: {len(location_differences)} mismatched inputs')
+    print(f'Shared code locations: {len(location_differences)} mismatched inputs')
     if location_differences:
         print('Location regression:', ', '.join(location_differences))
-        raise SystemExit('Shared DML findings disagree in location')
+        raise SystemExit('Shared findings disagree in location')
     if differences:
         for key, observed in sorted(differences.items()):
             print(key, observed)

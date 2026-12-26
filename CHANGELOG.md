@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Aligned browser source positions for ten shared checks. CI now compares rule codes, multiplicities and source positions for all 25 shared checks. Added a public benchmark exporter and four diagnostic examples with controls.
+
 - Extended PL/SQL diagnostics to nested blocks, routine-local declarations, simple string transfers, %TYPE and named %ROWTYPE fields. Added SELECT INTO hints for reported ORA-01403 and ORA-01422.
 
 - Added PL/SQL literal assignment checks for string length, numeric precision, integer bounds and NOT NULL. SELECT INTO checks local record fields. A single matching local signature can identify the mismatched argument.

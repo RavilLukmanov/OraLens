@@ -1,10 +1,10 @@
-# OraLens 1.2 review
+# OraLens engine review
 
 Reproduce the checks from the repository root with Python 3.9+ and Node 22.
 Run `python3 -m unittest discover -s core`, `python3 -m unittest test_desktop` and `python3 tools/compare_engines.py`.
 The last command compares finding codes and multiplicities for 25 shared rules across 1,000 synthetic inputs.
 The test requires zero differences in finding codes and multiplicities for those inputs. Both engines now flag ordinary static DELETE and UPDATE at procedural statement boundaries.
-The test also compares one-based line and Unicode code-point column for OL026. Locations for other rules, explanations, schema checks and general SQL equivalence are outside its scope.
+The test also compares one-based line and Unicode code-point column for all 25 shared rules. Explanations, schema checks and general SQL equivalence are outside its scope.
 
 ## Offline bundles
 

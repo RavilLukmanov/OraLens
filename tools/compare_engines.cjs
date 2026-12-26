@@ -11,5 +11,5 @@ const findings=inputs.map(s=>review(s));
 console.log(JSON.stringify({
  rules:Object.keys(rules),
  results:findings.map(rows=>rows.map(f=>f.code)),
- dmlLocations:findings.map((rows,i)=>rows.filter(f=>f.code==='OL026').map(f=>location(inputs[i],f.at)))
+ locations:findings.map((rows,i)=>rows.map(f=>[f.code,...location(inputs[i],f.at)]))
 }));

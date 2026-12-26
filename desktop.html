@@ -468,8 +468,9 @@ function predicateChecks(t,note){
  const ops=['=','<>','!=','<','>','<=','>='];
  function constraints(a,pos){
   const bounds=new Map();
-  let conflict=false,repeated=false;
+  let conflict=false,repeated=false,conflictAt,repeatAt;
   for(let i=0;i<a.length;){
+   const term=i;
    let x=a[i++],op=a[i++],y=a[i++];
    if(number(x)&&name(y)){
     [x,y]=[y,x];op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op;
@@ -500,9 +501,11 @@ function predicateChecks(t,note){
     }else return;
    }
    if((b.absent&&b.present)||b.lo>b.hi||(b.lo===b.hi&&b.excluded.has(b.lo)))conflict=true;
+   if(conflict&&conflictAt===undefined)conflictAt=term;
+   if(repeated&&repeatAt===undefined)repeatAt=term;
    if(i<a.length&&a[i++]!=='AND')return;
   }
-  if(conflict||repeated)note(conflict?'OL022':'OL023',pos);
+  if(conflict||repeated)note(conflict?'OL022':'OL023',pos+1+(conflict?conflictAt:repeatAt));
  }
  function rejects(a,alias,depth=0){
   if(depth>32)return false;
@@ -548,7 +551,10 @@ function predicateChecks(t,note){
   for(let n=0;n<a.length;n++){
    if(a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
   }
-  for(const alias of nullable)if(rejects(a,alias))note('OL004',i+1+a.indexOf(alias));
+  for(const alias of nullable)if(rejects(a,alias)){
+   const at=a.findIndex((x,n)=>x===alias&&a[n+1]==='.'&&a[n+3]!=='(');
+   note('OL004',i+1+(at<0?a.indexOf(alias):at));
+  }
   if(tables.includes(',')&&!nullable.size&&!a.includes('OR')){
    const aliases=tables.join(' ').split(' , ').map(s=>s.match(/^\w+(?: \. \w+)? (\w+)$/)?.[1]);
    if(aliases.includes(undefined)||new Set(aliases).size!==aliases.length)continue;
@@ -559,7 +565,11 @@ function predicateChecks(t,note){
     if(match&&match[1]!==match[3]){connected.add(match[1]);connected.add(match[3])}
     else if(!/^\w+ \. \w+ (?:IS (?:NOT )?NULL|(?:=|<>|!=|>=|<=|>|<) (?:\d+|STRING_LITERAL|: \w+))$/.test(term))simple=false;
    }
-   if(simple&&aliases.some(x=>!connected.has(x)))note('OL025',k+1+tables.indexOf(','));
+   if(simple&&aliases.some(x=>!connected.has(x))){
+    const missing=aliases.findIndex((x,n)=>n>0&&!connected.has(x));
+    const separators=tables.flatMap((x,n)=>x===','?[n]:[]);
+    note('OL025',k+2+separators[Math.max(0,missing-1)]);
+   }
   }
  }
 }
@@ -576,7 +586,7 @@ function extra(t,note,source){
   }
  }
  const cursors=new Map();
- let into=false,select=false,keys=new Set(),calls=new Set(),depth=0,star=false;
+ let selectAt=0,into=false,select=false,keys=new Set(),calls=new Set(),depth=0,star=false;
  for(let i=0;i<t.length;i++){
   const a=w(i),b=w(i+1),c=w(i+2),d=w(i+3),e=w(i+4),f=w(i+5),g=w(i+6);
   if(a==='BETWEEN'||a==='<='){
@@ -590,21 +600,21 @@ function extra(t,note,source){
    if(id(w(j))&&w(j+1)===')'&&w(j+2)==='FROM'){
     j+=3;
     while(j<i+128&&w(j)&&!['(',')',';','GROUP','HAVING','UNION','MINUS','INTERSECT'].includes(w(j)))j++;
-    if(w(j)===')')note('OL028',i+4);
+    if(w(j)===')')note('OL028',i);
    }
   }
-  if(a==='/'&&['SUM','COUNT','AVG','MAX','MIN'].includes(b)&&c==='(')note('OL027',i+1);
+  if(a==='/'&&['SUM','COUNT','AVG','MAX','MIN'].includes(b)&&c==='(')note('OL027',i);
   if(a==='(')depth++;
   if(a===')')depth--;
   if(depth)continue;
   if(a===';'){into=select=false;keys.clear();calls.clear();star=false}
   if(a==='OPEN'&&id(b)&&[';','('].includes(c))cursors.set(b,i);
   if(a==='CLOSE')cursors.delete(b);
-  if(a==='SELECT'){select=true;keys.clear();calls.clear();}
+  if(a==='SELECT'){selectAt=i;select=true;keys.clear();calls.clear();}
   if(select&&a==='INTO'){into=true;select=false}
   if(select&&a==='FROM'){
    select=false;
-   if(id(b)&&c===','&&id(d)&&[undefined,';','ORDER','GROUP'].includes(e))note('OL025',i+2);
+   if(id(b)&&c===','&&id(d)&&[undefined,';','ORDER','GROUP'].includes(e))note('OL025',i+3);
   }
   if(select&&a==='*')star=true;
   if(select&&id(a)){
@@ -617,7 +627,7 @@ function extra(t,note,source){
   }
 
   if(a==='GROUP'&&b==='BY'){
-   if(into)note('OL020',i);
+   if(into)note('OL020',selectAt);
    else if(keys.has('DISTINCT')&&!star){
     const projected=new Set();
     let j=i-1;
@@ -628,7 +638,7 @@ function extra(t,note,source){
     }
     j=i+2;
     while(projected.has(w(j))&&w(j+1)===',')j+=2;
-    if(projected.has(w(j))&&[undefined,';','ORDER','HAVING'].includes(w(j+1)))note('OL031',i);
+    if(projected.has(w(j))&&[undefined,';','ORDER','HAVING'].includes(w(j+1)))note('OL031',selectAt+1);
    }
   }
  }
@@ -760,9 +770,9 @@ function review(s){
    if(w==='LOOP')loops=prev==='END'?Math.max(0,loops-1):loops+1;
    if(loops&&w==='COMMIT')note('OL016',i);
    if(loops&&['SELECT','UPDATE','INSERT','DELETE','MERGE'].includes(w)&&['LOOP',';','THEN','BEGIN','ELSE'].includes(prev))note('OL017',i);
-   if(w==='EXECUTE'&&next==='IMMEDIATE')dynamic=true;
+   if(w==='EXECUTE'&&next==='IMMEDIATE')dynamic=i+1;
    if(['INTO','USING','RETURNING',';'].includes(w))dynamic=false;
-   if(dynamic&&w==='||'){note('OL021',i);dynamic=false}
+   if(dynamic&&w==='||'){note('OL021',dynamic-1);dynamic=false}
    if(w==='SELECT'&&next==='DISTINCT'&&['COUNT','MAX','MIN','AVG','SUM'].includes(word(i+2))&&word(i+3)==='(')aggregate=i+1;
    if(aggregate>=0&&[',','GROUP','OVER','UNION','INTERSECT','MINUS','+','-','*','/'].includes(w))aggregate=-1;
    if(aggregate>=0&&(w===';'||i===t.length-1)){note('OL013',aggregate);aggregate=-1}
@@ -817,7 +827,7 @@ function review(s){
    }
   }
   if(frame.filter&&['=','!=','<>','^='].includes(w)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
-  if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i+1);
+  if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i);
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
   if(w==='/'&&prev&&prev!==';'&&zeroDivisor(t,i))note('OL018',i);
   if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
