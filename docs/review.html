@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QEhBhADSUyHa/JPeM+3UZzIxcTSRUbT8M1BfiJ9gvlg='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bG44kuzNffvF2jHyizseOxAlCWEx4zamJ8kDktk73Og='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -897,7 +897,7 @@ function errorChecks(error){
 }
 /* Conservative local source evidence. No database calls or SQL execution.
    Every result points to an existing token. Unknown types/scopes remain unknown. */
-function inspectStatement(source,tokens,inner=false,projection=null){
+function inspectStatement(source,tokens,inner=false,projection=null,rows=null){
  const t=tokens, w=i=>t[i]?.v, out=[], pairs=new Map(), reversePairs=new Map(), stack=[], definitions=new Map(), declarations=new Set(), calls=[];
  if(t.length>100000)return out;
  for(let i=0;i<t.length;i++){
@@ -979,6 +979,38 @@ function inspectStatement(source,tokens,inner=false,projection=null){
  function field(a,b){
   return (b===a+1&&id(w(a))&&!['NULL','TRUE','FALSE','STRING_LITERAL','QUOTED_ID','SYSDATE','SYSTIMESTAMP','CURRENT_DATE','CURRENT_TIMESTAMP','ROWNUM','LEVEL','USER'].includes(w(a)))||
    (b===a+3&&id(w(a))&&w(a+1)==='.'&&id(w(a+2))&&!['STRING_LITERAL','QUOTED_ID'].includes(w(a+2)));
+ }
+ // Bind metadata only for an unambiguous single-table SELECT.
+ function resolveColumns(){
+  if(!rows?.length||w(0)!=='SELECT'||t.some(({v},i)=>
+   (i>0&&v==='SELECT')||(v===';'&&i<t.length-1)||['QUOTED_ID','JOIN','WITH','INTO','@','UNION','MINUS','INTERSECT'].includes(v)))return null;
+  let j=until(1,new Set(['FROM']));
+  if(j<0)return null;
+  j++;
+  const owner=w(j+1)==='.'?w(j):null;
+  if(owner)j+=2;
+  const table=w(j++);
+  if(!id(table))return null;
+  const stops=new Set([undefined,';','WHERE','GROUP','ORDER','HAVING','FETCH','OFFSET','FOR']);
+  const alias=stops.has(w(j))?table:w(j++);
+  if(!id(alias)||!stops.has(w(j)))return null;
+  const cols=new Map();
+  let seen;
+  for(const [schema,name,col,raw] of rows){
+   if(name!==table||(owner&&owner!==schema))continue;
+   if((seen!==undefined&&schema!==seen)||cols.has(col))return null;
+   seen=schema;
+   const type=String(raw).split('(')[0].trim().toUpperCase();
+   cols.set(col,{type,kind:typeFamily(type),col});
+  }
+  return (a,b)=>field(a,b)&&(b===a+1||w(a)===alias)?cols.get(w(b-1)):null;
+ }
+ const lookup=resolveColumns();
+ function columnHint(range,col,ru,en){
+  const [a,b]=range;
+  note(a,'schema-number',ru,en,col.col+' · '+col.type);
+  const last=out.at(-1);
+  if(last?.token===t[a]&&last.k==='schema-number')last.token={...t[a],end:t[b-1].end};
  }
  function numberText(value){
   return value.trim()===''||/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[Ee][+-]?\d+)?$/.test(value.trim());
@@ -1361,7 +1393,10 @@ function inspectStatement(source,tokens,inner=false,projection=null){
    if(parts&&['NVL','COALESCE','NVL2'].includes(a))mixed(i,'mixed',a==='NVL2'?parts.slice(1):parts);
    if(parts&&a==='TO_NUMBER'&&parts.length===1){
     const [x,y]=parts[0],value=y===x+1?text(x):null;
-    if(value!==null&&!numberText(value))note(i,'number','TO_NUMBER · текстовый литерал требует проверки','TO_NUMBER · check text literal');
+    const col=lookup?.(x,y);
+    if(col?.kind==='text')columnHint(parts[0],col,'TO_NUMBER · проверьте нечисловые значения и формат','TO_NUMBER · check nonnumeric rows and decimal format');
+    else if(col?.kind==='number')continue;
+    else if(value!==null&&!numberText(value))note(i,'number','TO_NUMBER · текстовый литерал требует проверки','TO_NUMBER · check text literal');
     else if(value===null&&family(x,y)==='unknown')note(i,'number','TO_NUMBER · проверьте значения и тип','TO_NUMBER · verify input values and type');
    }
    if(id(a))checkCall(i);
@@ -1388,7 +1423,16 @@ function inspectStatement(source,tokens,inner=false,projection=null){
    const left=operand(i,-1),right=operand(i,1);
    if(left&&right&&left[0]<left[1]&&right[0]<right[1]){
     const x=family(...left),y=family(...right);
-    if(incompatible(x,y))note(i,'conversion','Сравнение выражений разных типов','Comparison of expressions with different types',x+' / '+y);
+    const l=lookup?.(...left),r=lookup?.(...right);
+    const lk=l?.kind||x,rk=r?.kind||y;
+    if((lk==='text'&&rk==='number'||lk==='number'&&rk==='text')&&(l||r)){
+     const col=l?.kind==='text'?l:r?.kind==='text'?r:l||r;
+     const isText=col.kind==='text';
+     columnHint(col===l?left:right,col,
+      isText?'Текст сравнивается с числом · для кода используйте текстовый параметр, для числа проверьте данные':'Число сравнивается с текстом · проверьте значение и используйте числовой параметр',
+      isText?'Text compared with number · use a text bind for codes or validate numeric data':'Number compared with text · validate the value and use a numeric bind');
+    }else if(lk==='number'&&rk==='number')continue;
+    else if(incompatible(x,y))note(i,'conversion','Сравнение выражений разных типов','Comparison of expressions with different types',x+' / '+y);
     else if((x==='number'&&field(...right))||(y==='number'&&field(...left)))
      note(i,'conversion-unknown','Числовое сравнение · уточните тип столбца','Numeric comparison · verify column datatype');
    }
@@ -1408,7 +1452,7 @@ const diagnosticCodes={
  insert:['PLS-00396','ORA-00913','ORA-00947'],into:['PLS-00394','ORA-00947','ORA-00913'],
  args:['PLS-00306','PLS-00307'], 'args-type':['PLS-00306','PLS-00382','ORA-00932','ORA-06502'],
  'args-out':['PLS-00306','PLS-00363'],mixed:['ORA-00932','ORA-01722','ORA-06502','PLS-00382'],
- conversion:['ORA-01722','ORA-00932','ORA-06502'],'conversion-unknown':['ORA-01722','ORA-00932'],number:['ORA-01722','ORA-06502'],
+ 'schema-number':['ORA-01722','ORA-06502','ORA-00932'],conversion:['ORA-01722','ORA-00932','ORA-06502'],'conversion-unknown':['ORA-01722','ORA-00932'],number:['ORA-01722','ORA-06502'],
  date:['ORA-01830','ORA-01839','ORA-01840','ORA-01841','ORA-01843','ORA-01847','ORA-01858','ORA-01861'],
  'missing-expression':['ORA-00936','ORA-00933'], 'unexpected-clause':['ORA-00933','ORA-00936'],
  'date-nls':['ORA-01843','ORA-01861'],'dynamic-syntax':['ORA-00900','ORA-00907','ORA-00933','ORA-00936','PLS-00103','ORA-01756'],
@@ -1417,12 +1461,12 @@ const diagnosticCodes={
  'dynamic-unknown':['ORA-00900','ORA-00933','ORA-00936','ORA-01006','ORA-01008'],'binds-out':['ORA-01006','ORA-01008','ORA-01036','ORA-00947'],binds:['ORA-01006','ORA-01008','ORA-01036'],
  exception:['ORA-06510','ORA-06512','ORA-06502'],'exception-stack':[]
 };
-function rankedEvidence(source,errors,tokens){
+function rankedEvidence(source,errors,tokens,rows=null){
  const primary=errors.find(e=>e.role==='cause');
  const identified=errors.filter(e=>e.object&&e.line),matched=identified.some(e=>!errorLocation(e,source).reason);
  if(identified.length&&!matched)return {findings:[],unverified:true};
  const locations=errors.map(e=>errorLocation(e,source)).filter(x=>!x.reason);
- const hits=inspectStatement(source,tokens).map(hit=>{
+ const hits=inspectStatement(source,tokens,false,null,rows).map(hit=>{
   const relevant=!!primary&&(diagnosticCodes[hit.k]||[]).includes(primary.code)||
     !!primary&&/^ORA-20\d{3}$/.test(primary.code)&&hit.k==='exception-stack';
   const nearby=locations.some(x=>source.lastIndexOf('\n',x.at-1)<hit.token.at&&hit.token.at<=x.end);

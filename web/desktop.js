@@ -525,7 +525,7 @@ function renderOracleDiagnosis(){
  box.append(el('b',first?'Likely first cause · '+first.code:'Only context messages. Include the underlying error.'))
  if(errors.length===100)box.append(el('p','First 100 error records shown.'))
  let ranked={findings:[],unverified:false}
- if(source.length<=500000)try{ranked=rankedEvidence(source,errors,tokenize(source))}catch{
+ if(source.length<=500000)try{ranked=rankedEvidence(source,errors,tokenize(source),catalog?.rows)}catch{
   box.append(el('p','Source could not be tokenized completely. Inspect quotes and comments.'))
  }
  else box.append(el('p','Source evidence limit: 500,000 characters.'))

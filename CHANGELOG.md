@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop uses imported column types for numeric comparisons and TO_NUMBER in simple single-table queries. Select a hint to highlight the column. These are candidates only. OraLens cannot inspect stored values.
+
 - Added local dynamic SQL hints for empty or misplaced clauses, literal NULL, bind modes, SELECT target counts and missing or unexpected RETURNING clauses. Added 26 synthetic cases.
 
 - Added explicit cursor argument checks and source hints for repeated OPEN (ORA-06511) and use after CLOSE (ORA-01001). Added 20 synthetic cases.

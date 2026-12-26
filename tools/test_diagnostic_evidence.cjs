@@ -248,3 +248,42 @@ for(const [key,code] of [['dynamic-width','ORA-01007'],['dynamic-mode','ORA-0653
  assert.equal(hit.k,key);
  assert.ok(hit.relevant);
 }
+
+const metadata=[['DEMO','ITEMS','CODE','VARCHAR2(20)','Y'],['DEMO','ITEMS','QTY','NUMBER(9)','N'],['DEMO','ITEMS','TAG','NVARCHAR2','Y']];
+const ambiguous=[...metadata,['OTHER','ITEMS','CODE','NUMBER','N']];
+const schemaCases=[
+ ['select * from items where code=7','code'],
+ ['select * from demo.items i where 7=i.code','i.code'],
+ ['select * from items i where i.qty=i.code','i.code'],
+ ['select * from items i where i.code=i.qty','i.code'],
+ ['select * from items where tag>=3','tag'],
+ ["select * from items where qty='bad'",'qty'],
+ ["select * from items where 'x'=qty",'qty'],
+ ['select to_number(i.code) from items i','i.code'],
+ ['select to_number(qty) from items',null,metadata,'number',false],
+ ['select * from items where qty=1',null,metadata,'conversion-unknown',false],
+ ['select * from items where code=7',null,ambiguous,'conversion-unknown'],
+ ['select * from demo.items where code=7','code',ambiguous],
+ ['select * from items where code=7',null,[],'conversion-unknown'],
+ ['select * from items where code=7',null,null,'conversion-unknown'],
+ ['select * from items i where j.code=7',null],
+ ['select * from items i join items j on i.code=j.qty',null],
+ ['select * from items i,items j where i.code=1',null],
+ ['select * from items where code=7 and exists(select 1 from dual)',null],
+ ['select * from items where code=7; select 1 from dual',null],
+ ['select * from items where "CODE"=7',null],
+ ["select * from items where code='7'",null],
+ ['select * from items where missing=7',null,metadata,'conversion-unknown'],
+ ['select * from items where code=:p',null],
+ ['select * from items@remote where code=7',null]
+];
+for(const [sql,span,rows=metadata,expected,present=true] of schemaCases){
+ for(const code of ['ORA-01722','ORA-06502']){
+  const hits=rankedEvidence(sql,readErrors(code+': conversion'),tokenize(sql),rows).findings;
+  const hit=hits.find(h=>h.k==='schema-number');
+  assert.equal(hit?sql.slice(hit.token.at,hit.token.end):null,span,sql);
+  if(hit)assert.ok(hit.relevant&&hit.level==='candidate'&&hit.detail.includes(' · '));
+  if(expected)assert.equal(hits.some(h=>h.k===expected),present,sql);
+ }
+}
+console.log('Schema conversion cases: '+schemaCases.length+' passed for both error codes');
