@@ -265,6 +265,23 @@ with sync_playwright() as pw:
     page.locator("#tabs button").first.click()
     assert sql.input_value().endswith("id=null")
     page.click("#errorTitle")
+    division = "select b.price / b.qty,\n b.price / 0, 'x / 0' from books b -- a / 0"
+    sql.fill(division)
+    page.fill("#logText", "ORA-01476: divisor is equal to zero")
+    page.click("#diagnose")
+    assert page.locator("#diagnosis mark").all_text_contents() == ["b.price / 0", "b.price / b.qty"]
+    for label, expr in [("Literal zero", "b.price / 0"), ("Possible zero", "b.price / b.qty")]:
+        page.locator("#diagnosis button").filter(has_text=label).click()
+        assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == expr
+    assert sql.input_value() == division
+    page.click("#lang")
+    page.click("#diagnose")
+    assert "Явный ноль" in page.inner_text("#diagnosis")
+    assert "Возможный ноль" in page.inner_text("#diagnosis")
+    page.click("#lang")
+    sql.fill("select price / 0.5, price / nullif(qty,0), price / (qty+1) from books")
+    page.click("#diagnose")
+    assert not page.locator("#diagnosis mark").count()
     sql.fill("SELECT bad_name FROM books")
     page.fill("#logText", "(1, 8) ORA-00904: invalid identifier")
     page.locator("#logText").evaluate("e=>e.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste'}))")

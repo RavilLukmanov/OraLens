@@ -482,6 +482,27 @@ el('logFile').onchange=async e=>{
   el('logText').value=value;el('diagnose').click();
  }catch{el('diagnosis').textContent=tr('Read failed. Limit 2 MB.','Файл не прочитан. Лимит 2 МБ.')}
 };
+// Only complete, simple divisions. Never guess a value from a column name.
+function divisionSites(tokens){
+ const literal=[],possible=[];
+ const name=x=>x&&/^[A-Z][A-Z0-9_$#]*$/.test(x.v)&&!['NULL','CASE','END','STRING_LITERAL','QUOTED_ID'].includes(x.v);
+ for(let i=1;i<tokens.length;i++){
+  if(tokens[i].v!=='/')continue;
+  const left=tokens[i-1],right=tokens[i+1];
+  if(!right||!(name(left)||/^\d+$/.test(left.v)))continue;
+  let a=i-1,b=i+1;
+  if(tokens[a-1]?.v==='.'&&name(tokens[a-2]))a-=2;
+  if(!['SELECT','DISTINCT',',','(','=','RETURN','THEN','ELSE','+','-'].includes(tokens[a-1]?.v))continue;
+  const zero=/^0+$/.test(right.v);
+  if(!zero&&!name(right))continue;
+  if(!zero&&tokens[b+1]?.v==='.'&&name(tokens[b+2]))b+=2;
+  if(tokens[b+1]&&![',',';',')','FROM','AS','THEN','ELSE','END','+','-','/'].includes(tokens[b+1].v))continue;
+  if(tokens[b].end-tokens[a].at>240)continue;
+  const list=zero?literal:possible;
+  if(list.length<5)list.push({at:tokens[a].at,end:tokens[b].end,zero});
+ }
+ return literal.concat(possible).slice(0,5);
+}
 el('diagnose').onclick=()=>{
  clearFaults();
  const list=el('diagnosis'),log=el('logText').value,s=sql.value;
@@ -501,6 +522,7 @@ el('diagnose').onclick=()=>{
   syntax.push(...stack.slice(0,20));
  }catch(e){list.append(errorText(e))}
  const ranked=rankedEvidence(s,errors,t);
+ const divisions=!ranked.unverified&&errors.some(x=>x.code==='ORA-01476')?divisionSites(t):[];
  const numeric=ranked.unverified?{hits:[],query:null}:suspects(s,t);
  const primary=errors.find(x=>x.role==='cause');
  const checks=ranked.findings;
@@ -544,7 +566,7 @@ el('diagnose').onclick=()=>{
   };
   add(card,'small',' · '+tr(...roles[role])+(object?' · '+object:''));
   if(message)add(card,'pre',message);
-  add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
+  if(code!=='ORA-01476'||!divisions.length)add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
   if(extra&&entry)add(card,'p',tr(extra[1],extra[0]));
   if(line){
    const location=errorLocation(error,s);
@@ -558,6 +580,16 @@ el('diagnose').onclick=()=>{
     add(preview,'mark',s.slice(at,end)||'▏');
     preview.append(s.slice(end,Math.min(stop,end+65)));
     target(card,tr('Reported line','Строка из сообщения'),at,end,row);
+   }
+  }
+  if(code==='ORA-01476'&&divisions.length){
+   add(card,'p',tr('Oracle tried to divide by zero. The message alone does not identify which division ran.','Oracle попытался разделить на ноль. По одному сообщению нельзя определить, какое деление выполнялось.'));
+   for(const site of divisions){
+    const preview=add(card,'pre','');
+    add(preview,'mark',s.slice(site.at,site.end));
+    candidate(card,site,site.zero?tr('Literal zero','Явный ноль'):tr('Possible zero','Возможный ноль'));
+    add(card,'p',site.zero?tr('Check what the denominator should be. Replace the literal only after verifying the formula.','Уточните, что должно стоять в знаменателе. Замените ноль после проверки формулы.'):
+     tr('Check the divisor for zeros in the affected rows. Use NULLIF(divisor, 0) only if a NULL result is acceptable.','Проверьте делитель на нули в отобранных строках. Используйте NULLIF(делитель, 0), только если результат NULL допустим.'));
    }
   }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
