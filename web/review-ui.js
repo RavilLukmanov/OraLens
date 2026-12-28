@@ -279,7 +279,7 @@ el('export').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function reset(){fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
+function reset(){updateExampleButton();fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
  el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
@@ -333,9 +333,22 @@ function analyze(){
   }
  }catch(e){state.textContent=errorText(e)}
 }
-function loadExample(id,control=false){
+function exampleSide(id){
+ if(!id||previous!==null)return '';
+ if(sql.value===rules[id][2])return 'before';
+ if(sql.value===controls[id])return 'after';
+ return '';
+}
+function updateExampleButton(){
+ const side=exampleSide(sample.value);
+ el('load').textContent=side==='before'?tr('Show after','Показать после'):
+  side==='after'?tr('Show before','Показать до'):
+  !sample.value&&!sql.value?tr('Try a NULL mistake','Пример ошибки с NULL'):
+  tr('Load example','Загрузить пример');
+}
+function loadExample(id,control=false,swap=false){
  if(!id){sample.focus();return}
- if(sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+ if(!(swap&&exampleSide(id))&&sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
  sql.value=control?controls[id]:rules[id][2];sample.value=id;previous=null;analyze();sql.focus();sql.scrollIntoView({block:'center'});
 }
 function guide(){
@@ -614,7 +627,11 @@ sql.onscroll=sync;
 sql.oninput=()=>{previous=null;reset()};
 sql.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyze()}};
 el('clear').onclick=()=>{sql.value='';sample.value='';previous=null;reset();sql.focus()};
-el('load').onclick=()=>loadExample(sample.value);
+sample.onchange=updateExampleButton;
+el('load').onclick=()=>{
+ const id=sample.value||(!sql.value?'OL005':'');
+ loadExample(id,exampleSide(id)==='before',true);
+};
 el('format').onclick=()=>{
  try{
   const formatted=formatSQL(sql.value);

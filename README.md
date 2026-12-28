@@ -22,6 +22,8 @@ Monthly package downloads include automated installs.
 
 [Try Online](https://ravillukmanov.github.io/OraLens/review.html) · [Русская версия](https://ravillukmanov.github.io/OraLens/ru.html) · [Watch 25 seconds](https://ravillukmanov.github.io/OraLens/demo.mp4) · [Give feedback](https://github.com/RavilLukmanov/OraLens/issues/new?template=05-first-review.yml)
 
+[Try a NULL comparison](https://ravillukmanov.github.io/OraLens/review.html#OL005). Click **Show after** to see why the warning disappears with `IS NULL`. Use **Show before** to compare the original query.
+
 ## Find the failing conversion
 
 Paste a query into Online and open **Explain Oracle errors**. Enter `ORA-01722` to highlight possible conversions and inspect a diagnostic query. You choose whether to run it in your own test environment.

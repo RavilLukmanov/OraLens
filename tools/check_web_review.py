@@ -15,11 +15,27 @@ with sync_playwright() as pw:
     page.set_default_timeout(3000)
     sql = page.locator("#sql")
     notes = page.locator("#results button")
+    page.click("#load")
+    assert "OL005" in notes.first.inner_text()
+    page.click("#lang")
+    assert page.inner_text("#load") == "Показать после"
+    page.click("#load")
+    assert "IS NULL" in sql.input_value() and not notes.count()
+    page.click("#lang")
+    sql.fill("select 42 from dual")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.click("#load")
+    assert sql.input_value() == "select 42 from dual"
     for code in [f"OL{i:03}" for i in (1,3,4,5,9,11,12,13,15,16,17,18,20,21,22,23,24,25,26,27,28,31,32,33,35)]:
         page.click("#clear")
         page.select_option("#sample", code)
         page.click("#load")
         assert notes.count() == 1 and code in notes.first.inner_text(), code
+        before = sql.input_value()
+        page.click("#load")
+        assert sql.input_value() != before, code
+        page.click("#load")
+        assert sql.input_value() == before, code
         notes.first.click()
         assert sql.evaluate("q=>q.selectionEnd>q.selectionStart")
     for text in [
