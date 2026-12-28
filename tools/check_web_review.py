@@ -303,7 +303,32 @@ with sync_playwright() as pw:
     page.wait_for_selector("#diagnosis article")
     assert "VALIDATE_CONVERSION(CODE AS NUMBER)" in page.inner_text("#diagnosis")
     page.locator("#diagnosis article button").filter(has_text="Possible TO_NUMBER").first.click()
-    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "to_number"
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "to_number(code)"
+    expr = "TO_NUMBER( b.code )"
+    original = f"select 'TO_NUMBER(fake)',\n {expr} from books b where b.id = 7 -- TO_NUMBER(nope)"
+    sql.fill(original)
+    page.click("#diagnose")
+    assert page.locator("#diagnosis mark").all_text_contents() == [expr]
+    assert "FROM BOOKS WHERE VALIDATE_CONVERSION(CODE AS NUMBER)" in page.inner_text("#diagnosis")
+    assert "possible causes" in page.inner_text("#diagnosis")
+    page.click("#lang")
+    page.click("#diagnose")
+    assert "возможные причины" in page.inner_text("#diagnosis")
+    page.locator("#diagnosis article button").filter(has_text="Проверить TO_NUMBER").first.click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == expr
+    assert sql.input_value() == original
+    page.click("#lang")
+    for example in [
+        "select to_number(x.code) from books b",
+        "select to_number(b.code), to_number(b.price) from books b",
+        "select to_number(b.code) from books b join authors a on a.id=b.id",
+        "select to_number(b.code, '999') from books b",
+        "select 'TO_NUMBER(b.code)' from books b /* TO_NUMBER(b.code) */",
+    ]:
+        sql.fill(example)
+        page.click("#diagnose")
+        assert "AS invalid_rows" not in page.inner_text("#diagnosis")
+    assert not page.locator("#diagnosis mark").count()
     page.fill("#logText", "PLS-396: строка 1, столбец 3")
     page.click("#diagnose")
     assert "PLS-00396 · 1:3" in page.inner_text("#diagnosis")

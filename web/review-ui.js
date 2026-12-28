@@ -593,7 +593,13 @@ el('diagnose').onclick=()=>{
    }
   }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
-   for(const x of numeric.hits.slice(0,5))candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
+   if(code==='ORA-01722'&&numeric.hits.some(x=>x.fn&&x.col)){
+    add(card,'p',tr('The highlighted calls are possible causes. Check the original values and decimal separator in the affected rows before changing the conversion.','Выделенные вызовы — возможные причины. Перед изменением формулы проверьте исходные значения и десятичный разделитель в отобранных строках.'));
+   }
+   for(const x of numeric.hits.slice(0,5)){
+    if(code==='ORA-01722'&&x.fn&&x.col)add(add(card,'pre',''),'mark',s.slice(x.at,x.end));
+    candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
+   }
    if(code==='ORA-01722'){
     add(card,'p',tr('Read-only draft · Oracle 12.2+. Verify identifiers, filters and NLS. Counting can scan the table.','Черновик для Oracle 12.2+. Сверьте имена, фильтры и NLS. Подсчёт может прочитать всю таблицу.'));
     add(card,'pre',numeric.query||'SELECT COUNT(*) FROM your_table WHERE VALIDATE_CONVERSION(your_column AS NUMBER) = 0');
