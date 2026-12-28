@@ -2,7 +2,7 @@
 
 OraLens focuses on reviewing Oracle SQL locally. The priorities below are proposals. They carry no release dates. For features already available, see the [changelog](CHANGELOG.md).
 
-## 1.3.0 · Source diagnostics and reproducible comparisons
+## 1.4.0 · Interactive SQL examples and error navigation
 
 Try the [synthetic lab](docs/examples.sql), [English site](docs/index.html) or [Russian site](docs/ru.html). Report one confusing step through the first review form.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- Switch between two versions of each of the 25 browser examples. Solve three bilingual SQL puzzles without changing your editor contents.
+- For ORA-01476, select simple divisions and distinguish literal zero from a possible zero in a column.
+- For ORA-01722, select simple TO_NUMBER calls. Check an unambiguous column with a read-only draft for Oracle 12.2 or newer. Review filters and decimal settings first.
+- These browser hints cannot establish which row or expression failed at runtime. The CLI rule set is unchanged.
+
 ## 1.3.0
 
 - In single-query browser review, OL009, OL011 and OL012 outside simple SELECT statements appear as additional hints, separate from shared rule counts and exports. Mixed logs and Visual Basic blocks can now receive input-specific guidance.
