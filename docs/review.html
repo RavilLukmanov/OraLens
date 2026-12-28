@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-m1cfpHXItvkdGtppBVore3PfucVgcVdJSSLY7DJa/y8='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ItP2K39D7MKKJ97V4u4pR2T/faZz9rYiLojvGYF22qw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -34,12 +34,18 @@ main{max-width:1510px}#tools{margin-top:16px;gap:6px}#tools>*{font-size:14px;min
 body.dark{background:#0b1924;color:#e3edf6;color-scheme:dark}.dark :is(section,details){background:#142938;border-color:#385064}.dark :is(button,select,input),.dark #quality div:not(:first-child){color:#e2eef5;background:#203d50;border-color:#486678}.dark :is(a,small,strong,header span){color:#87e2d4}.dark #results button.warning strong{color:#ffad84}.dark button:hover,.dark button[aria-pressed=true]{background:#00695d}
 #plan,#plan+section{margin-top:14px}#tabs{margin-bottom:14px}#planFile{max-width:100%}#planText{height:170px}#tree,#diff{overflow:auto;max-height:520px;overflow-wrap:anywhere}#tree details{padding:10px 0 6px 12px;border-radius:4px;border-left:3px solid #309480;margin:8px 0}#tree details details{min-width:220px}#tree summary{font:600 14px/1.6 monospace}#tree p{font-size:14px;margin:6px}#diff div{font:14px/1.7 monospace;white-space:pre-wrap;padding:3px 8px}#diff .plus{background:#d9f7e7;color:#06482e}#diff .minus{background:#ffe5df;color:#862917}
 #errors{margin-top:16px}#logFile{max-width:100%}#logText{height:115px}#diagnosis article{border-left:4px solid #d87b30;padding:12px;margin:12px 0;overflow-wrap:anywhere}#diagnosis pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#10293c;color:#def6ff;border-radius:8px;padding:12px}#diagnosis button{margin:4px}#shade .fault{background:#ff4d4438;box-shadow:inset 4px 0 #ff5947}#gutter .fault{color:#ff998b}
+#quiz pre{white-space:pre-wrap;overflow-wrap:anywhere}#quiz button[aria-pressed=true]{outline:3px solid currentColor;outline-offset:2px}#quiz button{max-width:100%;white-space:normal}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
 <h1 id="heading"></h1><p id="privacy"></p>
 <section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls,.txt,.pkb,.pks,.plsql"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
 <div class="row"><select id="filter" aria-label="Severity"><option id="all" value=""></option><option id="warn" value="warning"></option><option id="rev" value="review"></option></select><button id="back"></button><button id="forward"></button><button id="excel"></button></div><div id="cursor" style="overflow-wrap:anywhere" role="status"></div><small id="hint"></small><p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
+<details id="quiz"><summary id="quizTitle"></summary>
+<h3 id="question" tabindex="-1"></h3><pre id="problem"></pre>
+<div class="row"><button id="option0"></button><button id="option1"></button></div>
+<p role="status" id="feedback"></p><pre id="solution" hidden></pre><button id="nextQuiz" hidden></button>
+</details>
 <details id="errors"><summary id="errorTitle"></summary><p id="errorHelp"></p><input type="file" id="logFile" accept=".txt,.log,.err"><textarea id="logText" spellcheck="false" autocomplete="off" aria-label="Oracle errors" placeholder="ORA-06550: line 3, column 7:&#10;PLS-00103: …"></textarea><button id="diagnose"></button><div id="diagnosis" aria-live="polite"></div></details>
 <details id="plan"><summary id="planTitle"></summary><p id="planHint"></p><input type="file" id="planFile" accept=".txt,.log,.plan"><textarea id="planText" spellcheck="false" aria-label="DBMS_XPLAN" placeholder="| Id | Operation | Name | Rows | Cost (%CPU) |"></textarea><div class="row"><button id="planRun"></button><button id="planBook" disabled></button><span id="planState" role="status"></span></div><div id="tree"></div></details>
 <section><div class="row" id="tabs"></div><div class="row"><button id="newTab"></button><button id="cloneTab"></button><button id="removeTab"></button><select id="baseline" aria-label="Baseline"></select><button id="compare"></button></div><small id="tabHint"></small><div id="diff"></div></section>
@@ -3209,7 +3215,40 @@ el('diagnose').onclick=()=>{
  }
 };
 
+// Fixed examples only. Never read or replace the editor contents.
+const challenges=[
+ {id:'OL005',ask:['Find books with no author ID. Which condition works?','Нужны книги без ID автора. Какое условие сработает?'],
+  options:['author_id <> NULL','author_id IS NULL'],answer:1,
+  why:['Both = NULL and <> NULL yield UNKNOWN. WHERE keeps only TRUE. IS NULL matches missing IDs.','И = NULL, и <> NULL дают UNKNOWN. WHERE оставляет только TRUE. Для пустого ID используйте IS NULL.']},
+ {id:'OL024',ask:['Keep known IDs except 2 and 5. What lets ID 7 through?','Нужны известные ID, кроме 2 и 5. Как пропустить ID 7?'],
+  options:['NOT IN (2, 5)','NOT IN (2, 5, NULL)'],answer:0,
+  why:['For ID 7, the last check is 7 <> NULL, which is UNKNOWN. Remove NULL from the list. Missing IDs still stay out.','Для ID 7 последняя проверка 7 <> NULL даёт UNKNOWN. Уберите NULL из списка. Строки без ID по-прежнему не попадут в результат.']},
+ {id:'OL004',ask:['Keep every author, even without active books. Where should the filter go?','Нужны все авторы, даже без активных книг. Куда поместить фильтр?'],
+  options:['WHERE b.active = 1','ON … AND b.active = 1'],answer:1,
+  why:['WHERE drops rows with no matching book because b.active is NULL. Filtering in ON keeps those authors and joins only active books.','Если книги нет, b.active равен NULL и WHERE исключает автора. Фильтр в ON сохраняет всех авторов и присоединяет только активные книги.']}
+];
+let quizIndex=0,choice=null;
+function renderQuiz(){
+ const q=challenges[quizIndex],done=choice===q.answer;
+ el('quizTitle').textContent=tr('Find the bug · 3 SQL puzzles','Найди ошибку · 3 задачи по SQL');
+ el('question').textContent=(quizIndex+1)+' / '+challenges.length+' · '+tr(...q.ask);
+ el('problem').textContent=rules[q.id][2];
+ q.options.forEach((value,i)=>{
+  const button=el('option'+i);
+  button.textContent=value;
+  button.setAttribute('aria-pressed',String(choice===i));
+ });
+ el('feedback').textContent=choice===null?'':(done?tr('Correct! ','Верно! '):tr('Try again. ','Попробуйте ещё. '))+tr(...q.why);
+ el('solution').hidden=el('nextQuiz').hidden=!done;
+ el('solution').textContent=done?controls[q.id]:'';
+ el('nextQuiz').textContent=quizIndex===challenges.length-1?tr('Play again','Пройти ещё раз'):tr('Next question','Следующая задача');
+}
+for(const i of [0,1])el('option'+i).onclick=()=>{choice=i;renderQuiz()};
+el('nextQuiz').onclick=()=>{
+ quizIndex=(quizIndex+1)%challenges.length;choice=null;renderQuiz();el('question').focus();
+};
 function language(){
+ renderQuiz();
  tabs();drawPlan();
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
@@ -3266,6 +3305,7 @@ el('format').onclick=()=>{
 el('undo').onclick=()=>{if(previous!==null){sql.value=previous;previous=null;analyze()}};
 ru=new URLSearchParams(location.search).get("lang")==="ru";
 language();
+if(location.hash==="#quiz")el("quiz").open=true;
 if(location.hash==="#errors")el("errors").open=true;
 if(ids.includes(location.hash.slice(1)))loadExample(location.hash.slice(1));
 </script></body></html>
