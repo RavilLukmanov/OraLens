@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="216" height="52" viewBox="0 0 216 52" role="img" aria-label="Try Online">
+  <rect x="1" y="1" width="214" height="50" rx="10" fill="#087568" stroke="#52dbc1"/>
+  <text x="27" y="33" fill="white" font-family="Arial,sans-serif" font-weight="700" font-size="21">Try Online</text>
+  <path d="M161 26h25m-10-10 10 10-10 10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -6,6 +6,10 @@
 
 **Find the likely source of an Oracle error offline.** Paste SQL or PL/SQL and the Oracle error stack. Jump to the suspected expression and check the suggested next step. Desktop can use a local schema export. No database connection or cloud service is required.
 
+[![Try Online — open the SQL reviewer](assets/try-online.svg)](https://ravillukmanov.github.io/OraLens/review.html)
+
+![ORA-01722 walkthrough with synthetic prices](docs/ora01722.gif)
+
 OraLens is an independent project and is not affiliated with Oracle Corporation.
 
 ![PyPI downloads per month](https://img.shields.io/pypi/dm/oralens) ![GitHub stars](https://img.shields.io/github/stars/RavilLukmanov/OraLens) ![PyPI version](https://img.shields.io/pypi/v/oralens)
@@ -25,8 +29,6 @@ Monthly package downloads include automated installs.
 ## Find the failing conversion
 
 Paste a query into Online and open **Explain Oracle errors**. Enter `ORA-01722` to highlight possible conversions and inspect a diagnostic query. You choose whether to run it in your own test environment.
-
-![ORA-01722 walkthrough with synthetic prices](docs/ora01722.gif)
 
 Online offers 25 pattern checks and 100 error explanations. Try [four before/after pairs](docs/examples.sql) or [compare editions](https://ravillukmanov.github.io/OraLens/compare.html). [Roadmap](ROADMAP.md) · [First contributions](CONTRIBUTING.md)
 
