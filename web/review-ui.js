@@ -279,7 +279,7 @@ el('export').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function reset(){fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
+function reset(){updateExampleButton();fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
  el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
@@ -333,9 +333,22 @@ function analyze(){
   }
  }catch(e){state.textContent=errorText(e)}
 }
-function loadExample(id,control=false){
+function exampleSide(id){
+ if(!id||previous!==null)return '';
+ if(sql.value===rules[id][2])return 'before';
+ if(sql.value===controls[id])return 'after';
+ return '';
+}
+function updateExampleButton(){
+ const side=exampleSide(sample.value);
+ el('load').textContent=side==='before'?tr('Show after','Показать после'):
+  side==='after'?tr('Show before','Показать до'):
+  !sample.value&&!sql.value?tr('Try a NULL mistake','Пример ошибки с NULL'):
+  tr('Load example','Загрузить пример');
+}
+function loadExample(id,control=false,swap=false){
  if(!id){sample.focus();return}
- if(sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+ if(!(swap&&exampleSide(id))&&sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
  sql.value=control?controls[id]:rules[id][2];sample.value=id;previous=null;analyze();sql.focus();sql.scrollIntoView({block:'center'});
 }
 function guide(){
@@ -469,6 +482,27 @@ el('logFile').onchange=async e=>{
   el('logText').value=value;el('diagnose').click();
  }catch{el('diagnosis').textContent=tr('Read failed. Limit 2 MB.','Файл не прочитан. Лимит 2 МБ.')}
 };
+// Only complete, simple divisions. Never guess a value from a column name.
+function divisionSites(tokens){
+ const literal=[],possible=[];
+ const name=x=>x&&/^[A-Z][A-Z0-9_$#]*$/.test(x.v)&&!['NULL','CASE','END','STRING_LITERAL','QUOTED_ID'].includes(x.v);
+ for(let i=1;i<tokens.length;i++){
+  if(tokens[i].v!=='/')continue;
+  const left=tokens[i-1],right=tokens[i+1];
+  if(!right||!(name(left)||/^\d+$/.test(left.v)))continue;
+  let a=i-1,b=i+1;
+  if(tokens[a-1]?.v==='.'&&name(tokens[a-2]))a-=2;
+  if(!['SELECT','DISTINCT',',','(','=','RETURN','THEN','ELSE','+','-'].includes(tokens[a-1]?.v))continue;
+  const zero=/^0+$/.test(right.v);
+  if(!zero&&!name(right))continue;
+  if(!zero&&tokens[b+1]?.v==='.'&&name(tokens[b+2]))b+=2;
+  if(tokens[b+1]&&![',',';',')','FROM','AS','THEN','ELSE','END','+','-','/'].includes(tokens[b+1].v))continue;
+  if(tokens[b].end-tokens[a].at>240)continue;
+  const list=zero?literal:possible;
+  if(list.length<5)list.push({at:tokens[a].at,end:tokens[b].end,zero});
+ }
+ return literal.concat(possible).slice(0,5);
+}
 el('diagnose').onclick=()=>{
  clearFaults();
  const list=el('diagnosis'),log=el('logText').value,s=sql.value;
@@ -488,6 +522,7 @@ el('diagnose').onclick=()=>{
   syntax.push(...stack.slice(0,20));
  }catch(e){list.append(errorText(e))}
  const ranked=rankedEvidence(s,errors,t);
+ const divisions=!ranked.unverified&&errors.some(x=>x.code==='ORA-01476')?divisionSites(t):[];
  const numeric=ranked.unverified?{hits:[],query:null}:suspects(s,t);
  const primary=errors.find(x=>x.role==='cause');
  const checks=ranked.findings;
@@ -531,7 +566,7 @@ el('diagnose').onclick=()=>{
   };
   add(card,'small',' · '+tr(...roles[role])+(object?' · '+object:''));
   if(message)add(card,'pre',message);
-  add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
+  if(code!=='ORA-01476'||!divisions.length)add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
   if(extra&&entry)add(card,'p',tr(extra[1],extra[0]));
   if(line){
    const location=errorLocation(error,s);
@@ -547,8 +582,24 @@ el('diagnose').onclick=()=>{
     target(card,tr('Reported line','Строка из сообщения'),at,end,row);
    }
   }
+  if(code==='ORA-01476'&&divisions.length){
+   add(card,'p',tr('Oracle tried to divide by zero. The message alone does not identify which division ran.','Oracle попытался разделить на ноль. По одному сообщению нельзя определить, какое деление выполнялось.'));
+   for(const site of divisions){
+    const preview=add(card,'pre','');
+    add(preview,'mark',s.slice(site.at,site.end));
+    candidate(card,site,site.zero?tr('Literal zero','Явный ноль'):tr('Possible zero','Возможный ноль'));
+    add(card,'p',site.zero?tr('Check what the denominator should be. Replace the literal only after verifying the formula.','Уточните, что должно стоять в знаменателе. Замените ноль после проверки формулы.'):
+     tr('Check the divisor for zeros in the affected rows. Use NULLIF(divisor, 0) only if a NULL result is acceptable.','Проверьте делитель на нули в отобранных строках. Используйте NULLIF(делитель, 0), только если результат NULL допустим.'));
+   }
+  }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
-   for(const x of numeric.hits.slice(0,5))candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
+   if(code==='ORA-01722'&&numeric.hits.some(x=>x.fn&&x.col)){
+    add(card,'p',tr('The highlighted calls are possible causes. Check the original values and decimal separator in the affected rows before changing the conversion.','Выделенные вызовы — возможные причины. Перед изменением формулы проверьте исходные значения и десятичный разделитель в отобранных строках.'));
+   }
+   for(const x of numeric.hits.slice(0,5)){
+    if(code==='ORA-01722'&&x.fn&&x.col)add(add(card,'pre',''),'mark',s.slice(x.at,x.end));
+    candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
+   }
    if(code==='ORA-01722'){
     add(card,'p',tr('Read-only draft · Oracle 12.2+. Verify identifiers, filters and NLS. Counting can scan the table.','Черновик для Oracle 12.2+. Сверьте имена, фильтры и NLS. Подсчёт может прочитать всю таблицу.'));
     add(card,'pre',numeric.query||'SELECT COUNT(*) FROM your_table WHERE VALIDATE_CONVERSION(your_column AS NUMBER) = 0');
@@ -573,7 +624,40 @@ el('diagnose').onclick=()=>{
  }
 };
 
+// Fixed examples only. Never read or replace the editor contents.
+const challenges=[
+ {id:'OL005',ask:['Find books with no author ID. Which condition works?','Нужны книги без ID автора. Какое условие сработает?'],
+  options:['author_id <> NULL','author_id IS NULL'],answer:1,
+  why:['Both = NULL and <> NULL yield UNKNOWN. WHERE keeps only TRUE. IS NULL matches missing IDs.','И = NULL, и <> NULL дают UNKNOWN. WHERE оставляет только TRUE. Для пустого ID используйте IS NULL.']},
+ {id:'OL024',ask:['Keep known IDs except 2 and 5. What lets ID 7 through?','Нужны известные ID, кроме 2 и 5. Как пропустить ID 7?'],
+  options:['NOT IN (2, 5)','NOT IN (2, 5, NULL)'],answer:0,
+  why:['For ID 7, the last check is 7 <> NULL, which is UNKNOWN. Remove NULL from the list. Missing IDs still stay out.','Для ID 7 последняя проверка 7 <> NULL даёт UNKNOWN. Уберите NULL из списка. Строки без ID по-прежнему не попадут в результат.']},
+ {id:'OL004',ask:['Keep every author, even without active books. Where should the filter go?','Нужны все авторы, даже без активных книг. Куда поместить фильтр?'],
+  options:['WHERE b.active = 1','ON … AND b.active = 1'],answer:1,
+  why:['WHERE drops rows with no matching book because b.active is NULL. Filtering in ON keeps those authors and joins only active books.','Если книги нет, b.active равен NULL и WHERE исключает автора. Фильтр в ON сохраняет всех авторов и присоединяет только активные книги.']}
+];
+let quizIndex=0,choice=null;
+function renderQuiz(){
+ const q=challenges[quizIndex],done=choice===q.answer;
+ el('quizTitle').textContent=tr('Find the bug · 3 SQL puzzles','Найди ошибку · 3 задачи по SQL');
+ el('question').textContent=(quizIndex+1)+' / '+challenges.length+' · '+tr(...q.ask);
+ el('problem').textContent=rules[q.id][2];
+ q.options.forEach((value,i)=>{
+  const button=el('option'+i);
+  button.textContent=value;
+  button.setAttribute('aria-pressed',String(choice===i));
+ });
+ el('feedback').textContent=choice===null?'':(done?tr('Correct! ','Верно! '):tr('Try again. ','Попробуйте ещё. '))+tr(...q.why);
+ el('solution').hidden=el('nextQuiz').hidden=!done;
+ el('solution').textContent=done?controls[q.id]:'';
+ el('nextQuiz').textContent=quizIndex===challenges.length-1?tr('Play again','Пройти ещё раз'):tr('Next question','Следующая задача');
+}
+for(const i of [0,1])el('option'+i).onclick=()=>{choice=i;renderQuiz()};
+el('nextQuiz').onclick=()=>{
+ quizIndex=(quizIndex+1)%challenges.length;choice=null;renderQuiz();el('question').focus();
+};
 function language(){
+ renderQuiz();
  tabs();drawPlan();
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
@@ -614,7 +698,11 @@ sql.onscroll=sync;
 sql.oninput=()=>{previous=null;reset()};
 sql.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyze()}};
 el('clear').onclick=()=>{sql.value='';sample.value='';previous=null;reset();sql.focus()};
-el('load').onclick=()=>loadExample(sample.value);
+sample.onchange=updateExampleButton;
+el('load').onclick=()=>{
+ const id=sample.value||(!sql.value?'OL005':'');
+ loadExample(id,exampleSide(id)==='before',true);
+};
 el('format').onclick=()=>{
  try{
   const formatted=formatSQL(sql.value);
@@ -626,5 +714,6 @@ el('format').onclick=()=>{
 el('undo').onclick=()=>{if(previous!==null){sql.value=previous;previous=null;analyze()}};
 ru=new URLSearchParams(location.search).get("lang")==="ru";
 language();
+if(location.hash==="#quiz")el("quiz").open=true;
 if(location.hash==="#errors")el("errors").open=true;
 if(ids.includes(location.hash.slice(1)))loadExample(location.hash.slice(1));

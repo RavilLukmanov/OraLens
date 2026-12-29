@@ -721,21 +721,29 @@ const repairs={
 };
 function suspects(s,t){
  const hits=[],w=i=>t[i]?.v,id=x=>!!x&&/^[A-Z][A-Z0-9_$#]*$/.test(x)&&!['STRING_LITERAL','QUOTED_ID','NULL','SYSDATE'].includes(x);
- let table='',complex=false;
+ let table='',alias='',complex=false;
  for(let i=0;i<t.length;i++){
   const a=w(i),b=w(i+1);
   if(a==='FROM'&&id(b)){
    if(table||w(i+2)==='.'||w(i+2)==='@'||w(i+2)==='(')complex=true;
    table=b;
+   alias=id(w(i+2))&&!['WHERE','GROUP','ORDER','FETCH','HAVING','CONNECT','START','OFFSET'].includes(w(i+2))?w(i+2):'';
   }
   if(['JOIN','WITH','UNION','INSERT','UPDATE','DELETE','BEGIN'].includes(a)||a===';'&&b||table&&a===',')complex=true;
-  const fn=a==='TO_NUMBER'&&b==='(';
+  const fn=a==='TO_NUMBER'&&b==='('&&w(i-1)!=='.';
   if(fn||id(a)&&['=','<>','<','>','>=','<='].includes(b)&&/^\d+$/.test(w(i+2)||'')){
-   const col=fn?w(i+2):a;
-   if(hits.length<20)hits.push({at:t[i].at,end:t[i].end,fn,col:id(col)&&(!fn||w(i+3)===')')?col:null});
+   if(hits.length>=20){complex=true;continue}
+   const qualified=fn&&id(w(i+2))&&w(i+3)==='.'&&id(w(i+4));
+   const last=i+(qualified?5:3);
+   const simple=fn&&id(w(i+2))&&w(last)===')'&&t[last].end-t[i].at<=256;
+   const col=simple?w(last-1):fn?null:a;
+   hits.push({at:t[i].at,end:simple?t[last].end:t[i].end,fn,col,qualifier:simple&&qualified?w(i+2):null});
   }
  }
- const field=hits.find(x=>x.col)?.col;
+ // Never assign one table's check to a different alias or arbitrary conversion.
+ const calls=hits.filter(x=>x.fn);
+ const fields=calls.length?calls:hits.filter(x=>x.col);
+ const field=fields.length===1&&(!fields[0].qualifier||fields[0].qualifier===(alias||table))?fields[0].col:null;
  return {hits,query:field&&table&&!complex?'SELECT COUNT(*) AS invalid_rows FROM '+table+' WHERE VALIDATE_CONVERSION('+field+' AS NUMBER) = 0':null};
 }
 

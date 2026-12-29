@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vss7MaLAJXpr7IHsIF/I50OwlntVwrlU+zkMPEnecAQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-QmGSY9zksUocOPhowICLHHeyKzuvseezpcXRHNvCkAo='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -34,12 +34,18 @@ main{max-width:1510px}#tools{margin-top:16px;gap:6px}#tools>*{font-size:14px;min
 body.dark{background:#0b1924;color:#e3edf6;color-scheme:dark}.dark :is(section,details){background:#142938;border-color:#385064}.dark :is(button,select,input),.dark #quality div:not(:first-child){color:#e2eef5;background:#203d50;border-color:#486678}.dark :is(a,small,strong,header span){color:#87e2d4}.dark #results button.warning strong{color:#ffad84}.dark button:hover,.dark button[aria-pressed=true]{background:#00695d}
 #plan,#plan+section{margin-top:14px}#tabs{margin-bottom:14px}#planFile{max-width:100%}#planText{height:170px}#tree,#diff{overflow:auto;max-height:520px;overflow-wrap:anywhere}#tree details{padding:10px 0 6px 12px;border-radius:4px;border-left:3px solid #309480;margin:8px 0}#tree details details{min-width:220px}#tree summary{font:600 14px/1.6 monospace}#tree p{font-size:14px;margin:6px}#diff div{font:14px/1.7 monospace;white-space:pre-wrap;padding:3px 8px}#diff .plus{background:#d9f7e7;color:#06482e}#diff .minus{background:#ffe5df;color:#862917}
 #errors{margin-top:16px}#logFile{max-width:100%}#logText{height:115px}#diagnosis article{border-left:4px solid #d87b30;padding:12px;margin:12px 0;overflow-wrap:anywhere}#diagnosis pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#10293c;color:#def6ff;border-radius:8px;padding:12px}#diagnosis button{margin:4px}#shade .fault{background:#ff4d4438;box-shadow:inset 4px 0 #ff5947}#gutter .fault{color:#ff998b}
+#quiz pre{white-space:pre-wrap;overflow-wrap:anywhere}#quiz button[aria-pressed=true]{outline:3px solid currentColor;outline-offset:2px}#quiz button{max-width:100%;white-space:normal}
 </style></head>
 <body><main>
 <header><a href="./">OraLens</a><span id="badge"></span><button id="lang">Русский</button></header>
 <h1 id="heading"></h1><p id="privacy"></p>
 <section><div class="row"><input hidden type="file" id="files" multiple accept=".sql,.pls,.txt,.pkb,.pks,.plsql"><button id="pick"></button><button id="dropBatch" hidden></button><small id="limits"></small></div>
 <div class="row"><select id="filter" aria-label="Severity"><option id="all" value=""></option><option id="warn" value="warning"></option><option id="rev" value="review"></option></select><button id="back"></button><button id="forward"></button><button id="excel"></button></div><div id="cursor" style="overflow-wrap:anywhere" role="status"></div><small id="hint"></small><p id="batchState" role="status"></p><div id="batchStats" class="bars"></div><div id="fileList"></div></section>
+<details id="quiz"><summary id="quizTitle"></summary>
+<h3 id="question" tabindex="-1"></h3><pre id="problem"></pre>
+<div class="row"><button id="option0"></button><button id="option1"></button></div>
+<p role="status" id="feedback"></p><pre id="solution" hidden></pre><button id="nextQuiz" hidden></button>
+</details>
 <details id="errors"><summary id="errorTitle"></summary><p id="errorHelp"></p><input type="file" id="logFile" accept=".txt,.log,.err"><textarea id="logText" spellcheck="false" autocomplete="off" aria-label="Oracle errors" placeholder="ORA-06550: line 3, column 7:&#10;PLS-00103: …"></textarea><button id="diagnose"></button><div id="diagnosis" aria-live="polite"></div></details>
 <details id="plan"><summary id="planTitle"></summary><p id="planHint"></p><input type="file" id="planFile" accept=".txt,.log,.plan"><textarea id="planText" spellcheck="false" aria-label="DBMS_XPLAN" placeholder="| Id | Operation | Name | Rows | Cost (%CPU) |"></textarea><div class="row"><button id="planRun"></button><button id="planBook" disabled></button><span id="planState" role="status"></span></div><div id="tree"></div></details>
 <section><div class="row" id="tabs"></div><div class="row"><button id="newTab"></button><button id="cloneTab"></button><button id="removeTab"></button><select id="baseline" aria-label="Baseline"></select><button id="compare"></button></div><small id="tabHint"></small><div id="diff"></div></section>
@@ -2603,21 +2609,29 @@ const repairs={
 };
 function suspects(s,t){
  const hits=[],w=i=>t[i]?.v,id=x=>!!x&&/^[A-Z][A-Z0-9_$#]*$/.test(x)&&!['STRING_LITERAL','QUOTED_ID','NULL','SYSDATE'].includes(x);
- let table='',complex=false;
+ let table='',alias='',complex=false;
  for(let i=0;i<t.length;i++){
   const a=w(i),b=w(i+1);
   if(a==='FROM'&&id(b)){
    if(table||w(i+2)==='.'||w(i+2)==='@'||w(i+2)==='(')complex=true;
    table=b;
+   alias=id(w(i+2))&&!['WHERE','GROUP','ORDER','FETCH','HAVING','CONNECT','START','OFFSET'].includes(w(i+2))?w(i+2):'';
   }
   if(['JOIN','WITH','UNION','INSERT','UPDATE','DELETE','BEGIN'].includes(a)||a===';'&&b||table&&a===',')complex=true;
-  const fn=a==='TO_NUMBER'&&b==='(';
+  const fn=a==='TO_NUMBER'&&b==='('&&w(i-1)!=='.';
   if(fn||id(a)&&['=','<>','<','>','>=','<='].includes(b)&&/^\d+$/.test(w(i+2)||'')){
-   const col=fn?w(i+2):a;
-   if(hits.length<20)hits.push({at:t[i].at,end:t[i].end,fn,col:id(col)&&(!fn||w(i+3)===')')?col:null});
+   if(hits.length>=20){complex=true;continue}
+   const qualified=fn&&id(w(i+2))&&w(i+3)==='.'&&id(w(i+4));
+   const last=i+(qualified?5:3);
+   const simple=fn&&id(w(i+2))&&w(last)===')'&&t[last].end-t[i].at<=256;
+   const col=simple?w(last-1):fn?null:a;
+   hits.push({at:t[i].at,end:simple?t[last].end:t[i].end,fn,col,qualifier:simple&&qualified?w(i+2):null});
   }
  }
- const field=hits.find(x=>x.col)?.col;
+ // Never assign one table's check to a different alias or arbitrary conversion.
+ const calls=hits.filter(x=>x.fn);
+ const fields=calls.length?calls:hits.filter(x=>x.col);
+ const field=fields.length===1&&(!fields[0].qualifier||fields[0].qualifier===(alias||table))?fields[0].col:null;
  return {hits,query:field&&table&&!complex?'SELECT COUNT(*) AS invalid_rows FROM '+table+' WHERE VALIDATE_CONVERSION('+field+' AS NUMBER) = 0':null};
 }
 
@@ -2902,7 +2916,7 @@ el('export').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function reset(){fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
+function reset(){updateExampleButton();fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
  el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
@@ -2956,9 +2970,22 @@ function analyze(){
   }
  }catch(e){state.textContent=errorText(e)}
 }
-function loadExample(id,control=false){
+function exampleSide(id){
+ if(!id||previous!==null)return '';
+ if(sql.value===rules[id][2])return 'before';
+ if(sql.value===controls[id])return 'after';
+ return '';
+}
+function updateExampleButton(){
+ const side=exampleSide(sample.value);
+ el('load').textContent=side==='before'?tr('Show after','Показать после'):
+  side==='after'?tr('Show before','Показать до'):
+  !sample.value&&!sql.value?tr('Try a NULL mistake','Пример ошибки с NULL'):
+  tr('Load example','Загрузить пример');
+}
+function loadExample(id,control=false,swap=false){
  if(!id){sample.focus();return}
- if(sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+ if(!(swap&&exampleSide(id))&&sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
  sql.value=control?controls[id]:rules[id][2];sample.value=id;previous=null;analyze();sql.focus();sql.scrollIntoView({block:'center'});
 }
 function guide(){
@@ -3092,6 +3119,27 @@ el('logFile').onchange=async e=>{
   el('logText').value=value;el('diagnose').click();
  }catch{el('diagnosis').textContent=tr('Read failed. Limit 2 MB.','Файл не прочитан. Лимит 2 МБ.')}
 };
+// Only complete, simple divisions. Never guess a value from a column name.
+function divisionSites(tokens){
+ const literal=[],possible=[];
+ const name=x=>x&&/^[A-Z][A-Z0-9_$#]*$/.test(x.v)&&!['NULL','CASE','END','STRING_LITERAL','QUOTED_ID'].includes(x.v);
+ for(let i=1;i<tokens.length;i++){
+  if(tokens[i].v!=='/')continue;
+  const left=tokens[i-1],right=tokens[i+1];
+  if(!right||!(name(left)||/^\d+$/.test(left.v)))continue;
+  let a=i-1,b=i+1;
+  if(tokens[a-1]?.v==='.'&&name(tokens[a-2]))a-=2;
+  if(!['SELECT','DISTINCT',',','(','=','RETURN','THEN','ELSE','+','-'].includes(tokens[a-1]?.v))continue;
+  const zero=/^0+$/.test(right.v);
+  if(!zero&&!name(right))continue;
+  if(!zero&&tokens[b+1]?.v==='.'&&name(tokens[b+2]))b+=2;
+  if(tokens[b+1]&&![',',';',')','FROM','AS','THEN','ELSE','END','+','-','/'].includes(tokens[b+1].v))continue;
+  if(tokens[b].end-tokens[a].at>240)continue;
+  const list=zero?literal:possible;
+  if(list.length<5)list.push({at:tokens[a].at,end:tokens[b].end,zero});
+ }
+ return literal.concat(possible).slice(0,5);
+}
 el('diagnose').onclick=()=>{
  clearFaults();
  const list=el('diagnosis'),log=el('logText').value,s=sql.value;
@@ -3111,6 +3159,7 @@ el('diagnose').onclick=()=>{
   syntax.push(...stack.slice(0,20));
  }catch(e){list.append(errorText(e))}
  const ranked=rankedEvidence(s,errors,t);
+ const divisions=!ranked.unverified&&errors.some(x=>x.code==='ORA-01476')?divisionSites(t):[];
  const numeric=ranked.unverified?{hits:[],query:null}:suspects(s,t);
  const primary=errors.find(x=>x.role==='cause');
  const checks=ranked.findings;
@@ -3154,7 +3203,7 @@ el('diagnose').onclick=()=>{
   };
   add(card,'small',' · '+tr(...roles[role])+(object?' · '+object:''));
   if(message)add(card,'pre',message);
-  add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
+  if(code!=='ORA-01476'||!divisions.length)add(card,'p',entry?tr(entry[1],entry[0]):extra?tr(extra[1],extra[0]):tr('No local explanation. Check the original message.','Кода нет в локальном справочнике. Сверьте исходное сообщение.'));
   if(extra&&entry)add(card,'p',tr(extra[1],extra[0]));
   if(line){
    const location=errorLocation(error,s);
@@ -3170,8 +3219,24 @@ el('diagnose').onclick=()=>{
     target(card,tr('Reported line','Строка из сообщения'),at,end,row);
    }
   }
+  if(code==='ORA-01476'&&divisions.length){
+   add(card,'p',tr('Oracle tried to divide by zero. The message alone does not identify which division ran.','Oracle попытался разделить на ноль. По одному сообщению нельзя определить, какое деление выполнялось.'));
+   for(const site of divisions){
+    const preview=add(card,'pre','');
+    add(preview,'mark',s.slice(site.at,site.end));
+    candidate(card,site,site.zero?tr('Literal zero','Явный ноль'):tr('Possible zero','Возможный ноль'));
+    add(card,'p',site.zero?tr('Check what the denominator should be. Replace the literal only after verifying the formula.','Уточните, что должно стоять в знаменателе. Замените ноль после проверки формулы.'):
+     tr('Check the divisor for zeros in the affected rows. Use NULLIF(divisor, 0) only if a NULL result is acceptable.','Проверьте делитель на нули в отобранных строках. Используйте NULLIF(делитель, 0), только если результат NULL допустим.'));
+   }
+  }
   if(['ORA-01722','ORA-00932','ORA-06502','PLS-00382'].includes(code)){
-   for(const x of numeric.hits.slice(0,5))candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
+   if(code==='ORA-01722'&&numeric.hits.some(x=>x.fn&&x.col)){
+    add(card,'p',tr('The highlighted calls are possible causes. Check the original values and decimal separator in the affected rows before changing the conversion.','Выделенные вызовы — возможные причины. Перед изменением формулы проверьте исходные значения и десятичный разделитель в отобранных строках.'));
+   }
+   for(const x of numeric.hits.slice(0,5)){
+    if(code==='ORA-01722'&&x.fn&&x.col)add(add(card,'pre',''),'mark',s.slice(x.at,x.end));
+    candidate(card,x,x.fn?tr('Possible TO_NUMBER','Проверить TO_NUMBER'):tr('Check comparison types','Проверить типы сравнения'));
+   }
    if(code==='ORA-01722'){
     add(card,'p',tr('Read-only draft · Oracle 12.2+. Verify identifiers, filters and NLS. Counting can scan the table.','Черновик для Oracle 12.2+. Сверьте имена, фильтры и NLS. Подсчёт может прочитать всю таблицу.'));
     add(card,'pre',numeric.query||'SELECT COUNT(*) FROM your_table WHERE VALIDATE_CONVERSION(your_column AS NUMBER) = 0');
@@ -3196,7 +3261,40 @@ el('diagnose').onclick=()=>{
  }
 };
 
+// Fixed examples only. Never read or replace the editor contents.
+const challenges=[
+ {id:'OL005',ask:['Find books with no author ID. Which condition works?','Нужны книги без ID автора. Какое условие сработает?'],
+  options:['author_id <> NULL','author_id IS NULL'],answer:1,
+  why:['Both = NULL and <> NULL yield UNKNOWN. WHERE keeps only TRUE. IS NULL matches missing IDs.','И = NULL, и <> NULL дают UNKNOWN. WHERE оставляет только TRUE. Для пустого ID используйте IS NULL.']},
+ {id:'OL024',ask:['Keep known IDs except 2 and 5. What lets ID 7 through?','Нужны известные ID, кроме 2 и 5. Как пропустить ID 7?'],
+  options:['NOT IN (2, 5)','NOT IN (2, 5, NULL)'],answer:0,
+  why:['For ID 7, the last check is 7 <> NULL, which is UNKNOWN. Remove NULL from the list. Missing IDs still stay out.','Для ID 7 последняя проверка 7 <> NULL даёт UNKNOWN. Уберите NULL из списка. Строки без ID по-прежнему не попадут в результат.']},
+ {id:'OL004',ask:['Keep every author, even without active books. Where should the filter go?','Нужны все авторы, даже без активных книг. Куда поместить фильтр?'],
+  options:['WHERE b.active = 1','ON … AND b.active = 1'],answer:1,
+  why:['WHERE drops rows with no matching book because b.active is NULL. Filtering in ON keeps those authors and joins only active books.','Если книги нет, b.active равен NULL и WHERE исключает автора. Фильтр в ON сохраняет всех авторов и присоединяет только активные книги.']}
+];
+let quizIndex=0,choice=null;
+function renderQuiz(){
+ const q=challenges[quizIndex],done=choice===q.answer;
+ el('quizTitle').textContent=tr('Find the bug · 3 SQL puzzles','Найди ошибку · 3 задачи по SQL');
+ el('question').textContent=(quizIndex+1)+' / '+challenges.length+' · '+tr(...q.ask);
+ el('problem').textContent=rules[q.id][2];
+ q.options.forEach((value,i)=>{
+  const button=el('option'+i);
+  button.textContent=value;
+  button.setAttribute('aria-pressed',String(choice===i));
+ });
+ el('feedback').textContent=choice===null?'':(done?tr('Correct! ','Верно! '):tr('Try again. ','Попробуйте ещё. '))+tr(...q.why);
+ el('solution').hidden=el('nextQuiz').hidden=!done;
+ el('solution').textContent=done?controls[q.id]:'';
+ el('nextQuiz').textContent=quizIndex===challenges.length-1?tr('Play again','Пройти ещё раз'):tr('Next question','Следующая задача');
+}
+for(const i of [0,1])el('option'+i).onclick=()=>{choice=i;renderQuiz()};
+el('nextQuiz').onclick=()=>{
+ quizIndex=(quizIndex+1)%challenges.length;choice=null;renderQuiz();el('question').focus();
+};
 function language(){
+ renderQuiz();
  tabs();drawPlan();
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
@@ -3237,7 +3335,11 @@ sql.onscroll=sync;
 sql.oninput=()=>{previous=null;reset()};
 sql.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyze()}};
 el('clear').onclick=()=>{sql.value='';sample.value='';previous=null;reset();sql.focus()};
-el('load').onclick=()=>loadExample(sample.value);
+sample.onchange=updateExampleButton;
+el('load').onclick=()=>{
+ const id=sample.value||(!sql.value?'OL005':'');
+ loadExample(id,exampleSide(id)==='before',true);
+};
 el('format').onclick=()=>{
  try{
   const formatted=formatSQL(sql.value);
@@ -3249,6 +3351,7 @@ el('format').onclick=()=>{
 el('undo').onclick=()=>{if(previous!==null){sql.value=previous;previous=null;analyze()}};
 ru=new URLSearchParams(location.search).get("lang")==="ru";
 language();
+if(location.hash==="#quiz")el("quiz").open=true;
 if(location.hash==="#errors")el("errors").open=true;
 if(ids.includes(location.hash.slice(1)))loadExample(location.hash.slice(1));
 </script></body></html>

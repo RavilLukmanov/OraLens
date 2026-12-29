@@ -15,11 +15,41 @@ with sync_playwright() as pw:
     page.set_default_timeout(3000)
     sql = page.locator("#sql")
     notes = page.locator("#results button")
+    page.click("#load")
+    assert "OL005" in notes.first.inner_text()
+    page.click("#lang")
+    assert page.inner_text("#load") == "Показать после"
+    page.click("#load")
+    assert "IS NULL" in sql.input_value() and not notes.count()
+    page.click("#lang")
+    sql.fill("select 42 from dual")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.click("#load")
+    assert sql.input_value() == "select 42 from dual"
+    page.click("#quizTitle")
+    for answer, fragment in [(1, "IS NULL"), (0, "NOT IN (2,5)"), (1, "AND b.active=1")]:
+        page.click(f"#option{1-answer}")
+        assert "Try again" in page.inner_text("#feedback")
+        assert not page.is_visible("#solution")
+        page.click(f"#option{answer}")
+        assert fragment in page.inner_text("#solution")
+        page.click("#lang")
+        assert "Верно" in page.inner_text("#feedback")
+        page.click("#lang")
+        page.click("#nextQuiz")
+    assert "1 / 3" in page.inner_text("#question")
+    assert sql.input_value() == "select 42 from dual"
+    page.click("#quizTitle")
     for code in [f"OL{i:03}" for i in (1,3,4,5,9,11,12,13,15,16,17,18,20,21,22,23,24,25,26,27,28,31,32,33,35)]:
         page.click("#clear")
         page.select_option("#sample", code)
         page.click("#load")
         assert notes.count() == 1 and code in notes.first.inner_text(), code
+        before = sql.input_value()
+        page.click("#load")
+        assert sql.input_value() != before, code
+        page.click("#load")
+        assert sql.input_value() == before, code
         notes.first.click()
         assert sql.evaluate("q=>q.selectionEnd>q.selectionStart")
     for text in [
@@ -235,6 +265,23 @@ with sync_playwright() as pw:
     page.locator("#tabs button").first.click()
     assert sql.input_value().endswith("id=null")
     page.click("#errorTitle")
+    division = "select b.price / b.qty,\n b.price / 0, 'x / 0' from books b -- a / 0"
+    sql.fill(division)
+    page.fill("#logText", "ORA-01476: divisor is equal to zero")
+    page.click("#diagnose")
+    assert page.locator("#diagnosis mark").all_text_contents() == ["b.price / 0", "b.price / b.qty"]
+    for label, expr in [("Literal zero", "b.price / 0"), ("Possible zero", "b.price / b.qty")]:
+        page.locator("#diagnosis button").filter(has_text=label).click()
+        assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == expr
+    assert sql.input_value() == division
+    page.click("#lang")
+    page.click("#diagnose")
+    assert "Явный ноль" in page.inner_text("#diagnosis")
+    assert "Возможный ноль" in page.inner_text("#diagnosis")
+    page.click("#lang")
+    sql.fill("select price / 0.5, price / nullif(qty,0), price / (qty+1) from books")
+    page.click("#diagnose")
+    assert not page.locator("#diagnosis mark").count()
     sql.fill("SELECT bad_name FROM books")
     page.fill("#logText", "(1, 8) ORA-00904: invalid identifier")
     page.locator("#logText").evaluate("e=>e.dispatchEvent(new InputEvent('input',{inputType:'insertFromPaste'}))")
@@ -256,7 +303,32 @@ with sync_playwright() as pw:
     page.wait_for_selector("#diagnosis article")
     assert "VALIDATE_CONVERSION(CODE AS NUMBER)" in page.inner_text("#diagnosis")
     page.locator("#diagnosis article button").filter(has_text="Possible TO_NUMBER").first.click()
-    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "to_number"
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == "to_number(code)"
+    expr = "TO_NUMBER( b.code )"
+    original = f"select 'TO_NUMBER(fake)',\n {expr} from books b where b.id = 7 -- TO_NUMBER(nope)"
+    sql.fill(original)
+    page.click("#diagnose")
+    assert page.locator("#diagnosis mark").all_text_contents() == [expr]
+    assert "FROM BOOKS WHERE VALIDATE_CONVERSION(CODE AS NUMBER)" in page.inner_text("#diagnosis")
+    assert "possible causes" in page.inner_text("#diagnosis")
+    page.click("#lang")
+    page.click("#diagnose")
+    assert "возможные причины" in page.inner_text("#diagnosis")
+    page.locator("#diagnosis article button").filter(has_text="Проверить TO_NUMBER").first.click()
+    assert sql.evaluate("q=>q.value.slice(q.selectionStart,q.selectionEnd)") == expr
+    assert sql.input_value() == original
+    page.click("#lang")
+    for example in [
+        "select to_number(x.code) from books b",
+        "select to_number(b.code), to_number(b.price) from books b",
+        "select to_number(b.code) from books b join authors a on a.id=b.id",
+        "select to_number(b.code, '999') from books b",
+        "select 'TO_NUMBER(b.code)' from books b /* TO_NUMBER(b.code) */",
+    ]:
+        sql.fill(example)
+        page.click("#diagnose")
+        assert "AS invalid_rows" not in page.inner_text("#diagnosis")
+    assert not page.locator("#diagnosis mark").count()
     page.fill("#logText", "PLS-396: строка 1, столбец 3")
     page.click("#diagnose")
     assert "PLS-00396 · 1:3" in page.inner_text("#diagnosis")
