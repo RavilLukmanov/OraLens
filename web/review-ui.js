@@ -279,7 +279,7 @@ el('export').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
  a.download='oralens-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
 };
-function reset(){fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
+function reset(){updateExampleButton();fault=-1;el("diagnosis").replaceChildren();el('diff').replaceChildren();indexText();
  el('pl').replaceChildren();el('map').replaceChildren();el('profile').replaceChildren();el('stats').replaceChildren();report=null;el("export").disabled=true;ran=false;results.replaceChildren();el('status').textContent='';el('size').textContent=sql.value.length+' / 500000';
  el('undo').disabled=previous===null;
  state.textContent=sql.value.trim()?tr('Ready to analyze.','Можно запускать проверку.'):tr('Paste SQL or load an example.','Вставьте SQL или загрузите пример.');
@@ -333,9 +333,22 @@ function analyze(){
   }
  }catch(e){state.textContent=errorText(e)}
 }
-function loadExample(id,control=false){
+function exampleSide(id){
+ if(!id||previous!==null)return '';
+ if(sql.value===rules[id][2])return 'before';
+ if(sql.value===controls[id])return 'after';
+ return '';
+}
+function updateExampleButton(){
+ const side=exampleSide(sample.value);
+ el('load').textContent=side==='before'?tr('Show after','Показать после'):
+  side==='after'?tr('Show before','Показать до'):
+  !sample.value&&!sql.value?tr('Try a NULL mistake','Пример ошибки с NULL'):
+  tr('Load example','Загрузить пример');
+}
+function loadExample(id,control=false,swap=false){
  if(!id){sample.focus();return}
- if(sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
+ if(!(swap&&exampleSide(id))&&sql.value.trim()&&!confirm(tr('Replace current SQL?','Заменить текущий SQL?')))return;
  sql.value=control?controls[id]:rules[id][2];sample.value=id;previous=null;analyze();sql.focus();sql.scrollIntoView({block:'center'});
 }
 function guide(){
@@ -573,7 +586,40 @@ el('diagnose').onclick=()=>{
  }
 };
 
+// Fixed examples only. Never read or replace the editor contents.
+const challenges=[
+ {id:'OL005',ask:['Find books with no author ID. Which condition works?','Нужны книги без ID автора. Какое условие сработает?'],
+  options:['author_id <> NULL','author_id IS NULL'],answer:1,
+  why:['Both = NULL and <> NULL yield UNKNOWN. WHERE keeps only TRUE. IS NULL matches missing IDs.','И = NULL, и <> NULL дают UNKNOWN. WHERE оставляет только TRUE. Для пустого ID используйте IS NULL.']},
+ {id:'OL024',ask:['Keep known IDs except 2 and 5. What lets ID 7 through?','Нужны известные ID, кроме 2 и 5. Как пропустить ID 7?'],
+  options:['NOT IN (2, 5)','NOT IN (2, 5, NULL)'],answer:0,
+  why:['For ID 7, the last check is 7 <> NULL, which is UNKNOWN. Remove NULL from the list. Missing IDs still stay out.','Для ID 7 последняя проверка 7 <> NULL даёт UNKNOWN. Уберите NULL из списка. Строки без ID по-прежнему не попадут в результат.']},
+ {id:'OL004',ask:['Keep every author, even without active books. Where should the filter go?','Нужны все авторы, даже без активных книг. Куда поместить фильтр?'],
+  options:['WHERE b.active = 1','ON … AND b.active = 1'],answer:1,
+  why:['WHERE drops rows with no matching book because b.active is NULL. Filtering in ON keeps those authors and joins only active books.','Если книги нет, b.active равен NULL и WHERE исключает автора. Фильтр в ON сохраняет всех авторов и присоединяет только активные книги.']}
+];
+let quizIndex=0,choice=null;
+function renderQuiz(){
+ const q=challenges[quizIndex],done=choice===q.answer;
+ el('quizTitle').textContent=tr('Find the bug · 3 SQL puzzles','Найди ошибку · 3 задачи по SQL');
+ el('question').textContent=(quizIndex+1)+' / '+challenges.length+' · '+tr(...q.ask);
+ el('problem').textContent=rules[q.id][2];
+ q.options.forEach((value,i)=>{
+  const button=el('option'+i);
+  button.textContent=value;
+  button.setAttribute('aria-pressed',String(choice===i));
+ });
+ el('feedback').textContent=choice===null?'':(done?tr('Correct! ','Верно! '):tr('Try again. ','Попробуйте ещё. '))+tr(...q.why);
+ el('solution').hidden=el('nextQuiz').hidden=!done;
+ el('solution').textContent=done?controls[q.id]:'';
+ el('nextQuiz').textContent=quizIndex===challenges.length-1?tr('Play again','Пройти ещё раз'):tr('Next question','Следующая задача');
+}
+for(const i of [0,1])el('option'+i).onclick=()=>{choice=i;renderQuiz()};
+el('nextQuiz').onclick=()=>{
+ quizIndex=(quizIndex+1)%challenges.length;choice=null;renderQuiz();el('question').focus();
+};
 function language(){
+ renderQuiz();
  tabs();drawPlan();
  document.documentElement.lang=ru?'ru':'en';document.title=tr('OraLens · Local SQL review','OraLens · Локальная проверка SQL');
  el('needle').placeholder=tr('Find in SQL','Найти в SQL');
@@ -614,7 +660,11 @@ sql.onscroll=sync;
 sql.oninput=()=>{previous=null;reset()};
 sql.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();analyze()}};
 el('clear').onclick=()=>{sql.value='';sample.value='';previous=null;reset();sql.focus()};
-el('load').onclick=()=>loadExample(sample.value);
+sample.onchange=updateExampleButton;
+el('load').onclick=()=>{
+ const id=sample.value||(!sql.value?'OL005':'');
+ loadExample(id,exampleSide(id)==='before',true);
+};
 el('format').onclick=()=>{
  try{
   const formatted=formatSQL(sql.value);
@@ -626,5 +676,6 @@ el('format').onclick=()=>{
 el('undo').onclick=()=>{if(previous!==null){sql.value=previous;previous=null;analyze()}};
 ru=new URLSearchParams(location.search).get("lang")==="ru";
 language();
+if(location.hash==="#quiz")el("quiz").open=true;
 if(location.hash==="#errors")el("errors").open=true;
 if(ids.includes(location.hash.slice(1)))loadExample(location.hash.slice(1));
