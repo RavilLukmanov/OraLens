@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Extend conservative metadata-backed nullable NOT IN and numeric IN/BETWEEN checks; isolate direct outer-join filters by SELECT block. Cover multi-argument filtering functions, ordered and LIKE NULL comparisons, and ordinary FORALL DML. Add CLI `--fail-on-findings` and synthetic cross-engine controls.
+- Refresh Action and contribution guides. Existing formatter safety limits remain unchanged.
+- Review follow-up: retain legacy (+) markers through grouped expressions, keep compound SELECT scopes separate, prove direct nullable-column guards, narrow reversed NVL, extend exact browser numeric bounds/connected components and capture multi-table INSERT targets. Identify CLI CI flag as unreleased.
+
 ## 1.3.0
 
 - In single-query browser review, OL009, OL011 and OL012 outside simple SELECT statements appear as additional hints, separate from shared rule counts and exports. Mixed logs and Visual Basic blocks can now receive input-specific guidance.

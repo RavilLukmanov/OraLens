@@ -90,7 +90,7 @@ class PerformanceTests(unittest.TestCase):
                 self.assertEqual(self.codes(base + fn + '(b.title) = :v'), ['OL009'])
                 self.assertFalse(self.codes(base + fn + '(:v) = b.title'))
                 self.assertFalse(self.codes(base + fn + '(sysdate) = :v'))
-        self.assertFalse(self.codes('select * from books where round(book_id, 2)=1'))
+        self.assertEqual(self.codes('select * from books where round(book_id, 2)=1'), ['OL009'])
         self.assertEqual(self.codes('select * from books where trim(title) is null'), ['OL009'])
 
     def test_repeated_outputs(self):

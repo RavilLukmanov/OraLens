@@ -34,6 +34,7 @@ class Group:
     tokens: list = field(default_factory=list)
     select: Optional[Select] = None
     operator: Optional[str] = None
+    compound: bool = False
 
 
 @dataclass
@@ -98,9 +99,10 @@ def parse_statement(masked):
                 return None
             closed.append(stack.pop())
         elif word in SET_OP:
+            node.compound = True
             closed.append(index)
             stack[-1] = len(groups)
-            groups.append(Group(node.parent, node.scope_parent, operator=word))
+            groups.append(Group(node.parent, node.scope_parent, operator=word, compound=True))
         else:
             node.tokens.append((word, pos))
     if len(stack) != 1:

@@ -21,7 +21,7 @@ class LeftJoinTests(unittest.TestCase):
                        'nvl(b.id,0)=0', "a.name='b.id=1'", '1=1 /* and b.id=1 */',
                        'exists (select 1 from t b where b.id=1)']:
             with self.subTest(clause=clause):
-                self.assertFalse(analyze(QUERY + clause))
+                self.assertNotIn('OL004', [x.code for x in analyze(QUERY + clause)])
 
     def test_scope(self):
         self.assertFalse(analyze(QUERY + 'a.id=1; select * from t b where b.id=1'))
@@ -41,7 +41,7 @@ class LeftJoinTests(unittest.TestCase):
                        'case when b.id is null then 1 else 0 end=1', 'coalesce(b.id,1)=1',
                        'b.id is null or b.title is not null', 'b.title || :suffix = :name'):
             with self.subTest(clause=clause):
-                self.assertFalse(analyze(QUERY + clause))
+                self.assertNotIn('OL004', [x.code for x in analyze(QUERY + clause)])
 
     def test_alias_isolation(self):
         base = QUERY.replace('where ', 'left join demo.c c on a.id=c.id where ')

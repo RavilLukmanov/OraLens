@@ -136,3 +136,13 @@ class Dependencies(unittest.TestCase):
         procedure g is begin null; end; begin f(1); end;"""
         self.assertEqual([r['unused_candidate'] for r in dependencies(sql)['routines']], [False,False,True])
         self.assertFalse(any(r['unused_candidate'] for r in dependencies(sql+'select * from t;'*2001)['routines']))
+
+    def test_multitable_insert_targets(self):
+        for stmt in ('insert all into a values(id) into demo.b values(id) select id from c',
+                     'insert first when id>0 then into a values(id) else into demo.b values(id) select id from c',
+                     'begin insert all into a values(id) into demo.b values(id) select id from c;end;'):
+            self.assertEqual(self.pairs(stmt), [('INSERT','A'),('INSERT','DEMO.B'),('SELECT','C')])
+        self.assertEqual(self.pairs('select id into b from c'), [('SELECT','C')])
+        self.assertEqual(self.pairs('insert all into a values((select max(id) from x)) into b values(1) select id from c'),
+                         [('INSERT','A'),('SELECT','X'),('INSERT','B'),('SELECT','C')])
+        self.assertFalse(self.pairs("begin execute immediate 'insert all into a values(1) select 1 from dual'; end;"))

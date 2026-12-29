@@ -33,10 +33,10 @@ Expect a warning for the first query only. The grouping in the second query is e
 ## Make a change
 
 1. Fork the repository. Copy the HTTPS URL of your fork from **Code**.
-2. Replace `user` in the example with your GitHub username. Start from the latest `main`.
+2. Clone your fork of [RavilLukmanov/OraLens](https://github.com/RavilLukmanov/OraLens) using the copied HTTPS URL. Start from the latest `main`. The optional GitHub CLI can do both steps in one command:
 
 ```sh
-git clone https://github.com/user/OraLens.git
+gh repo fork RavilLukmanov/OraLens --clone
 cd OraLens
 git switch -c fix/grouping-check
 python3 -m venv .venv

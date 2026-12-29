@@ -245,7 +245,7 @@ list includes the update of DEMO_STEPS through VISIT_CHILD.
 
 Inputs flow toward the selected node. Outputs flow away from it. Calls are shown separately. Search and operation filters apply to the map and list. The map shows up to 12 neighbors per group. The list shows 40 references per page and reports truncation after 2,000 references.
 
-This is a static overview of common FROM, JOIN, INSERT INTO, UPDATE, DELETE and MERGE patterns. A table and a view cannot be distinguished from their names alone. Calls are candidates based on syntax, including qualified calls and locally declared routines. OraLens cannot verify the callee or resolve overloads, synonyms, database links, quoted object names or dynamic SQL. Complex statements may produce missing or incorrect links. The map does not add names to Export JSON.
+This is a static overview of common FROM, JOIN, INSERT INTO, multi-table INSERT ALL/FIRST targets, UPDATE, DELETE and MERGE patterns. A table and a view cannot be distinguished from their names alone. Calls are candidates based on syntax, including qualified calls and locally declared routines. OraLens cannot verify the callee or resolve overloads, synonyms, database links, quoted object names or dynamic SQL. Complex statements may produce missing or incorrect links. The map does not add names to Export JSON.
 
 ## PL/SQL on main
 

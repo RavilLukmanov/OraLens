@@ -9,7 +9,7 @@ class NullComparisonTests(unittest.TestCase):
         self.assertEqual([x[:3] for x in analyze(sql)], [('OL005', 3, 17)])
 
     def test_directions(self):
-        for op in ('=', '<>', '!='):
+        for op in ('=', '<>', '!=', '<', '>', '<=', '>=', 'LIKE'):
             for lhs, rhs in [('a.id', 'null'), ('NULL', 'a.id')]:
                 rows = analyze(f'select * from a where ({lhs} {op} /*note*/ {rhs})')
                 self.assertEqual(len(rows), 1)
@@ -18,7 +18,7 @@ class NullComparisonTests(unittest.TestCase):
     def test_ignored(self):
         for expr in ['id IS NULL', 'id IS NOT NULL', "id = 'NULL'", 'id = :null',
                      "id = q'[= NULL]'", 'id = nullable', 'id = 1 /* = NULL */',
-                     'id = 2 -- <> NULL', 'id >= NULL', 'id = "NULL"']:
+                     'id = 2 -- <> NULL', 'id = "NULL"']:
             with self.subTest(expr=expr):
                 self.assertFalse(analyze('select * from a where ' + expr))
 

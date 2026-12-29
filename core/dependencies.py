@@ -47,6 +47,7 @@ def references(source, definitions=None):
         openings = {}
         context = routine
         in_from = query = merge = False
+        multi_insert = None
         header = False
         skip = 0
         for i, (word, pos) in enumerate(stream):
@@ -119,6 +120,10 @@ def references(source, definitions=None):
             if word == ')' and contexts:
                 context, in_from, query, visible, header = contexts.pop()
                 continue
+            if word == 'INSERT' and nxt in ('ALL', 'FIRST') and prev in BOUNDARY:
+                multi_insert = len(contexts)
+            if word in ('SELECT', 'WITH') and multi_insert == len(contexts):
+                multi_insert = None
             if word == 'SELECT':
                 query = True
                 in_from = False
@@ -130,6 +135,8 @@ def references(source, definitions=None):
             if word in ('INSERT', 'MERGE') and nxt == 'INTO':
                 op, start = word, i+2
                 merge = word == 'MERGE'
+            elif word == 'INTO' and multi_insert == len(contexts):
+                op = 'INSERT'
             elif word == 'UPDATE' and nxt not in ('SET', 'OF', 'ON') and prev != 'FOR' and not merge:
                 op = 'UPDATE'
             elif word == 'DELETE' and nxt not in ('WHERE', 'ON', 'CASCADE') and not merge:

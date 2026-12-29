@@ -106,6 +106,16 @@ def always_true(clause):
     return values == [True]
 
 
+def forall_prefix(tokens, begin, index):
+    """Recognize a FORALL index IN bounds prefix at a PL/SQL boundary."""
+    if begin < 0 or tokens[begin][0] != 'FORALL' or (begin and tokens[begin-1][0] not in BOUNDARIES):
+        return False
+    words = [w for w, _ in tokens[begin:index]]
+    return len(words) >= 5 and name(words[1]) and words[2] == 'IN' and (
+        words[3] in ('INDICES', 'VALUES') and words[4] == 'OF' or
+        any(words[j:j+2] == ['.', '.'] for j in range(3, len(words)-1)))
+
+
 def hints(source):
     masked = source.masked
     if not re.search(r'\b(?:UPDATE|DELETE)\b', masked, re.I):
@@ -116,8 +126,17 @@ def hints(source):
     for end in [m.start() for m in SCRIPT_BREAK.finditer(masked)] + [len(masked)]:
         for stmt in STATEMENT.finditer(masked, start, end):
             tokens = top_level(stmt[0], source.text[stmt.start():stmt.end()])
+            forall = -1
             for i, (verb, offset) in enumerate(tokens):
-                if verb not in ('UPDATE', 'DELETE') or (i and tokens[i-1][0] not in BOUNDARIES):
+                if verb == 'FORALL':
+                    forall = i
+                elif verb in BOUNDARIES:
+                    forall = -1
+                if verb not in ('UPDATE', 'DELETE'):
+                    continue
+                is_forall = forall_prefix(tokens, forall, i)
+                forall = -1
+                if i and tokens[i-1][0] not in BOUNDARIES and not is_forall:
                     continue
                 remaining = tokens[i:]
                 words = [word for word, _ in remaining]

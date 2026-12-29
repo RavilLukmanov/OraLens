@@ -4,7 +4,7 @@ Review committed Oracle SQL in pull requests on GitHub-hosted Ubuntu runners wit
 
 ## Add a workflow
 
-Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Replace `user` with the owner of the OraLens repository. Current source supports OL001–OL035. The older v0.1.0 Desktop release does not contain action.yml.
+Save this as `.github/workflows/oralens.yml` in the repository containing SQL. Current source supports OL001–OL035. For the newest rules use the example on `main`; for controlled CI, replace `main` with the full SHA of a reviewed commit and update it deliberately.
 
 ```yaml
 name: Review changed Oracle SQL
@@ -30,10 +30,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: user/OraLens@95fcee8e27e8332c71ade01d794e1a0fa4a2b2cc8720def85385345328d3a315
+      - uses: RavilLukmanov/OraLens@main
         with:
           fail-on-findings: 'false'
 ```
+
+For a reproducible installation, pin a tested immutable commit instead of the moving `main` reference. Verify the commit and its CI results before changing the pin.
 
 Supported extensions are .sql, .pls, .plsql, .pkb, .pks, .prc and .fnc, regardless of case. 30 checks run without a schema, including OL032–OL035.
 
