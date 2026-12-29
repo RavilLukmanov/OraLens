@@ -54,6 +54,9 @@ def predicate(items):
             end = i - int(negated)
             if end == start or i + 1 == len(items):
                 return None
+            # Do not infer predicates from split/malformed comparison operators.
+            if items[i+1].kind in COMPARE:
+                return None
             left = operand(items[start:end])
             if op.kind == 'BETWEEN':
                 split = next((j for j in range(i+1, len(items)) if items[j].kind == 'AND'), None)

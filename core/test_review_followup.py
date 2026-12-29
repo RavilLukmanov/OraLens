@@ -18,12 +18,12 @@ class ReviewFollowup(unittest.TestCase):
     def test_not_in_filters(self):
         base = 'select * from authors where id not in (select b.author_id from books b where '
         for predicate in ('book_id=10', 'b.book_id = :n', 'b.book_id=10 or b.author_id is not null',
-                          'b.book_id is not null', 'b.author_id is null'):
+                          'b.book_id is not null', 'b.author_id is null', 'exists(select 1 from t)', 'nvl(author_id,5)=5'):
             with self.subTest(predicate=predicate):
                 self.assertEqual(len(self.hits(base+predicate+')', 'OL002', DATA)), 1)
         for predicate in ('b.author_id is not null', 'book_id=10 and author_id is not null',
                           'author_id is not null and book_id=10 or b.author_id is not null',
-                          'exists(select 1 from t)', 'upper(title)=:x'):
+                          'upper(title)=:x', '(author_id=5 and book_id=10)', 'author_id=:x'):
             with self.subTest(predicate=predicate):
                 self.assertFalse(self.hits(base+predicate+')', 'OL002', DATA))
         self.assertFalse(self.hits('with books as (select 1 author_id from dual) '+base+'book_id=10)', 'OL002', DATA))
@@ -79,3 +79,40 @@ class ReviewFollowup(unittest.TestCase):
                     self.assertEqual(run.returncode, result, run.stderr)
             path.unlink()
             self.assertEqual(subprocess.run([sys.executable, str(HERE/'oralens.py'), str(path), '--fail-on-findings'], capture_output=True).returncode, 2)
+
+    def test_followup_null_guard(self):
+        base='select * from authors where id not in (select b.author_id from books b where '
+        for predicate in ('author_id=5','b.author_id>0','author_id<>1','author_id=:x','5=b.author_id',
+                          '(author_id=5 and book_id=10)','author_id=5 or author_id>0',
+                          'exists(select 1 from t where id=5) and author_id=:x'):
+            with self.subTest(predicate=predicate):
+                self.assertFalse(self.hits(base+predicate+')','OL002',DATA))
+        for predicate in ('author_id=5 or book_id=10','(author_id=5 OR book_id=10) AND book_id>1',
+                          'nvl(author_id,5)=5','book_id=5','x.author_id=5','b.author_id is null',
+                          'exists(select 1 from t b where b.author_id=5)'):
+            with self.subTest(predicate=predicate):
+                self.assertEqual(len(self.hits(base+predicate+')','OL002',DATA)),1)
+        for predicate in ('nvl(author_id,5)=6','author_id=book_id','not (author_id=5)','upper(title)=:x'):
+            self.assertFalse(self.hits(base+predicate+')','OL002',DATA),predicate)
+
+    def test_followup_grouped_outer_join(self):
+        for sql in ('select * from a,b where (a.id=b.id(+)) and b.x=1',
+                    'select * from a,b where (((a.id=b.id(+)))) and b.x=1',
+                    'select * from a,b where (a.id=b.id(+)) and not (b.x is null)',
+                    'with q as (select id from t union select id from u) select * from a left join b on a.id=b.id where b.x=1',
+                    'select * from a left join b on a.id=b.id where b.x=1 and exists(select 1 from t union select 1 from u)'):
+            self.assertEqual(len(self.hits(sql,'OL004')),1,sql)
+        for sql in ('select * from a,b where (a.id=b.id(+)) and (b.x=1 or b.x is null)',
+                    'select * from a,b where exists(select 1 from t b where a.id=b.id(+)) and b.x=1',
+                    'select * from a left join b on a.id=b.id where b.x=1 union select * from t',
+                    'select * from a left join b on a.id=b.id where b.x not in (select x from empty_table)',
+                    'select * from a left join b on a.id=b.id where not (b.x is not null)'):
+            self.assertFalse(self.hits(sql,'OL004'),sql)
+
+    def test_followup_nvl_and_malformed_null(self):
+        for clause in ('id=nvl(p_id,-1)','p_id=nvl(p_x,0)','id=nvl(pkg.p_id,-1)'):
+            self.assertFalse(self.hits('select * from t where '+clause,'OL009'),clause)
+        for clause in ('id=nvl(t.id,-1)','nvl(id,0)=1'):
+            self.assertEqual(len(self.hits('select * from t where '+clause,'OL009')),1)
+        self.assertFalse(self.hits('select * from t where a < > null','OL005'))
+        self.assertEqual(len(self.hits('select * from t where a <> null','OL005')),1)

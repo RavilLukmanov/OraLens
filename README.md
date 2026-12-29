@@ -74,7 +74,7 @@ Open the downloaded HTML file locally to toggle grouping and compare matching ro
 
 ## Review SQL in pull requests
 
-Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. Use the current repository Action; CLI reviews can also fail a CI step with `--fail-on-findings`.
+Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. Use the current repository Action; The unreleased repository CLI can also fail a CI step with `--fail-on-findings`; PyPI 1.3.0 does not support this option yet.
 
 ## Execution Plans
 

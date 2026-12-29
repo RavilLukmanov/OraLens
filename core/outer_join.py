@@ -27,10 +27,10 @@ def scopes(masked):
         if not re.search(r'\bLEFT\s+(?:OUTER\s+)?JOIN\b|\(\s*\+\s*\)', sql, re.I):
             continue
         tree = query_tree.parse_statement(sql)
-        if not tree or any(g.operator for g in tree.groups):
+        if not tree:
             continue
         for group in tree.groups:
-            if not group.select:
+            if not group.select or group.compound:
                 continue
             words = [w for w, _ in group.tokens]
             if 'WHERE' not in words:
@@ -40,16 +40,24 @@ def scopes(masked):
                 continue
             relations = ' '.join(words[group.select.from_index+1:where])
             aliases = {(m['alias'] or m['table']).upper() for m in LEFT_JOIN.finditer(relations)}
-            # Restore only a literal (+) marker, not arbitrary nested expressions.
+            # Traverse expression groups without crossing a SELECT boundary.
+            # Keep parentheses so a legacy (+) marker survives grouped joins.
             predicate = []
-            for word, pos in group.tokens[where+1:]:
-                if word in ('GROUP', 'ORDER', 'HAVING', 'FETCH', 'OFFSET', 'FOR', 'CONNECT', 'START'):
-                    break
-                if word == '()':
-                    nested = tree.groups[tree.openings[pos]].tokens
-                    if [w for w, _ in nested] == ['+']:
-                        word = '(+)'
-                predicate.append(word)
+            end = next((i for i in range(where+1, len(words))
+                        if words[i] in ('GROUP', 'ORDER', 'HAVING', 'FETCH', 'OFFSET', 'FOR', 'CONNECT', 'START')), len(words))
+            pending = list(reversed(group.tokens[where+1:end]))
+            while pending:
+                word, pos = pending.pop()
+                if word != '()':
+                    predicate.append(word)
+                    continue
+                nested = tree.groups[tree.openings[pos]]
+                if nested.select or nested.compound or any(w in ('SELECT', 'WITH') for w, _ in nested.tokens):
+                    predicate.append('()')
+                    continue
+                predicate.append('(')
+                pending.append((')', pos))
+                pending.extend(reversed(nested.tokens))
             legacy = {m[1].upper() for m in LEGACY.finditer(' '.join(predicate))}
             if aliases or legacy:
                 result[statement.start()+group.tokens[where][1]] = (aliases | legacy, legacy)
@@ -67,6 +75,8 @@ def required(node, negative, aliases):
             return {}
         args = args[:1]
     elif op in ('BETWEEN', 'IN'):
+        if op == 'IN' and (not args[1].children and args[1].kind == 'GROUP' or negative and args[1].kind == 'QUERY'):
+            return {}
         args = args[:1]
     elif op not in COMPARISONS or any(x.kind == 'NULL' for x in args):
         return {}

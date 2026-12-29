@@ -384,9 +384,16 @@ def hints(source, catalog, details=None):
             pos = disconnected(relations, clause, source.text[offset:offset + len(clause)])
             if pos is not None:
                 yield 'OL025', base + frm.end() + pos
-        for m in (match for pattern in (FUNC, FUNC_REVERSED) for match in pattern.finditer(clause)):
-            if m['col'].upper() not in ('SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'ROWNUM', 'LEVEL', 'NULL', 'USER'):
-                yield 'OL009', offset + m.start(1)
+        for pattern in (FUNC, FUNC_REVERSED):
+            for m in pattern.finditer(clause):
+                if pattern is FUNC_REVERSED and m[1].upper() == 'NVL':
+                    # A bare NVL argument on the right may be a PL/SQL variable.
+                    # Only a qualified field of an unambiguous single FROM table counts.
+                    target = TABLE.fullmatch(relations)
+                    if not target or not m['qual'] or m['qual'].upper() != (target['alias'] or target['table']).upper():
+                        continue
+                if m['col'].upper() not in ('SYSDATE', 'SYSTIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIMESTAMP', 'LOCALTIMESTAMP', 'ROWNUM', 'LEVEL', 'NULL', 'USER'):
+                    yield 'OL009', offset + m.start(1)
         for m in LIKE.finditer(clause):
             value = source.text[offset+m.start('value'):offset+m.end('value')]
             if len(value) >= 3 and value.startswith(("'%", "'_")) and value.endswith("'"):

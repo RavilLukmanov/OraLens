@@ -34,7 +34,6 @@ NOT_IN = re.compile(
     rf'(?:(?P<owner>{IDENT})\s*\.\s*)?(?P<table>{IDENT})'
     rf'(?:\s+(?P<alias>(?!WHERE\b){IDENT}))?\s*'
     rf'(?:(?P<where>WHERE)\b|\))', re.I | re.ASCII)
-FILTER_END = re.compile(r'[();]')
 
 
 class Source:
@@ -116,30 +115,79 @@ def catalog_references(query, pattern=NOT_IN):
             yield match
 
 
-# Accept only complete flat predicates; unknown expressions, joins and nested
-# subqueries remain outside this metadata-backed check.
-SIMPLE_FIELD = rf'(?:{IDENT}\s*\.\s*)?{IDENT}'
-SIMPLE_VALUE = rf'(?:{SIMPLE_FIELD}|:[\w$#]+|\?+|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?)'
-SIMPLE_TERM = re.compile(rf'\s*(?P<field>{SIMPLE_FIELD})\s*(?:(?P<nn>IS\s+NOT\s+NULL)|IS\s+NULL|(?:<>|!=|>=|<=|[=<>])\s*{SIMPLE_VALUE})\s*', re.I | re.ASCII)
+# Inspect the actual projected column and complete lexical WHERE tree.
+# Unsupported expressions remain unknown. A nested query is never a guard.
+SIMPLE_PROOF_VALUE = re.compile(r'(?:[:][\w$#]+|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?)', re.I | re.ASCII)
 
 
 def nullable_filter(where, alias, column):
-    """Report unless every supported OR branch explicitly excludes the projected NULL."""
+    """Report a possible NULL only for a supported path, not an unknown proof."""
     if where is None:
         return True
-    groups = re.split(r'\bOR\b', where, flags=re.I)
-    admits_null = False
-    for group in groups:
-        excludes_null = False
-        for term in re.split(r'\bAND\b', group, flags=re.I):
-            match = SIMPLE_TERM.fullmatch(term)
-            if not match:
-                return False  # outside the documented supported subset
-            field = re.split(r'\s*\.\s*', match['field'].upper())
-            if match['nn'] and (field == [column] or field == [alias, column]):
-                excludes_null = True
-        admits_null |= not excludes_null
-    return admits_null
+    outer = next((c for c in logic_tree.conditions('WHERE ' + where) if c.offset == 0), None)
+    if not outer:
+        return False
+    def projected(node):
+        name = constraints.column(node)
+        return name in (column, alias + '.' + column)
+    def simple(node):
+        if constraints.column(node):
+            return True
+        parts = constraints.parts(node)
+        return (all(not x.children for x in parts) and
+                (bool(SIMPLE_PROOF_VALUE.fullmatch(''.join(x.kind for x in parts))) or
+                 (len(parts) == 1 and (parts[0].kind.startswith('?') or parts[0].kind == 'NULL'))))
+    def proof_value(node):
+        parts = constraints.parts(node)
+        return all(not x.children for x in parts) and bool(SIMPLE_PROOF_VALUE.fullmatch(''.join(x.kind for x in parts)))
+    def nvl_projected(node):
+        parts = constraints.parts(node)
+        if len(parts) != 2 or parts[0].kind != 'NVL' or parts[1].kind != 'GROUP' or not parts[1].children:
+            return None
+        args = constraints.parts(parts[1].children[0])
+        comma = next((i for i, t in enumerate(args) if t.kind == ','), -1)
+        if comma < 1:
+            return None
+        left = logic_tree.operand(args[:comma])
+        right = logic_tree.operand(args[comma+1:]) if comma+1 < len(args) else None
+        return right if projected(left) and right is not None and proof_value(right) else None
+    # True = may admit the projected NULL, False = proven non-TRUE, None = unknown.
+    todo, values = [(outer.root, False)], []
+    while todo:
+        node, visited = todo.pop(); node = constraints.unwrap(node)
+        if node.kind in ('AND', 'OR') and node.children:
+            if not visited:
+                todo.append((node, True));todo.extend((ch, False) for ch in reversed(node.children));continue
+            right, left = values.pop(), values.pop()
+            if node.kind == 'AND':
+                values.append(False if False in (left,right) else True if left is right is True else None)
+            else:
+                values.append(True if True in (left,right) else False if left is right is False else None)
+        elif node.kind == 'EXISTS':
+            values.append(True)  # could be true for a NULL; never inspect its inner query
+        elif node.kind in ('IS','IS NOT') and len(node.children)==2 and constraints.unwrap(node.children[1]).kind=='NULL':
+            lhs = node.children[0]
+            values.append(not (projected(lhs) and node.kind=='IS NOT') if constraints.column(lhs) else None)
+        elif node.kind in ('=','<>','!=','<','>','<=','>=') and len(node.children)==2:
+            left,right=node.children
+            if (projected(left) and proof_value(right)) or (projected(right) and proof_value(left)):
+                values.append(False)
+            else:
+                fallback = nvl_projected(left) if proof_value(right) else None
+                other = right
+                if fallback is None and proof_value(left):
+                    fallback, other = nvl_projected(right), left
+                # A known equal fallback may satisfy the predicate even for NULL.
+                # Other functions and unproved projected-column comparisons stay unknown.
+                if fallback is not None and node.kind == '=' and constraints.parts(fallback) and ''.join(x.kind for x in constraints.parts(fallback)) == ''.join(x.kind for x in constraints.parts(other)):
+                    values.append(True)
+                elif projected(left) or projected(right):
+                    values.append(None)
+                else:
+                    values.append(True if simple(left) and simple(right) else None)
+        else:
+            values.append(None)
+    return values == [True]
 
 
 def nullable_not_in(source, catalog):
@@ -156,10 +204,22 @@ def nullable_not_in(source, catalog):
                 continue
             where = None
             if match['where']:
-                end = FILTER_END.search(query, match.end())
-                if not end or end[0] != ')':
+                depth, end = 0, None
+                for count, token in enumerate(oracle_lexer.MASKED.finditer(query, match.end())):
+                    if count >= 2048:
+                        break  # bound work per candidate WHERE
+                    word = token[0].upper()
+                    if word == '(':
+                        depth += 1
+                    elif word == ')':
+                        if not depth:
+                            end = token.start(); break
+                        depth -= 1
+                    elif not depth and (word in logic_tree.STOP or word in logic_tree.START or word == ','):
+                        break
+                if end is None:
                     continue
-                where = query[match.end():end.start()]
+                where = query[match.end():end]
             if not nullable_filter(where, alias or table, col):
                 continue
             if not owner:

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Hs3lbU1kw60nkjNCS1qLew5hE/BvcesUB3eXW6xJCrQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XQjYCzeAdqVhAPeq9GaOrepfAuo02JbYfARSf9DlTZY='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -105,7 +105,7 @@ const rules={
  OL016:['COMMIT inside a loop','Check whether a failure should leave earlier iterations committed.',"BEGIN FOR i IN 1..5 LOOP COMMIT; END LOOP; END;"],
  OL017:['SQL inside a loop','Check the iteration count and whether one set operation could replace repeated work.',"BEGIN FOR i IN 1..5 LOOP INSERT INTO books(id) VALUES(i); END LOOP; END;"],
  OL021:['Concatenated dynamic SQL','Bind values and validate any identifiers assembled into the statement.',"BEGIN EXECUTE IMMEDIATE 'DELETE FROM books WHERE id=' || book_id; END;"],
- OL023:['Repeated comparison','Check whether a different column or value was intended.',"SELECT * FROM books WHERE id = 4 AND id = 4;"],
+ OL023:['Repeated comparison','One condition in this AND branch implies another. Check both before removing either.',"SELECT * FROM books WHERE id = 4 AND id = 4;"],
  OL032:['Fixed exception status','A fixed return value can hide the original failure. Check the caller contract.',"BEGIN RETURN read_total(); EXCEPTION WHEN OTHERS THEN RETURN 0; END;"],
  OL001:['Mixed AND and OR','AND binds first. Add parentheses to show which branches share the filter.',"SELECT title FROM books\nWHERE category = 'History'\n   OR category = 'Science'\n  AND available = 1;"],
  OL005:['Comparison with NULL','Use IS NULL or IS NOT NULL for a missing-value test.',"SELECT title FROM books WHERE author_id = NULL;"],
@@ -116,86 +116,233 @@ const rules={
  OL026:['Unfiltered change','The outer WHERE is missing or always true. Confirm the intended row scope before executing. Full-table cleanup can be intentional; names and later refills do not prove safety.',"UPDATE books SET available = 0;"]
 };
 // Only reason about complete, simple predicate groups. Unknown forms stay unclassified.
-function predicateChecks(t,note){
- const v=t.map(x=>x.v),levels=[];
- let nesting=0;
- for(const w of v){if(w===')')nesting--; levels.push(nesting); if(w==='(')nesting++;}
+function predicateChecks(t,note,source,flat){
+ const v=t.map(x=>x.v),levels=[],scopeIds=[],scopeStack=[0],compound=new Set();
+ let nextScope=1;
+ for(const w of v){
+  if(w===')'&&scopeStack.length>1)scopeStack.pop();
+  levels.push(scopeStack.length-1);scopeIds.push(scopeStack.at(-1));
+  if(['UNION','INTERSECT','MINUS'].includes(w))compound.add(scopeStack.at(-1));
+  if(w==='(')scopeStack.push(nextScope++);
+  if(w===';'&&scopeStack.length===1)scopeStack[0]=nextScope++;
+ }
  const name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'');
  const number=x=>/^\d+$/.test(x)&&Number.isSafeInteger(+x);
  const ops=['=','<>','!=','<','>','<=','>='];
+ // Exact decimal model for the same bounded numeric subset as Python.
+ // Do not infer bounds from arbitrary expressions, dates, or floating overflow.
  function constraints(a,pos){
-  const bounds=new Map();
-  let conflict=false,repeated=false,conflictAt,repeatAt;
-  for(let i=0;i<a.length;){
-   const term=i;
-   let x=a[i++],op=a[i++],y=a[i++];
-   if(number(x)&&name(y)){
-    [x,y]=[y,x];op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op;
+  const enclosed=p=>{
+   if(p[0]!=='('||p.at(-1)!==')')return false;
+   let depth=0;for(let i=0;i<p.length;i++){if(p[i]==='(')depth++;else if(p[i]===')')depth--;if(!depth&&i+1<p.length)return false;}
+   return depth===0;
+  };
+  function split(p,op,base){
+   let depth=0,between=false,start=0;const out=[];
+   for(let i=0;i<p.length;i++){
+    const w=p[i];if(w==='('){depth++;continue}if(w===')'){depth--;continue}if(depth)continue;
+    if(w==='BETWEEN')between=true;if(w==='AND'&&between){between=false;continue}
+    if(w===op){out.push([p.slice(start,i),base+start]);start=i+1}
    }
-   if(!name(x))return;
-   const b=bounds.get(x)||{lo:-Infinity,hi:Infinity,excluded:new Set()};
-   bounds.set(x,b);
-   if(op==='IS'){
-    if(y==='NOT'&&a[i++]==='NULL')b.present=true;
-    else if(y==='NULL'){if(b.absent)repeated=true;b.absent=true}
-    else return;
-   }else{
-    if(!number(y))return;
-    b.present=true;
-    const n=+y;
+   if(out.length)out.push([p.slice(start),base+start]);return out;
+  }
+  function parse(p,base,depth=0){
+   if(!p.length||depth>64)return {kind:'opaque'};
+   while(enclosed(p)){p=p.slice(1,-1);base++;if(++depth>64)return {kind:'opaque'}}
+   for(const op of ['OR','AND']){
+    const groups=split(p,op,base);if(!groups.length)continue;
+    let root=parse(...groups[0],depth+1);
+    for(const g of groups.slice(1))root={kind:op,offset:g[1]-1,children:[root,parse(...g,depth+1)]};
+    return root;
+   }
+   if(p[0]==='NOT')return {kind:'opaque'};
+   let level=0;
+   for(let i=0;i<p.length;i++){
+    const op=p[i];if(op==='('){level++;continue}if(op===')'){level--;continue}if(level||i===0)continue;
+    if(!ops.includes(op)&&!['IS','BETWEEN','IN'].includes(op))continue;
+    if(!p[i+1]||ops.includes(p[i+1])||['IS','BETWEEN','IN'].includes(p[i+1])||p[i-1]==='NOT')return {kind:'opaque'};
+    const lhs=p.slice(0,i),rhs=p.slice(i+1);
     if(op==='BETWEEN'){
-     if(a[i++]!=='AND'||!number(a[i]))return;
-     b.lo=Math.max(n,b.lo);b.hi=Math.min(+a[i++],b.hi);
-    }else if(op==='='){
-     if(b.equal===n)repeated=true;
-     b.equal=n;b.lo=Math.max(n,b.lo);b.hi=Math.min(n,b.hi);
-    }else if(op==='!='||op==='<>')b.excluded.add(n);
-    else if(ops.includes(op)){
-     const lower=op.startsWith('>'),side=lower?'lo':'hi';
-     if(b[side]!== (lower?-Infinity:Infinity))repeated=true;
-     b[side]=lower?Math.max(n,b.lo):Math.min(n,b.hi);
-     if(op.length===1)b.excluded.add(n);
-    }else return;
+     let d=0,j=0;
+     for(;j<rhs.length;j++){if(rhs[j]==='(')d++;else if(rhs[j]===')')d--;if(!d&&rhs[j]==='AND')break}
+     if(!j||j===rhs.length-1||j===rhs.length)return {kind:'opaque'};
+     return {kind:op,offset:base+i,args:[lhs,rhs.slice(0,j),rhs.slice(j+1)]};
+    }
+    return {kind:op==='IS'&&rhs[0]==='NOT'?'IS NOT':op,offset:base+i,args:[lhs,op==='IS'&&rhs[0]==='NOT'?rhs.slice(1):rhs]};
    }
-   if((b.absent&&b.present)||b.lo>b.hi||(b.lo===b.hi&&b.excluded.has(b.lo)))conflict=true;
-   if(conflict&&conflictAt===undefined)conflictAt=term;
-   if(repeated&&repeatAt===undefined)repeatAt=term;
-   if(i<a.length&&a[i++]!=='AND')return;
+   return {kind:'opaque'};
   }
-  if(conflict||repeated)note(conflict?'OL022':'OL023',pos+1+(conflict?conflictAt:repeatAt));
- }
- function rejects(a,alias,depth=0){
-  if(depth>32)return false;
-  let level=0,start=0,between=false,group=false;
-  for(let i=0;i<=a.length;i++){
-   if(a[i]==='(')level++;
-   if(a[i]===')')level--;
-   if(level)continue;
-   if(a[i]==='BETWEEN')between=true;
-   if(a[i]==='AND'&&between){between=false;continue}
-   if(i<a.length&&!['AND','OR'].includes(a[i]))continue;
-   const p=a.slice(start,i);start=i+1;
-   if(p[0]==='('&&p.at(-1)===')')group ||= rejects(p.slice(1,-1),alias,depth+1);
-   else if(p[0]===alias&&p[1]==='.'&&name(p[2])){
-    const rhs=p.slice(4);
-    group ||= (p[3]==='IS'&&rhs.join(' ')==='NOT NULL')||
-      ((ops.includes(p[3])||p[3]==='LIKE')&&((rhs.length===1&&(number(rhs[0])||rhs[0]==='STRING_LITERAL'))||
-       (rhs.length===2&&rhs[0]===':'&&name(rhs[1]))))||
-      (p[3]==='BETWEEN'&&number(p[4])&&p[5]==='AND'&&number(p[6])&&p.length===7)||
-      (p[3]==='IN'&&p[4]==='('&&p.at(-1)===')'&&p.slice(5,-1).every(x=>number(x)||x===','||x==='STRING_LITERAL'));
+  function unwrap(p){while(enclosed(p))p=p.slice(1,-1);return p}
+  function field(p){
+   p=unwrap(p);
+   if(!((p.length===1&&name(p[0]))||(p.length===3&&name(p[0])&&p[1]==='.'&&name(p[2])))||['NULL','NEXTVAL','CURRVAL','SYSDATE','SYSTIMESTAMP','CASE','QUERY','GROUP'].includes(p.at(-1)))return null;
+   return p.join('');
+  }
+  function value(p){
+   p=unwrap(p);const text=p.join('');
+   if(p.length>4||text.length>38||!/^[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(text))return null;
+   const sign=text[0]==='-'?-1n:1n,[whole,fraction='']=text.replace(/^[-+]/,'').split('.');
+   return sign*BigInt((whole||'0')+fraction.padEnd(38,'0'));
+  }
+  function list(p){
+   if(!enclosed(p))return null;
+   p=p.slice(1,-1);const values=new Set();let start=0;
+   for(let i=0;i<=p.length;i++){
+    if(i<p.length&&p[i]!==',')continue;
+    const n=value(p.slice(start,i));if(n===null)return null;values.add(n);if(values.size>64)return null;start=i+1;
    }
-   if(a[i]==='OR'){if(!group)return false;group=false}
+   return values;
   }
-  return group;
+  const compare=(a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:Number(a[1])-Number(b[1]);
+  const max=(a,b)=>!a||compare(a,b)<0?b:a;
+  function add(s,op,v,paired){
+   if(s.failed)return null;
+   let redundant=false;
+   if(op==='IN'){
+    s.present=true;s.candidates=s.candidates?new Set([...s.candidates].filter(x=>v.has(x))):v;
+   }else if(op==='IS'){redundant=s.absent;s.absent=true}
+   else if(op==='IS NOT'){redundant=s.present;s.present=true}
+   else{
+    s.present=true;
+    if(op==='<>'){redundant=s.excluded.has(v);s.excluded.add(v)}
+    if(['=','>','>='].includes(op)){
+     const b=[v,op==='>'];redundant=!!s.simpleLow||(!!s.low&&compare(s.low,b)>=0&&op!=='=');s.low=max(s.low,b);s.simpleLow||=!paired;
+    }
+    if(['=','<','<='].includes(op)){
+     const b=[-v,op==='<'];redundant||=!!s.simpleHigh||(!!s.high&&compare(s.high,b)>=0&&op!=='=');s.high=max(s.high,b);s.simpleHigh||=!paired;
+    }
+   }
+   s.failed=s.absent&&s.present;
+   if(s.low&&s.high){const hi=-s.high[0];if(s.low[0]>hi||(s.low[0]===hi&&(s.low[1]||s.high[1]||s.excluded.has(hi))))s.failed=true}
+   if(s.candidates){
+    s.candidates=new Set([...s.candidates].filter(x=>!s.excluded.has(x)&&(!s.low||compare([x,false],s.low)>=0)&&(!s.high||compare([-x,false],s.high)>=0)));
+    if(!s.candidates.size)s.failed=true;
+   }
+   return s.failed?'OL022':redundant?'OL023':null;
+  }
+  function check(n,states){
+   if(!n.args)return null;
+   let op=n.kind,[left,right]=n.args,key=field(left),tests;
+   if(op==='IN'){const items=list(right);if(!items)return null;tests=[[op,items]]}
+   else if(op==='IS'||op==='IS NOT'){if(unwrap(right).join(' ')!=='NULL')return null;tests=[[op,null]]}
+   else if(op==='BETWEEN'){const lo=value(right),hi=value(n.args[2]);if(lo===null||hi===null)return null;tests=[['>=',lo],['<=',hi]]}
+   else{
+    if(!key){key=field(right);[left,right]=[right,left];op=({'<':'>','>':'<','<=':'>=','>=':'<='})[op]||op}
+    const v=value(right);if(v===null)return null;tests=[[op==='!='?'<>':op,v]];
+   }
+   if(!key)return null;
+   const s=states.get(key)||{absent:false,present:false,failed:false,reported:false,excluded:new Set()};states.set(key,s);
+   const between=n.kind==='BETWEEN';
+   const implied=between&&s.low&&s.high&&s.low[0]>=tests[0][1]&&-s.high[0]<=tests[1][1];
+   const codes=tests.map(([test,v])=>add(s,test,v,between));
+   if(codes.includes('OL022'))return 'OL022';
+   if(!s.reported&&(implied||(!between&&codes.includes('OL023')))){s.reported=true;return 'OL023'}
+   return null;
+  }
+  const root=parse(a,pos);
+  if(!['AND','OR','BETWEEN'].includes(root.kind))return;
+  const pending=[[root,new Map(),null]],groups=new Map();
+  while(pending.length){
+   let [n,states,conj]=pending.pop();
+   if(n.kind==='AND'){
+    conj??=n;for(const child of [...n.children].reverse())pending.push([child,states,conj]);
+   }else if(n.kind==='OR'){
+    if(conj)groups.set(conj.offset,[conj,states]);
+    for(const child of [...n.children].reverse())pending.push([child,new Map(),null]);
+   }else{const code=check(n,states);if(code)note(code,n.offset)}
+  }
+  let budget=2048;
+  for(const [root,direct] of groups.values()){
+   if([...direct.values()].some(s=>s.failed))continue;
+   const paths=[[[root],[]]];let alternatives=1,allFail=true;
+   while(paths.length){
+    const [todo,atoms]=paths.pop();let exhausted=false;
+    while(todo.length){
+     if(--budget<0)return;
+     const n=todo.pop();
+     if(n.kind==='AND')todo.push(...[...n.children].reverse());
+     else if(n.kind==='OR'){
+      if(++alternatives>64){exhausted=true;break}
+      paths.push([[...todo,n.children[1]],[...atoms]]);todo.push(n.children[0]);
+     }else atoms.push(n);
+    }
+    if(exhausted){allFail=false;break}
+    budget-=atoms.length;if(budget<0)return;
+    const states=new Map();if(!atoms.some(n=>check(n,states)==='OL022')){allFail=false;break}
+   }
+   if(allFail)note('OL022',root.offset);
+  }
  }
+ // Return a precise proof location for one nullable alias, not merely a match.
+ // Unknown subqueries/functions stay opaque, and NOT applies three-valued logic.
+ function rejects(a,alias,base=0,negative=false,depth=0){
+  if(depth>64||!a.length)return null;
+  const split=(op)=>{
+   let level=0,between=false,start=0;const out=[];
+   for(let i=0;i<a.length;i++){
+    const w=a[i];if(w==='('){level++;continue}if(w===')'){level--;continue}if(level)continue;
+    if(w==='BETWEEN')between=true;
+    if(w==='AND'&&between){between=false;continue}
+    if(w===op){out.push([a.slice(start,i),base+start]);start=i+1}
+   }
+   if(out.length)out.push([a.slice(start),base+start]);return out;
+  };
+  for(const op of ['OR','AND']){
+   const groups=split(op);if(!groups.length)continue;
+   const proof=groups.map(([p,pos])=>rejects(p,alias,pos,negative,depth+1));
+   if((op==='AND')!==negative)return proof.find(x=>x!==null)??null;
+   return proof.every(x=>x!==null)?proof[0]:null;
+  }
+  if(a[0]==='NOT')return rejects(a.slice(1),alias,base+1,!negative,depth+1);
+  function enclosed(p){
+   if(p[0]!=='('||p.at(-1)!==')')return false;
+   let level=0;
+   for(let i=0;i<p.length;i++){
+    if(p[i]==='(')level++;else if(p[i]===')')level--;
+    if(!level&&i+1<p.length)return false;
+   }
+   return level===0;
+  }
+  if(enclosed(a))return rejects(a.slice(1,-1),alias,base+1,negative,depth+1);
+  if(['SELECT','WITH','EXISTS','CASE'].includes(a[0])||a.some((w,i)=>w==='('&&a[i+1]==='+'&&a[i+2]===')'))return null;
+  function col(p,pos){
+   while(enclosed(p)){p=p.slice(1,-1);pos++}
+   return p.length===3&&p[0]===alias&&p[1]==='.'&&name(p[2])?pos:null;
+  }
+  function plainNull(p){while(enclosed(p))p=p.slice(1,-1);return p.length===1&&p[0]==='NULL'}
+  let level=0;
+  for(let i=1;i<a.length;i++){
+   // Track a leading parenthesis as well as subsequent expression groups.
+   if(i===1&&a[0]==='(')level=1;
+   const op=a[i];if(op==='('){level++;continue}if(op===')'){level--;continue}if(level)continue;
+   if(!ops.includes(op)&&!['LIKE','IS','BETWEEN','IN'].includes(op))continue;
+   const infix=['LIKE','BETWEEN','IN'].includes(op)&&a[i-1]==='NOT';
+   const lhs=a.slice(0,i-(infix?1:0)),rhs=a.slice(i+1);
+   if(!lhs.length||!rhs.length||ops.includes(rhs[0]))return null;
+   const l=col(lhs,base),r=col(rhs,base+i+1);
+   if(op==='IS'){
+    const not=rhs[0]==='NOT';
+    return plainNull(not?rhs.slice(1):rhs)&&not!==negative?l:null;
+   }
+   if(op==='BETWEEN'||op==='IN'){
+    // NULL NOT IN an empty subquery is not a proof of rejection.
+    if(op==='IN'&&((negative!==infix)&&rhs.some(w=>w==='SELECT'||w==='WITH')||rhs.join(' ')==='( )'))return null;
+    return l;
+   }
+   if(plainNull(lhs)||plainNull(rhs))return null;
+   return l??r;
+  }
+  return null;
+ }
+
  for(let i=0;i<v.length;i++){
   if(!['WHERE','WHEN'].includes(v[i]))continue;
   let j=i+1;
-  while(j<v.length&&j-i<=512&&levels[j]>=levels[i]&&!(levels[j]===levels[i]&&[';','GROUP','ORDER','THEN','RETURNING','UNION','HAVING'].includes(v[j])))j++;
+  while(j<v.length&&j-i<=512&&levels[j]>=levels[i]&&!(levels[j]===levels[i]&&[';','GROUP','ORDER','THEN','RETURNING','UNION','INTERSECT','MINUS','HAVING','FETCH','OFFSET','FOR','CONNECT','START'].includes(v[j])))j++;
   if(j-i>512)continue;
   const a=v.slice(i+1,j);
   constraints(a,i+1);
-  if(v[i]!=='WHERE')continue;
+  if(v[i]!=='WHERE'||compound.has(scopeIds[i]))continue;
   let k=i-1;
   while(k>=0&&i-k<256&&levels[k]>=levels[i]&&!(levels[k]===levels[i]&&['FROM',';','WHERE','SELECT','UNION','INTERSECT','MINUS'].includes(v[k])))k--;
   if(v[k]!=='FROM')continue;
@@ -208,39 +355,62 @@ function predicateChecks(t,note){
    if(tables[x+1]==='ON')nullable.add(tables[x]);
    else if(name(tables[x+1])&&tables[x+2]==='ON')nullable.add(tables[x+1]);
   }
+  // Legacy marked columns may be nested within parentheses, but never
+  // borrow markers from nested subqueries (including a shadowing alias).
+  let queryDepth=0;const queryFrames=[];
   for(let n=0;n<a.length;n++){
-   if(levels[i+1+n]===levels[i]&&a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
+   const w=a[n];
+   if(w==='('){const q=['SELECT','WITH'].includes(a[n+1]);queryFrames.push(q);if(q)queryDepth++}
+   if(w===')'&&queryFrames.pop())queryDepth--;
+   if(!queryDepth&&a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
   }
-  for(const alias of nullable)if(rejects(a,alias)){
-   let nestedQuery=0; const frames=[];
-   const at=a.findIndex((x,n)=>{
-    if(x==='('){const q=['SELECT','WITH'].includes(a[n+1]);frames.push(q);if(q)nestedQuery++;}
-    if(x===')'&&frames.pop())nestedQuery--;
-    return !nestedQuery&&x===alias&&a[n+1]==='.'&&a[n+3]!=='(';
-   });
-   note('OL004',i+1+(at<0?a.indexOf(alias):at));
+  for(const alias of nullable){
+   const at=rejects(a,alias);
+   if(at!==null)note('OL004',i+1+at);
   }
-  if(tables.includes(',')&&!nullable.size&&!a.includes('OR')&&!a.includes('SELECT')){
-   const aliases=tables.join(' ').split(' , ').map(s=>s.match(/^\w+(?: \. \w+)? (\w+)$/)?.[1]);
-   if(aliases.includes(undefined)||new Set(aliases).size!==aliases.length)continue;
-   const connected=new Set();
-   let simple=true;
-   for(const term of a.join(' ').split(' AND ')){
-    const match=term.match(/^(\w+) \. \w+ (=|<>|!=|>=|<=|>|<) (\w+) \. \w+$/);
-    if(match&&match[1]!==match[3]){connected.add(match[1]);connected.add(match[3])}
-    else if(!/^\w+ \. \w+ (?:IS (?:NOT )?NULL|(?:=|<>|!=|>=|<=|>|<) (?:\d+|STRING_LITERAL|: \w+))$/.test(term))simple=false;
+  if(flat[i]&&tables.includes(',')&&!a.includes('OR')&&!a.includes('SELECT')){
+   // Match the flat direct-field grammar, then walk all source components.
+   const rel=v.slice(k+1,i),positions=new Map();let start=0,simple=true;
+   for(let n=0;n<=rel.length;n++){
+    if(n<rel.length&&rel[n]!==',')continue;
+    const m=/^(?:([A-Z][A-Z0-9_$#]*) \. )?([A-Z][A-Z0-9_$#]*)(?: ([A-Z][A-Z0-9_$#]*))?$/.exec(rel.slice(start,n).join(' '));
+    if(!m||positions.has(m[3]||m[2])){simple=false;break}
+    positions.set(m[3]||m[2],k+1+start);start=n+1;
    }
-   if(simple&&aliases.some(x=>!connected.has(x))){
-    const missing=aliases.findIndex((x,n)=>n>0&&!connected.has(x));
-    const separators=tables.flatMap((x,n)=>x===','?[n]:[]);
-    note('OL025',k+2+separators[Math.max(0,missing-1)]);
+   if(!simple)continue;
+   const graph=new Map([...positions.keys()].map(x=>[x,new Set()]));
+   function operand(parts,at){
+    const m=/^([A-Z][A-Z0-9_$#]*) \. [A-Z][A-Z0-9_$#]*( \( \+ \))?$/.exec(parts.join(' '));
+    if(m)return graph.has(m[1])?{alias:m[1],legacy:!!m[2]}:null;
+    if(parts.length===1&&parts[0]==='STRING_LITERAL')return source[t[at].at]==="'"?{}:null;
+    const raw=parts.length?source.slice(t[at].at,t[at+parts.length-1].end):'';
+    if(parts.length===2&&parts[0]===':'&&/^:[\w$#]+$/.test(raw))return {};
+    if(/^[+-]?\d+(?:\.\d+)?$/.test(raw))return {};
+    return null;
+   }
+   start=0;
+   for(let n=0;n<=a.length;n++){
+    if(n<a.length&&a[n]!=='AND')continue;
+    const term=a.slice(start,n),at=i+1+start;start=n+1;
+    const op=term.findIndex(x=>ops.includes(x)||x==='IS');
+    if(op<1){simple=false;break}
+    const lhs=operand(term.slice(0,op),at),tail=term.slice(op+1),is=term[op]==='IS';
+    const rhs=is?(tail.join(' ')==='NULL'||tail.join(' ')==='NOT NULL'?{}:null):operand(tail,at+op+1);
+    if(!lhs||!rhs||(lhs.legacy&&rhs.legacy)){simple=false;break}
+    if(lhs.alias&&rhs.alias){graph.get(lhs.alias).add(rhs.alias);graph.get(rhs.alias).add(lhs.alias)}
+   }
+   if(simple){
+    const seen=new Set(),pending=[[...positions.keys()][0]];
+    while(pending.length){const x=pending.pop();if(!seen.has(x)){seen.add(x);pending.push(...graph.get(x))}}
+    const missing=[...positions].find(([x])=>!seen.has(x));if(missing)note('OL025',missing[1]);
    }
   }
+
  }
 }
 
-function extra(t,note,source){
- predicateChecks(t,note);
+function extra(t,note,source,flat){
+ predicateChecks(t,note,source,flat);
  const w=i=>t[i]?.v, id=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||''), num=x=>/^\d+$/.test(x);
  const boundary=x=>[undefined,';',')','AND','OR','ORDER','GROUP','HAVING'].includes(x);
  function dateEnd(i){
@@ -512,7 +682,14 @@ function review(s,supplemental=null){
    const lhs=parts.map(x=>s.slice(x.at,x.end)).join('');
    const direct=parts.length===1&&parts[0].v==='STRING_LITERAL'||
      /^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?|:[\w$#]+|[A-Z][A-Z0-9_$#]*(?:\.[A-Z][A-Z0-9_$#]*)?)$/i.test(lhs)&&boundary(word(left))&&parts.length>0;
-   const reverse=op.includes(prev)&&direct&&boundary(word(close+1));
+   let reverse=op.includes(prev)&&direct&&boundary(word(close+1));
+   if(reverse&&w==='NVL'){
+    let where=i-1;while(where>=0&&!['WHERE',';','SELECT'].includes(word(where)))where--;
+    let from=where-1;while(from>=0&&!['FROM',';','SELECT'].includes(word(from)))from--;
+    const relation=word(from)==='FROM'&&word(where)==='WHERE'?t.slice(from+1,where).map(x=>x.v).join(' '):'';
+    const m=/^(?:[A-Z][A-Z0-9_$#]* \. )?([A-Z][A-Z0-9_$#]*)(?: ([A-Z][A-Z0-9_$#]*))?$/.exec(relation);
+    reverse=!!m&&word(i+3)==='.'&&word(i+2)===(m[2]||m[1]);
+   }
    const forward=op.concat(['LIKE','IN','BETWEEN']).includes(word(close+1))||
      word(close+1)==='IS'&&(word(close+2)==='NULL'||word(close+2)==='NOT'&&word(close+3)==='NULL');
    if(word(close)===')'&&(forward||reverse))note('OL009',i);
@@ -537,7 +714,8 @@ function review(s,supplemental=null){
     frame.logic=w;
    }
   }
-  if(frame.filter&&['=','!=','<>','^=','<','>','<=','>=','LIKE'].includes(w)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
+  const comparisons=['=','!=','<>','^=','<','>','<=','>=','LIKE'];
+  if(frame.filter&&comparisons.includes(w)&&!comparisons.includes(prev)&&!comparisons.includes(next)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
   if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i);
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
   if(w==='/'&&prev&&prev!==';'&&zeroDivisor(t,i))note('OL018',i);
@@ -550,7 +728,7 @@ function review(s,supplemental=null){
  if(stack.some((f,k)=>k>0&&!f.caseExpr))throw Error('Unclosed parenthesis.');
  if(stack.at(-1)?.caseStmt)throw Error('Unclosed procedural CASE. Expected END CASE.');
  if(stack.at(-1)?.caseExpr)inputError('Unclosed CASE expression. Expected END.',stack.at(-1).at);
- extra(t,note,s);return findings.sort((a,b)=>a.at-b.at);
+ extra(t,note,s,flat);return findings.sort((a,b)=>a.at-b.at);
 }
 const errorCatalog={
  'ORA-01722':['Текст не удалось преобразовать в число. Проверьте типы обоих операндов, TO_NUMBER, значения строк и NLS_NUMERIC_CHARACTERS. Не полагайтесь на порядок вычисления условий WHERE. Для текстового идентификатора используйте текстовый bind; для числового значения проверяйте преобразуемость до преобразования.','Number conversion failed. Check both operand types, TO_NUMBER, stored values and NLS_NUMERIC_CHARACTERS. Do not rely on WHERE predicate evaluation order. Use a text bind for text identifiers; validate conversion for numeric values.',"WHERE code = '0012'"],

@@ -76,7 +76,7 @@ Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
 Without a catalog OL001, OL003–OL005, OL009 and OL011–OL035 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
-names for reliable lookup. A flat WHERE of direct comparisons and IS NULL / IS NOT NULL predicates is supported. NULLs are considered excluded only if every OR branch explicitly filters the projected column with IS NOT NULL. Nested queries in the filter, joins, expressions and unsupported conditions are skipped.
+names for reliable lookup. Grouped WHERE predicates support direct comparisons and IS NULL / IS NOT NULL. NULLs are excluded by proven direct comparisons on the projected column (numeric literal or bind, including reversed comparisons); each OR branch must exclude NULL to establish a complete guard. An inner EXISTS cannot prove non-nullability of the projected column. A direct NVL equality with the same simple fallback may still admit a projected NULL. Unknown expressions, unproved NOT conditions and joins are not inferred; the candidate filter is limited to 2,048 tokens.
 OL002 tracks simple WITH declarations in order, including optional column lists.
 A CTE hides its own name inside its body and in subsequent queries in scope.
 A nested declaration expires at its closing scope. Explicit schema names bypass
@@ -116,9 +116,9 @@ Moving a predicate changes the result. Check the intended behavior first.
 
 Try [grouped_joins.sql](grouped_joins.sql). Expect OL004 on lines 4 and 9. The last query explicitly retains unmatched rows.
 
-The check reports one finding per affected alias in a flat SELECT. For AND, a single required comparison can reject unmatched rows. For OR, every alternative must reject unmatched rows for the same alias. Explicit groups, NOT and reversed comparisons are supported. Predicates carrying (+) are treated as part of the join. The location points to the first relevant column. Inspect the complete condition before changing it.
+The check reports one finding per affected alias in a supported SELECT block. For AND, a single required comparison can reject unmatched rows. For OR, every alternative must reject unmatched rows for the same alias. Explicit groups, NOT and reversed comparisons are supported. Predicates carrying (+), including parenthesized ones, are treated as part of the join. A negated IN subquery is not assumed to reject NULL because an empty subquery may admit it. The location points to the first relevant column. Inspect the complete condition before changing it.
 
-Each supported SELECT block has its own aliases; unrelated EXISTS subqueries and ordinary WITH clauses do not suppress a direct filter in the outer query. Set operations are skipped. It does not infer arbitrary function behavior, CASE results or quoted names. Absence of OL004 does not prove that all unmatched rows survive.
+Each supported SELECT block has its own aliases; unrelated EXISTS subqueries and ordinary WITH clauses do not suppress a direct filter in the outer query. Compound SELECT branches are skipped; a separate SELECT block surrounding a compound subquery is still reviewed. It does not infer arbitrary function behavior, CASE results or quoted names. Absence of OL004 does not prove that all unmatched rows survive.
 
 ## OL005 · Direct comparisons with NULL
 
@@ -163,7 +163,7 @@ These checks apply to flat SELECT statements. Nested SELECTs, CTEs and set opera
 
 | Rule | Recognized form | What to verify |
 | --- | --- | --- |
-| OL009 | TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS, ROUND, SUBSTR or NVL on a direct WHERE column, including up to two simple literal or bind arguments | Check the actual access path and any matching function-based index. Simple reversed comparisons are also recognized; a function on a bind alone is not a finding. |
+| OL009 | TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS, ROUND, SUBSTR or NVL on a direct WHERE column, including up to two simple literal or bind arguments | Check the actual access path and any matching function-based index. Simple reversed comparisons are also recognized; reversed NVL requires a qualified field belonging to a single resolved FROM relation. A function on a bind alone is not a finding. |
 | OL010 | Character and numeric values in a single-table WHERE or direct two-table JOIN / qualified WHERE comparison, including numeric columns compared with suspicious character literals and single-table character columns compared with all-numeric IN lists or BETWEEN bounds | Confirm whether the intended comparison is numeric or textual. Verify the export, values and NLS settings before changing types. Ordinary numeric text and empty text on numeric columns are excluded to avoid noisy findings. |
 | OL011 | A direct LIKE predicate starting with % or _ in a simple quoted pattern | A prefix-only search changes matches. Binds, concatenations and ESCAPE clauses are skipped. |
 | OL012 | Explicit CROSS JOIN or a simple comma-separated list of tables without WHERE | Check whether every row combination is intentional. This rule does not prove a missing join predicate. |
@@ -253,6 +253,8 @@ Run `python3 core/oralens.py core/disconnected.sql`. The [first query](disconnec
 For flat SELECTs with comma-separated tables and a WHERE clause, each direct comparison between qualified columns links two aliases. Indirect connections count. Two separate groups still trigger one finding even if each group has internal joins. Check the intended relationship before editing. A connected graph cannot establish that the join keys are correct.
 
 The check accepts simple AND-separated comparisons, literal and bind filters, and qualified IS NULL or IS NOT NULL tests. It skips ambiguous or unsupported syntax such as OR, functions, unqualified columns, nested queries, grouped predicates and mixed JOIN syntax. A single (+) marker on a direct join edge is supported. OL012 handles explicit CROSS JOIN and simple comma lists without WHERE.
+
+Browser OL022/OL023 checks use exact bounded numeric decimals, simple qualified or unqualified fields, NULL tests, numeric IN lists and grouped AND/OR. Date reasoning and other unsupported expressions are not inferred by the browser. The browser OL025 check walks all connected components of a supported flat comma join. A redundancy location identifies where the relationship was detected, not necessarily the weaker predicate to remove. Inspect both predicates. Neither engine is a full Oracle parser, and corpus parity does not guarantee agreement for all SQL.
 
 ## OL026 · Unrestricted data change
 
