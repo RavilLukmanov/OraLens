@@ -14,6 +14,10 @@ OraLens is an independent project and is not affiliated with Oracle Corporation.
 
 ![PyPI downloads per month](https://img.shields.io/pypi/dm/oralens) ![GitHub stars](https://img.shields.io/github/stars/RavilLukmanov/OraLens) ![PyPI version](https://img.shields.io/pypi/v/oralens)
 
+## Related project: SQL Optimizer
+
+[SQL Optimizer](https://github.com/RavilLukmanov/SQL-Optimizer) is a companion offline workbench for exploring conservative rewrite hypotheses, comparing pasted execution plans and running fixed synthetic DuckDB experiments. Use OraLens for static SQL and PL/SQL review, error diagnosis, editor and CI workflows. The synthetic experiments do not measure actual Oracle performance or prove query equivalence.
+
 ## Install the [CLI from PyPI](https://pypi.org/project/oralens/)
 
 ```sh
