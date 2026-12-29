@@ -74,9 +74,9 @@ Open the downloaded HTML file locally to toggle grouping and compare matching ro
 
 ## Review SQL in pull requests
 
-Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. The action is available on main after the first Desktop release.
+Follow the [GitHub Action setup](ACTION.md) to annotate changed SQL files. Reviews are advisory by default. Use the current repository Action; CLI reviews can also fail a CI step with `--fail-on-findings`.
 
-## Execution Plans on main
+## Execution Plans
 
 Choose **Execution Plans → Load sample plans** in Desktop. Expand an operation, switch between the two sample plans and inspect changes in access paths and join methods. To use your own data, paste a plain-text DBMS_XPLAN operation table into Plan A and optionally a second one into Plan B.
 
@@ -84,7 +84,7 @@ Choose **Execution Plans → Load sample plans** in Desktop. Expand an operation
 
 The [Desktop guide](DESKTOP.md#execution-plans) explains the row ratios and limits.
 
-## Dependency Explorer on main
+## Dependency Explorer
 
 Run Desktop from source. Choose **Dependencies → Open example** to explore a synthetic Oracle package. Follow the flow from DEMO.BOOKS through two CTEs to the reporting routine. Filter by operation or click a reference to select its location in the editor.
 
@@ -92,13 +92,13 @@ Run Desktop from source. Choose **Dependencies → Open example** to explore a s
 
 See [scope and limitations](DESKTOP.md#dependencies) and the [sample package](core/dependencies.sql). No schema or Oracle connection is required.
 
-## PL/SQL review on main
+## PL/SQL review
 
 Open [plsql_review.sql](core/plsql_review.sql) in Desktop or run `python3 core/oralens.py core/plsql_review.sql`. The example demonstrates a local variable with no references, a commit inside a loop and a silent exception handler. No schema is needed.
 
 For a second exercise, open [plsql_loop.sql](core/plsql_loop.sql). Check the unused input on line 3, the repeated SELECT on line 8 and the literal zero divisor on line 9. These examples are for static review only.
 
-## Performance review on main
+## Performance review
 
 Open [performance.sql](core/performance.sql) with the sample schema. Expect one review hint per statement. These hints identify questions for plan review. They do not measure execution time or validate an optimization.
 
@@ -241,7 +241,7 @@ Thirty rules work from SQL alone. OL002, OL006–OL008 and OL010 need column def
 - **Bookmarks** marks lines separately in each open SQL tab.
 - **Column lineage** maps SELECT outputs to catalog columns and identifies unresolved expressions.
 - **SQL complexity** breaks down structural scores by SELECT statement.
-- **Compare SQL** compares lines, including whitespace. **Format SQL** supports [nested SELECTs, simple CTEs and CASE](core/format_nested.sql). See the [Desktop guide](DESKTOP.md) for limits and unsupported constructs.
+- **Compare SQL** compares lines, including whitespace. **Format SQL** supports [nested SELECTs, simple CTEs and CASE](core/format_nested.sql). Hints, set operations such as UNION, FETCH, FOR UPDATE and alternative quoting (`q'[...]'`) remain outside the formatter preview. Unsupported SQL is refused rather than rewritten. See the [Desktop guide](DESKTOP.md).
 - Desktop sends text to a Python process bound to the local loopback interface. It does not execute SQL. Uploaded schema files are temporarily written to disk. Browser extensions may access the editor. Exported JSON can include object names.
 - Use only synthetic examples in public reports. Keep private SQL, column exports, screenshots and credentials outside the repository.
 

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Vss7MaLAJXpr7IHsIF/I50OwlntVwrlU+zkMPEnecAQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Hs3lbU1kw60nkjNCS1qLew5hE/BvcesUB3eXW6xJCrQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="canonical" href="https://ravillukmanov.github.io/OraLens/review.html">
@@ -117,7 +117,10 @@ const rules={
 };
 // Only reason about complete, simple predicate groups. Unknown forms stay unclassified.
 function predicateChecks(t,note){
- const v=t.map(x=>x.v),name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'');
+ const v=t.map(x=>x.v),levels=[];
+ let nesting=0;
+ for(const w of v){if(w===')')nesting--; levels.push(nesting); if(w==='(')nesting++;}
+ const name=x=>/^[A-Z][A-Z0-9_$#]*$/.test(x||'');
  const number=x=>/^\d+$/.test(x)&&Number.isSafeInteger(+x);
  const ops=['=','<>','!=','<','>','<=','>='];
  function constraints(a,pos){
@@ -188,28 +191,36 @@ function predicateChecks(t,note){
  for(let i=0;i<v.length;i++){
   if(!['WHERE','WHEN'].includes(v[i]))continue;
   let j=i+1;
-  while(j<v.length&&j-i<=512&&![';','GROUP','ORDER','THEN','RETURNING','UNION','HAVING'].includes(v[j]))j++;
+  while(j<v.length&&j-i<=512&&levels[j]>=levels[i]&&!(levels[j]===levels[i]&&[';','GROUP','ORDER','THEN','RETURNING','UNION','HAVING'].includes(v[j])))j++;
   if(j-i>512)continue;
   const a=v.slice(i+1,j);
   constraints(a,i+1);
-  if(v[i]!=='WHERE'||a.includes('SELECT'))continue;
+  if(v[i]!=='WHERE')continue;
   let k=i-1;
-  while(k>=0&&i-k<256&&!['FROM',';','WHERE'].includes(v[k]))k--;
+  while(k>=0&&i-k<256&&levels[k]>=levels[i]&&!(levels[k]===levels[i]&&['FROM',';','WHERE','SELECT','UNION','INTERSECT','MINUS'].includes(v[k])))k--;
   if(v[k]!=='FROM')continue;
-  const tables=v.slice(k+1,i),nullable=new Set();
+  const tables=v.slice(k+1,i).filter((_,n)=>levels[k+1+n]===levels[i]),nullable=new Set();
   for(let n=0;n<tables.length;n++){
    if(tables[n]!=='LEFT')continue;
    const m=n+(tables[n+1]==='OUTER'?2:1);
-   if(tables[m]==='JOIN'&&name(tables[m+2])&&tables[m+3]==='ON')nullable.add(tables[m+2]);
+   if(tables[m]!=='JOIN'||!name(tables[m+1]))continue;
+   let x=m+1; if(tables[x+1]==='.'&&name(tables[x+2]))x+=2;
+   if(tables[x+1]==='ON')nullable.add(tables[x]);
+   else if(name(tables[x+1])&&tables[x+2]==='ON')nullable.add(tables[x+1]);
   }
   for(let n=0;n<a.length;n++){
-   if(a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
+   if(levels[i+1+n]===levels[i]&&a[n+1]==='.'&&a[n+3]==='('&&a[n+4]==='+'&&a[n+5]===')')nullable.add(a[n]);
   }
   for(const alias of nullable)if(rejects(a,alias)){
-   const at=a.findIndex((x,n)=>x===alias&&a[n+1]==='.'&&a[n+3]!=='(');
+   let nestedQuery=0; const frames=[];
+   const at=a.findIndex((x,n)=>{
+    if(x==='('){const q=['SELECT','WITH'].includes(a[n+1]);frames.push(q);if(q)nestedQuery++;}
+    if(x===')'&&frames.pop())nestedQuery--;
+    return !nestedQuery&&x===alias&&a[n+1]==='.'&&a[n+3]!=='(';
+   });
    note('OL004',i+1+(at<0?a.indexOf(alias):at));
   }
-  if(tables.includes(',')&&!nullable.size&&!a.includes('OR')){
+  if(tables.includes(',')&&!nullable.size&&!a.includes('OR')&&!a.includes('SELECT')){
    const aliases=tables.join(' ').split(' , ').map(s=>s.match(/^\w+(?: \. \w+)? (\w+)$/)?.[1]);
    if(aliases.includes(undefined)||new Set(aliases).size!==aliases.length)continue;
    const connected=new Set();
@@ -353,6 +364,11 @@ function scriptSeparator(s, token){
  const b=s.indexOf('\n',token.end);
  return /^[ \t]*\/[ \t]*\r?$/.test(s.slice(a,b<0?s.length:b));
 }
+function forallPrefix(t,begin,index,s){
+ if(begin<0||t[begin].v!=='FORALL'||(begin>0&&!['BEGIN','THEN','ELSE','LOOP',';'].includes(t[begin-1].v)&&!scriptSeparator(s,t[begin-1])))return false;
+ const a=t.slice(begin,index).map(x=>x.v);
+ return a.length>=5&&/^[A-Z][A-Z0-9_$#]*$/.test(a[1])&&a[2]==='IN'&&((['INDICES','VALUES'].includes(a[3])&&a[4]==='OF')||a.some((x,i)=>i>=3&&x==='.'&&a[i+1]==='.'));
+}
 function unfilteredDml(t,start,s){
  const words=[],positions=[];
  let depth=0,end=start+1;
@@ -416,7 +432,7 @@ function literalNull(t,index,direction){
 // Keep broader token matches visible as separate browser suggestions.
 function review(s,supplemental=null){
  if(s.length>500000)throw Error('Limit exceeded. Review up to 500,000 characters at a time.');
- let loops=0,dynamic=false,aggregate=-1;
+ let loops=0,dynamic=false,aggregate=-1,forall=-1;
  const t=tokenize(s),findings=[],stack=[{}],word=i=>t[i]?.v;
  const flat=new Uint8Array(t.length);
  let start=0,complex=false;
@@ -449,6 +465,8 @@ function review(s,supplemental=null){
   const w=word(i),next=word(i+1),prev=word(i-1),frame=stack[stack.length-1];
   const statementLevel=stack.every((f,k)=>k===0||f.caseStmt);
   if(statementLevel){
+   if(w==='FORALL')forall=i;
+   else if([';','BEGIN','THEN','ELSE','LOOP'].includes(w))forall=-1;
    if(w==='LOOP')loops=prev==='END'?Math.max(0,loops-1):loops+1;
    if(loops&&w==='COMMIT')note('OL016',i);
    if(loops&&['SELECT','UPDATE','INSERT','DELETE','MERGE'].includes(w)&&['LOOP',';','THEN','BEGIN','ELSE'].includes(prev))note('OL017',i);
@@ -473,8 +491,19 @@ function review(s,supplemental=null){
    if(k>i&&((/^(?:[0-9]+|FALSE|TRUE|STRING_LITERAL|NULL)$/.test(word(k))&&word(k+1)===';')||
      (word(k)==='-'&&/^\d+$/.test(word(k+1))&&word(k+2)===';')))note('OL032',i);
   }
-  if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
-   const close=i+(word(i+3)==='.'?5:3);
+  if(frame.filter&&['UPPER','LOWER','TRUNC','TO_CHAR','TRIM','LTRIM','RTRIM','TO_NUMBER','ABS','ROUND','SUBSTR','NVL'].includes(w)&&next==='('&&/^[A-Z][A-Z0-9_$#]*$/.test(word(i+2)||'')&&!['STRING_LITERAL','SYSDATE','CURRENT_DATE','SYSTIMESTAMP','NULL'].includes(word(i+2))&&word(i-1)!==':'){
+   let close=i+(word(i+3)==='.'?5:3);
+   for(let arg=0;arg<2&&word(close)===',';arg++){
+    let n=close+1;
+    if(word(n)==='STRING_LITERAL')n++;
+    else if(word(n)===':'&&/^[A-Z][A-Z0-9_$#]*$/.test(word(n+1)||''))n+=2;
+    else {
+     if(['+','-'].includes(word(n)))n++;
+     if(!/^\d+$/.test(word(n)||''))break; n++;
+     if(word(n)==='.'&&/^\d+$/.test(word(n+1)||''))n+=2;
+    }
+    close=n;
+   }
    const op=['=','<>','!=','<','>','<=','>='];
    const boundary=x=>!x||['WHERE','ON','HAVING','AND','OR','(',';',')','GROUP','ORDER','THEN','ELSE','END'].includes(x);
    let left=i-2;
@@ -508,14 +537,15 @@ function review(s,supplemental=null){
     frame.logic=w;
    }
   }
-  if(frame.filter&&['=','!=','<>','^='].includes(w)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
+  if(frame.filter&&['=','!=','<>','^=','<','>','<=','>=','LIKE'].includes(w)&&(literalNull(t,i+1,1)||literalNull(t,i-1,-1)))note('OL005',i);
   if(w==='LIKE'&&next==='STRING_LITERAL'&&['%','_'].includes(t[i+1].first))note('OL011',i);
   if(w==='WHEN'&&next==='OTHERS'&&word(i+2)==='THEN'&&word(i+3)==='NULL'&&word(i+4)===';')note('OL015',i);
   if(w==='/'&&prev&&prev!==';'&&zeroDivisor(t,i))note('OL018',i);
   if(frame.list&&w==='NULL'&&['(',','].includes(prev)&&[')',','].includes(next))note('OL024',i);
-  if(statementLevel&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE'||prev==='LOOP'||scriptSeparator(s,t[i-1]))){
+  if(statementLevel&&['UPDATE','DELETE'].includes(w)&&(!prev||prev===';'||prev==='BEGIN'||prev==='THEN'||prev==='ELSE'||prev==='LOOP'||scriptSeparator(s,t[i-1])||forallPrefix(t,forall,i,s))){
    if(unfilteredDml(t,i,s))note('OL026',i);
   }
+  if(statementLevel&&['UPDATE','DELETE','INSERT','MERGE'].includes(w))forall=-1;
  }
  if(stack.some((f,k)=>k>0&&!f.caseExpr))throw Error('Unclosed parenthesis.');
  if(stack.at(-1)?.caseStmt)throw Error('Unclosed procedural CASE. Expected END CASE.');

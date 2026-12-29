@@ -20,12 +20,17 @@ CROSS = re.compile(r'\bCROSS\s+JOIN\b', FLAGS)
 AGG = re.compile(rf'\s*(DISTINCT)\s+(?:COUNT|MIN|MAX|AVG|SUM)\s*\(\s*(?:\*|{COLUMN})\s*\)(?:\s+(?:AS\s+)?{IDENT})?\s*', FLAGS)
 PREFIX = r'(?:^|\bAND\b|\bOR\b)\s*\(*\s*'
 END = r'(?=\s*(?:$|\)|\bAND\b|\bOR\b))'
-FUNC = re.compile(rf'{PREFIX}(TRUNC|LOWER|UPPER|TRIM|LTRIM|RTRIM|TO_NUMBER|TO_CHAR|ABS|ROUND)\s*\(\s*{COLUMN}\s*\)\s*(?:[=<>]|!=|LIKE\b|IS\s+(?:NOT\s+)?NULL\b|BETWEEN\b|IN\s*\()', FLAGS)
+FUNC_NAME = r'(TRUNC|LOWER|UPPER|TRIM|LTRIM|RTRIM|TO_NUMBER|TO_CHAR|ABS|ROUND|SUBSTR|NVL)'
+# Additional arguments must be simple literals or binds, not expressions.
+FUNC_ARGS = r'(?:\s*,\s*(?:\?+|:[\w$#]+|[+-]?\d+(?:\.\d+)?)){0,2}'
+FUNC = re.compile(rf'{PREFIX}{FUNC_NAME}\s*\(\s*{COLUMN}{FUNC_ARGS}\s*\)\s*(?:[=<>]|!=|LIKE\b|IS\s+(?:NOT\s+)?NULL\b|BETWEEN\b|IN\s*\()', FLAGS)
 NUMERIC_LITERAL = r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:E[+-]?[0-9]+)?'
 FUNC_REVERSED = re.compile(
     rf'{PREFIX}(?:{NUMERIC_LITERAL}|:[\w$#]+|\?+|(?:{IDENT}\s*\.\s*)?{IDENT})\s*(?:<>|!=|>=|<=|[=<>])\s*'
-    rf'(TRUNC|LOWER|UPPER|TRIM|TO_CHAR)\s*\(\s*{COLUMN}\s*\){END}', FLAGS)
+    rf'{FUNC_NAME}\s*\(\s*{COLUMN}{FUNC_ARGS}\s*\){END}', FLAGS)
 NUMBER = re.compile(rf'{PREFIX}{COLUMN}\s*(?P<op><>|!=|>=|<=|[=<>])\s*{NUMERIC_LITERAL}{END}', FLAGS)
+NUMERIC_LIST = re.compile(rf'{PREFIX}{COLUMN}\s+(?:NOT\s+)?(?P<op>IN)\s*\(\s*{NUMERIC_LITERAL}(?:\s*,\s*{NUMERIC_LITERAL})*\s*\){END}', FLAGS)
+NUMERIC_RANGE = re.compile(rf'{PREFIX}{COLUMN}\s+(?:NOT\s+)?(?P<op>BETWEEN)\s+{NUMERIC_LITERAL}\s+AND\s+{NUMERIC_LITERAL}{END}', FLAGS)
 LIKE = re.compile(rf'{PREFIX}{COLUMN}\s+(?P<like>LIKE)\s*(?P<value>\?+){END}', FLAGS)
 
 REVERSED = re.compile(rf'{PREFIX}{NUMERIC_LITERAL}\s*(?P<op><>|!=|>=|<=|[=<>])\s*{COLUMN}{END}', FLAGS)
@@ -401,7 +406,7 @@ def hints(source, catalog, details=None):
         alias = (relation['alias'] or table).upper()
         for pos, comparison in field_conversions([relation], clause, owners, catalog):
             yield conversion(offset + pos, comparison)
-        for m in (match for pattern in (NUMBER, REVERSED) for match in pattern.finditer(clause)):
+        for m in (match for pattern in (NUMBER, REVERSED, NUMERIC_LIST, NUMERIC_RANGE) for match in pattern.finditer(clause)):
             if m['qual'] and m['qual'].upper() != alias:
                 continue
             field = catalog.get((owner, table, m['col'].upper()))

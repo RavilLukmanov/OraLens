@@ -18,6 +18,7 @@ class Expr(NamedTuple):
 class Condition(NamedTuple):
     clause: str
     root: Expr
+    offset: int
 
 
 START = {'WHERE', 'HAVING', 'ON', 'IF', 'ELSIF'}
@@ -111,6 +112,7 @@ def conditions(masked):
     """Yield separate trees for subqueries and CASE arms, one statement at a time."""
     frames = []
     mode = clause = previous = None
+    clause_pos = -1
     items = []
     for token in MASKED.finditer(masked):
         word, pos = token[0].upper(), token.start()
@@ -118,10 +120,10 @@ def conditions(masked):
             if clause and (not frames or mode == 'CASE_STMT'):
                 root = expression(items)
                 if root:
-                    yield Condition(clause, root)
+                    yield Condition(clause, root, clause_pos)
             # Semicolons end SQL expressions, not enclosing procedural CASE arms.
             while frames and mode != 'CASE_STMT':
-                mode, _, _, _ = frames.pop()
+                mode, _, _, _, _ = frames.pop()
             if mode != 'CASE_STMT':
                 frames.clear()
                 mode = None
@@ -130,7 +132,7 @@ def conditions(masked):
         elif word == '(' or (word == 'CASE' and previous != 'END'):
             procedural = (word == 'CASE' and mode in (None, 'CASE_STMT')
                           and previous in ('BEGIN', ';', 'LOOP', 'THEN', 'ELSE'))
-            frames.append((mode, clause, items, pos))
+            frames.append((mode, clause, items, pos, clause_pos))
             mode = 'CASE_STMT' if procedural else 'CASE' if word == 'CASE' else 'GROUP'
             clause, items = None, []
         elif ((word == ')' and mode in ('GROUP', 'QUERY')) or
@@ -139,21 +141,22 @@ def conditions(masked):
                following[0].upper() == 'CASE')))):
             root = expression(items) if clause or mode == 'GROUP' else None
             if root and clause:
-                yield Condition(clause, root)
+                yield Condition(clause, root, clause_pos)
             kind = mode
-            mode, clause, items, opening = frames.pop()
+            mode, clause, items, opening, clause_pos = frames.pop()
             if clause or mode == 'GROUP':
                 items.append(Expr(kind, opening, (root,) if kind == 'GROUP' and root else ()))
         elif word in START or word in STOP or (word == ',' and clause):
             if clause:
                 root = expression(items)
                 if root:
-                    yield Condition(clause, root)
+                    yield Condition(clause, root, clause_pos)
             if word == 'SELECT' and mode == 'GROUP':
                 mode = 'QUERY'
             clause = word if word in START and not (word == 'IF' and previous == 'END') else None
             if word == 'WHEN' and mode in ('CASE', 'CASE_STMT'):
                 clause = word
+            clause_pos = pos
             items = []
         elif clause or mode == 'GROUP':
             items.append(Expr(word, pos))
@@ -161,7 +164,7 @@ def conditions(masked):
     if clause and not frames:
         root = expression(items)
         if root:
-            yield Condition(clause, root)
+            yield Condition(clause, root, clause_pos)
 
 
 def direct_null(node):
@@ -193,5 +196,6 @@ def issues(condition, dates=""):
                 first = node.kind
             elif node.kind == 'NOT':
                 pending.extend(node.children)
-            elif node.kind in ('=', '<>', '!=') and any(map(direct_null, node.children)):
-                yield 'OL005', node.offset, 'IS NULL' if node.kind == '=' else 'IS NOT NULL'
+            elif node.kind in COMPARE - {'IS', 'IN', 'BETWEEN'} and any(map(direct_null, node.children)):
+                test = 'IS NULL' if node.kind == '=' else 'IS NOT NULL' if node.kind in ('<>', '!=') else None
+                yield 'OL005', node.offset, test

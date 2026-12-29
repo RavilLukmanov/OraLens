@@ -76,7 +76,7 @@ Pass a CSV or XLSX export via --metadata or call analyze(sql, catalog).
 Without a catalog OL001, OL003–OL005, OL009 and OL011–OL035 run. OL002 recognizes a single bare column
 from one table, optionally with DISTINCT, schema and alias. Unqualified
 tables must have exactly one owner in the export. Use schema-qualified
-names for reliable lookup. Filters, joins and expressions are skipped.
+names for reliable lookup. A flat WHERE of direct comparisons and IS NULL / IS NOT NULL predicates is supported. NULLs are considered excluded only if every OR branch explicitly filters the projected column with IS NOT NULL. Nested queries in the filter, joins, expressions and unsupported conditions are skipped.
 OL002 tracks simple WITH declarations in order, including optional column lists.
 A CTE hides its own name inside its body and in subsequent queries in scope.
 A nested declaration expires at its closing scope. Explicit schema names bypass
@@ -118,9 +118,11 @@ Try [grouped_joins.sql](grouped_joins.sql). Expect OL004 on lines 4 and 9. The l
 
 The check reports one finding per affected alias in a flat SELECT. For AND, a single required comparison can reject unmatched rows. For OR, every alternative must reject unmatched rows for the same alias. Explicit groups, NOT and reversed comparisons are supported. Predicates carrying (+) are treated as part of the join. The location points to the first relevant column. Inspect the complete condition before changing it.
 
-The analysis skips nested SELECTs and set operations. It does not infer arbitrary function behavior, CASE results or quoted names. Absence of OL004 does not prove that all unmatched rows survive.
+Each supported SELECT block has its own aliases; unrelated EXISTS subqueries and ordinary WITH clauses do not suppress a direct filter in the outer query. Set operations are skipped. It does not infer arbitrary function behavior, CASE results or quoted names. Absence of OL004 does not prove that all unmatched rows survive.
 
 ## OL005 · Direct comparisons with NULL
+
+Direct equality, inequality, ordered comparisons and LIKE against literal NULL are advisory. Ordered and LIKE tests do not imply a safe automatic rewrite.
 
 Run python3 core/oralens.py core/null_comparison.sql from the repository root.
 Expect one OL005 warning at 3:17. The first predicate never evaluates to TRUE,
@@ -161,8 +163,8 @@ These checks apply to flat SELECT statements. Nested SELECTs, CTEs and set opera
 
 | Rule | Recognized form | What to verify |
 | --- | --- | --- |
-| OL009 | Single-argument TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS or ROUND on a direct WHERE column | Check the actual access path and any matching function-based index. Simple reversed comparisons for TRUNC, LOWER, UPPER, TRIM and TO_CHAR are also recognized; a function on a bind alone is not a finding. |
-| OL010 | Character and numeric values in a single-table WHERE or direct two-table JOIN / qualified WHERE comparison, including numeric columns compared with suspicious character literals | Confirm whether the intended comparison is numeric or textual. Verify the export, values and NLS settings before changing types. Ordinary numeric text and empty text on numeric columns are excluded to avoid noisy findings. |
+| OL009 | TRUNC, LOWER, UPPER, TRIM, LTRIM, RTRIM, TO_NUMBER, TO_CHAR, ABS, ROUND, SUBSTR or NVL on a direct WHERE column, including up to two simple literal or bind arguments | Check the actual access path and any matching function-based index. Simple reversed comparisons are also recognized; a function on a bind alone is not a finding. |
+| OL010 | Character and numeric values in a single-table WHERE or direct two-table JOIN / qualified WHERE comparison, including numeric columns compared with suspicious character literals and single-table character columns compared with all-numeric IN lists or BETWEEN bounds | Confirm whether the intended comparison is numeric or textual. Verify the export, values and NLS settings before changing types. Ordinary numeric text and empty text on numeric columns are excluded to avoid noisy findings. |
 | OL011 | A direct LIKE predicate starting with % or _ in a simple quoted pattern | A prefix-only search changes matches. Binds, concatenations and ESCAPE clauses are skipped. |
 | OL012 | Explicit CROSS JOIN or a simple comma-separated list of tables without WHERE | Check whether every row combination is intentional. This rule does not prove a missing join predicate. |
 | OL013 | SELECT DISTINCT with one COUNT, SUM, AVG, MIN or MAX and no GROUP BY | Check the outer DISTINCT. DISTINCT inside COUNT is a different operation. |
@@ -256,7 +258,7 @@ The check accepts simple AND-separated comparisons, literal and bind filters, an
 
 Review [dml_scope.sql](dml_scope.sql) using `python3 core/oralens.py core/dml_scope.sql`. Never execute the sample against a database. Lines 2 and 3 lack a WHERE clause. A filter inside a scalar subquery does not restrict the outer target. Verify which rows should change before running DML.
 
-Supported targets are ordinary static UPDATE and DELETE statements on ordinary tables with optional schema and alias, including double-quoted identifiers. Simple statements inside PL/SQL bodies are covered. MERGE actions, quoted dynamic SQL and inline view targets are not treated as ordinary static DML; the Python dynamic SQL reviewer may analyze literal SQL separately. A loop can trigger both OL017 and OL026 because they describe different risks. Separate PL/SQL units with a slash on its own line. Full-table cleanup may be intentional. Names suggesting staging or a later refill do not establish transactional safety, so the warning remains advisory in these cases. No warning does not guarantee a safe row count.
+Supported targets are ordinary static UPDATE and DELETE statements on ordinary tables with optional schema and alias, including double-quoted identifiers. Simple statements inside PL/SQL bodies are covered, including FORALL with a range or INDICES/VALUES OF prefix. MERGE actions, quoted dynamic SQL and inline view targets are not treated as ordinary static DML; the Python dynamic SQL reviewer may analyze literal SQL separately. A loop can trigger both OL017 and OL026 because they describe different risks. Separate PL/SQL units with a slash on its own line. Full-table cleanup may be intentional. Names suggesting staging or a later refill do not establish transactional safety, so the warning remains advisory in these cases. No warning does not guarantee a safe row count.
 
 OL026 also flags filters proved true by direct comparisons of signed integers with up to 15 digits. AND requires both sides to be proved true. OR requires one. Lines 10 and 11 in the example trigger the rule. Lines 14 and 15 stay quiet. In particular, `WHERE 1=1 AND book_id=:id` still limits the update. A self-comparison such as `book_id=book_id` can exclude NULLs. Subqueries, CASE, comma lists and more complex expressions can prevent a proof.
 

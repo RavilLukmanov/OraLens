@@ -401,5 +401,19 @@
   },
   {"sql":"begin select x into v from t where upper(x)='A'; end;", "codes":[]},
   {"sql":"select * from (select x from t where x like '%x')", "codes":[]},
-  {"sql":"with x as (select * from a cross join b) select * from x", "codes":[]}
+  {"sql":"with x as (select * from a cross join b) select * from x", "codes":[]},
+  {"sql": "select * from a left join b c on a.id=c.id where c.x=1 and exists(select 1 from t where id=2)", "codes": ["OL004"]},
+  {"sql": "select * from a left join b c on a.id=c.id where exists(select 1 from t c where c.x=2) and c.x=1", "codes": ["OL004"]},
+  {"sql": "select * from a left join b c on a.id=c.id where exists(select 1 from t c where c.x=2)", "codes": []},
+  {"sql": "select * from a left join b c on a.id=c.id where c.x=1 or exists(select 1 from t)", "codes": []},
+  {"sql": "with q as (select id from t) select * from q left join b c on q.id=c.id where c.x=1", "codes": ["OL004"]},
+  {"sql": "select * from t where to_char(d,'YYYY')='X'", "codes": ["OL009"]},
+  {"sql": "select * from t where trunc(d,'MM')=1", "codes": ["OL009"]},
+  {"sql": "select * from t where substr(x,1,2)=:v", "codes": ["OL009"]},
+  {"sql": "select * from t where nvl(x,:v)=:w", "codes": ["OL009"]},
+  {"sql": "select * from t where substr(:x,1,2)=:v", "codes": []},
+  {"sql": "select * from t where x>=null", "codes": ["OL005"]},
+  {"sql": "select * from t where x like null", "codes": ["OL005"]},
+  {"sql": "begin forall i in 1..n delete from t; end;", "codes": ["OL026"]},
+  {"sql": "begin forall i in indices of arr delete from t where id=arr(i); end;", "codes": []}
 ]

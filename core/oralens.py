@@ -32,7 +32,9 @@ NOT_IN = re.compile(
     rf'(?<![\w$#])NOT\s+IN\s*\(\s*SELECT\s+(?:DISTINCT\s+)?'
     rf'(?:(?P<qual>{IDENT})\s*\.\s*)?(?P<col>{IDENT})\s+FROM\s+'
     rf'(?:(?P<owner>{IDENT})\s*\.\s*)?(?P<table>{IDENT})'
-    rf'(?:\s+(?P<alias>{IDENT}))?\s*\)', re.I | re.ASCII)
+    rf'(?:\s+(?P<alias>(?!WHERE\b){IDENT}))?\s*'
+    rf'(?:(?P<where>WHERE)\b|\))', re.I | re.ASCII)
+FILTER_END = re.compile(r'[();]')
 
 
 class Source:
@@ -114,6 +116,32 @@ def catalog_references(query, pattern=NOT_IN):
             yield match
 
 
+# Accept only complete flat predicates; unknown expressions, joins and nested
+# subqueries remain outside this metadata-backed check.
+SIMPLE_FIELD = rf'(?:{IDENT}\s*\.\s*)?{IDENT}'
+SIMPLE_VALUE = rf'(?:{SIMPLE_FIELD}|:[\w$#]+|\?+|[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?)'
+SIMPLE_TERM = re.compile(rf'\s*(?P<field>{SIMPLE_FIELD})\s*(?:(?P<nn>IS\s+NOT\s+NULL)|IS\s+NULL|(?:<>|!=|>=|<=|[=<>])\s*{SIMPLE_VALUE})\s*', re.I | re.ASCII)
+
+
+def nullable_filter(where, alias, column):
+    """Report unless every supported OR branch explicitly excludes the projected NULL."""
+    if where is None:
+        return True
+    groups = re.split(r'\bOR\b', where, flags=re.I)
+    admits_null = False
+    for group in groups:
+        excludes_null = False
+        for term in re.split(r'\bAND\b', group, flags=re.I):
+            match = SIMPLE_TERM.fullmatch(term)
+            if not match:
+                return False  # outside the documented supported subset
+            field = re.split(r'\s*\.\s*', match['field'].upper())
+            if match['nn'] and (field == [column] or field == [alias, column]):
+                excludes_null = True
+        admits_null |= not excludes_null
+    return admits_null
+
+
 def nullable_not_in(source, catalog):
     owners = {}
     for owner, table, _ in catalog:
@@ -123,8 +151,16 @@ def nullable_not_in(source, catalog):
         if not NOT_IN.search(query):
             continue
         for match in catalog_references(query):
-            qual, col, owner, table, alias = (x.upper() if x else None for x in match.groups())
+            qual, col, owner, table, alias = (match[k].upper() if match[k] else None for k in ('qual', 'col', 'owner', 'table', 'alias'))
             if qual and qual != (alias or table):
+                continue
+            where = None
+            if match['where']:
+                end = FILTER_END.search(query, match.end())
+                if not end or end[0] != ')':
+                    continue
+                where = query[match.end():end.start()]
+            if not nullable_filter(where, alias or table, col):
                 continue
             if not owner:
                 candidates = owners.get(table, set())
@@ -200,7 +236,7 @@ COLUMN_MESSAGES = {
 
 def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=None, *, scan_dynamic=True):
     findings = []
-    statement_end = -1
+    join_scopes = outer_join.scopes(source.masked)
     for condition in logic_tree.conditions(source.masked):
         for code, offset, test in logic_tree.issues(condition, source.dates):
             if code in constraints.MESSAGES:
@@ -209,18 +245,11 @@ def analyze_source(source, catalog=None, references=None, outputs=None, dynamic=
                 message = ('AND binds more tightly than OR. Check which filters '
                            'apply to each branch and group them explicitly.')
             else:
-                message = ('Comparison with NULL evaluates to UNKNOWN. '
-                           f'For a null check, use {test}.')
+                message = ('Comparison with NULL evaluates to UNKNOWN. ' +
+                           (f'For a null check, use {test}.' if test else 'Use an explicit IS NULL / IS NOT NULL check if intended.'))
             findings.append(Finding(code, *source.location(offset), message))
-        if condition.clause == 'WHERE' and condition.root.offset >= statement_end:
-            # One WHERE per flat SELECT. Nested and compound statements are skipped.
-            pos = condition.root.offset
-            start = source.masked.rfind(';', 0, pos) + 1
-            statement_end = source.masked.find(';', pos)
-            if statement_end < 0:
-                statement_end = len(source.masked)
-            statement = source.masked[start:statement_end]
-            for offset, message in outer_join.filters(statement, condition.root):
+        if condition.clause == 'WHERE':
+            for offset, message in outer_join.filters(join_scopes.get(condition.offset), condition.root):
                 findings.append(Finding('OL004', *source.location(offset), message))
     for code, position in dml.hints(source):
         findings.append(Finding(code, *source.location(position), dml.MESSAGES[code]))
@@ -259,6 +288,8 @@ def main():
     parser.add_argument('--encoding', choices=('utf-8-sig', 'utf-8', 'cp1251'), default='utf-8-sig',
                         help='SQL file encoding (default UTF-8 with optional BOM)')
     parser.add_argument('--metadata', type=Path, help='Oracle column export (.csv or .xlsx)')
+    parser.add_argument('--fail-on-findings', action='store_true',
+                        help='exit with status 1 when findings are present (default advisory)')
     args = parser.parse_args()
     try:
         catalog = None
@@ -276,7 +307,8 @@ def main():
     if not results:
         rules = '/'.join(RULES if catalog else BASIC_RULES)
         print(f'No {rules} warnings. SQL validity was not checked.')
+    return int(args.fail_on_findings and bool(results))
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
